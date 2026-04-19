@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Party Combat — Phaser Port</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.70.0/phaser.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --panel: #11161f;
+    --panel-2: #1a2230;
+    --border: #2a3445;
+    --ink: #c9d1d9;
+    --crt: #7dff9b;
+    --crt-dim: #4a9960;
+    --accent: #ffb454;
+    --red: #ff6b6b;
+    --blue: #6bc5ff;
+    --pink: #ff79c6;
+    --yellow: #ffd700;
+    --green: #6bff6b;
+    --purple: #bd93f9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'VT323', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body {
+    background-image:
+      radial-gradient(1200px 600px at 20% 0%, rgba(125,255,155,0.06), transparent 60%),
+      radial-gradient(900px 500px at 100% 100%, rgba(255,107,107,0.06), transparent 60%),
+      linear-gradient(180deg, #070a10 0%, #0a0e14 100%);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 16px;
+    width: 100%;
+    max-width: 1280px;
+  }
+  h1 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 22px;
+    letter-spacing: 2px;
+    color: var(--crt);
+    text-shadow: 0 0 18px rgba(125,255,155,0.45), 0 0 2px rgba(125,255,155,0.9);
+    margin-bottom: 6px;
+  }
+  h1 .spark { color: var(--accent); }
+  .sub {
+    font-size: 20px;
+    color: var(--crt-dim);
+    letter-spacing: 1px;
+  }
+  #controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    align-items: center;
+    margin: 14px 0 18px;
+    font-size: 20px;
+  }
+  #controls label { color: var(--crt-dim); }
+  select, button {
+    background: var(--panel);
+    color: var(--ink);
+    border: 2px solid var(--border);
+    padding: 8px 14px;
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  select:hover, button:hover { border-color: var(--crt); background: var(--panel-2); }
+  button:active { transform: translateY(1px); }
+  button.primary {
+    background: #143320;
+    color: var(--crt);
+    border-color: var(--crt-dim);
+    text-shadow: 0 0 6px rgba(125,255,155,0.5);
+  }
+  button.primary:hover { background: #1a4a2e; border-color: var(--crt); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  #wrapper {
+    display: grid;
+    grid-template-columns: 860px 420px;
+    gap: 14px;
+    max-width: 1300px;
+    width: 100%;
+  }
+  @media (max-width: 1320px) {
+    #wrapper { grid-template-columns: 1fr; }
+  }
+  #game-container {
+    background: var(--panel);
+    border: 2px solid var(--border);
+    box-shadow: 0 0 0 1px #000 inset, 0 10px 40px rgba(0,0,0,0.4);
+    position: relative;
+    height: 540px;
+    overflow: hidden;
+  }
+  #game-container::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 1px, transparent 3px);
+    pointer-events: none;
+    z-index: 50;
+  }
+  #log-panel {
+    background: #050807;
+    border: 2px solid var(--border);
+    height: 540px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 0 1px #000 inset;
+  }
+  #log-header {
+    background: #0b1310;
+    border-bottom: 2px solid var(--border);
+    padding: 6px 10px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: var(--crt);
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #log-header .dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    background: var(--crt);
+    border-radius: 50%;
+    margin-right: 6px;
+    box-shadow: 0 0 6px var(--crt);
+    animation: blink 1.6s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 12px;
+    font-size: 18px;
+    line-height: 1.25;
+    color: var(--crt-dim);
+    scrollbar-width: thin;
+    scrollbar-color: var(--crt-dim) #050807;
+  }
+  #log::-webkit-scrollbar { width: 8px; }
+  #log::-webkit-scrollbar-track { background: #050807; }
+  #log::-webkit-scrollbar-thumb { background: var(--crt-dim); }
+  .line { white-space: pre-wrap; word-break: break-word; }
+  .line.turn { color: var(--yellow); margin-top: 6px; }
+  .line.heading { color: var(--accent); margin-top: 6px; font-weight: bold; }
+  .line.damage { color: var(--red); }
+  .line.heal { color: var(--green); }
+  .line.info { color: var(--blue); }
+  .line.win { color: var(--pink); font-weight: bold; margin-top: 6px; }
+  .line.trait { color: var(--purple); }
+  .line.attack { color: var(--crt); }
+  .line.faint { color: #556; }
+
+  footer {
+    margin-top: 18px;
+    font-size: 18px;
+    color: #4a5566;
+    text-align: center;
+    max-width: 1200px;
+  }
+  kbd {
+    background: #1a2230;
+    border: 1px solid #2a3445;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: 'VT323', monospace;
+    color: var(--crt-dim);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>&#9876; PARTY <span class="spark">COMBAT</span> &#9876;</h1>
+    <div class="sub">a faithful phaser port — v1.0</div>
+  </header>
+
+  <div id="controls">
+    <label for="matchup">match:</label>
+    <select id="matchup">
+      <option value="fighter_wizard">Fighter vs Wizard</option>
+      <option value="trickster_demigod">Trickster vs Demigod</option>
+      <option value="angel_demon">Angel vs Demon</option>
+      <option value="titan_dragon">Titan vs Dragon</option>
+      <option value="party_demigod">Party of 6 vs Demigod</option>
+      <option value="zombies_fighter" selected>100 Zombies vs Fighter</option>
+      <option value="four_horsemen">Dragon/Titan/Angel/Demon vs Demigod</option>
+      <option value="random_human">Random Human vs Fighter</option>
+      <option value="poisoner_tanker">Poisoner + 4 Tankers vs Demigod</option>
+    </select>
+    <button id="speedBtn">speed: 1x</button>
+    <button id="startBtn" class="primary">&#9654; start battle</button>
+    <button id="clearBtn">clear log</button>
+  </div>
+
+  <div id="wrapper">
+    <div id="game-container"></div>
+    <div id="log-panel">
+      <div id="log-header">
+        <span><span class="dot"></span>COMBAT.LOG</span>
+        <span id="logCount">0 lines</span>
+      </div>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <footer>
+    stats / attacks / traits ported verbatim from source —
+    all print() calls routed to the CRT log panel.
+    speed control rescales animation delays, not the sim itself.
+  </footer>
+
+<script>
+/* =================================================================
+   PARTY COMBAT — faithful Python-to-JS port
+   Original: combat.py (Python)
+   ================================================================= */
+
+// ---------- utilities ----------
+function clip(x, a_min, a_max) {
+  if (a_min != null && x < a_min) return a_min;
+  if (a_max != null && x > a_max) return a_max;
+  return x;
+}
+function randUniform(a, b) { return a + Math.random() * (b - a); }
+function randChoice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function randChoices(arr, weights) {
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) return arr[Math.floor(Math.random() * arr.length)];
+  let r = Math.random() * total;
+  for (let i = 0; i < arr.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return arr[i];
+  }
+  return arr[arr.length - 1];
+}
+function deepcopy(obj) { return JSON.parse(JSON.stringify(obj)); }
+// Truly instant at huge multipliers, but still yields periodically so the
+// browser can paint and the user can scroll the log / see progress.
+let _yieldCount = 0;
+function sleep(ms) {
+  if (SPEED_MULT >= 9999) {
+    // instant mode — yield only every ~50 frames to keep UI alive
+    if ((++_yieldCount % 50) === 0) return new Promise(r => setTimeout(r, 0));
+    return Promise.resolve();
+  }
+  return new Promise(r => setTimeout(r, ms));
+}
+function fmt(n) { return Number(n).toFixed(2); }
+
+// ---------- global timing / log ----------
+let SPEED_MULT = 1.0; // 1x default
+let TURN_DELAY_BASE = 650;
+let ANIM_MS_BASE = 380;
+const turnDelay = () => TURN_DELAY_BASE / SPEED_MULT;
+const animMs = () => ANIM_MS_BASE / SPEED_MULT;
+
+const logEl = document.getElementById('log');
+const logCountEl = document.getElementById('logCount');
+let _logCount = 0;
+const MAX_LOG_LINES = 4000;
+function gameLog(text, cls = '') {
+  const div = document.createElement('div');
+  div.className = 'line ' + cls;
+  div.textContent = text;
+  logEl.appendChild(div);
+  _logCount++;
+  // cap DOM size: drop oldest lines in batches to avoid reflow storms
+  if (_logCount > MAX_LOG_LINES) {
+    const drop = Math.min(500, _logCount - MAX_LOG_LINES + 1);
+    for (let i = 0; i < drop && logEl.firstChild; i++) logEl.removeChild(logEl.firstChild);
+  }
+  logEl.scrollTop = logEl.scrollHeight;
+  logCountEl.textContent = _logCount + ' lines';
+}
+function clearLog() {
+  logEl.innerHTML = '';
+  _logCount = 0;
+  logCountEl.textContent = '0 lines';
+}
+
+// ---------- attacks_dict ----------
+const attacks_dict = {
+  "Struggle":  {physical_damage: 1,   magic_damage: 0,   mana_cost: 0,  accuracy: 1.0, types: ['struggle']},
+  "Strike":    {physical_damage: 10,  magic_damage: 0,   mana_cost: 5,  accuracy: 0.9, types: ['basic']},
+  "Blast":     {physical_damage: 0,   magic_damage: 10,  mana_cost: 5,  accuracy: 0.9, types: ['basic']},
+  "Smash":     {physical_damage: 5,   magic_damage: 5,   mana_cost: 5,  accuracy: 0.9, types: ['basic']},
+  "Explosion": {physical_damage: 100, magic_damage: 100, mana_cost: 50, accuracy: 0.5, types: ['self_sacrifice']},
+  "Counter":   {physical_damage: 0,   magic_damage: 0,   mana_cost: 20, accuracy: 1.0, types: ['counter']},
+  "Poison":    {physical_damage: 0,   magic_damage: 0,   mana_cost: 10, accuracy: 1.0, types: ['poison2']},
+};
+
+// ---------- traits_dict ----------
+const traits_dict = {
+  'Huge Attack':        {type: 'trait:prebattle', save_on_soft_reset: true,  value: 100},
+  'Huge Defense':       {type: 'trait:prebattle', save_on_soft_reset: true,  value: 100},
+  'Huge Magic Attack':  {type: 'trait:prebattle', save_on_soft_reset: true,  value: 100},
+  'Huge Magic Defense': {type: 'trait:prebattle', save_on_soft_reset: true,  value: 100},
+  'Huge Speed':         {type: 'trait:prebattle', save_on_soft_reset: true,  value: 100},
+  'Healer 1':           {type: 'trait:inbattle',  save_on_soft_reset: true,  value: 100},
+  'Rage':               {type: 'trait:inbattle',  save_on_soft_reset: true,  value: 150},
+  'Trait Copy':         {type: 'trait:prebattle', save_on_soft_reset: false, value: 200},
+  'Omniboost':          {type: 'trait:prebattle', save_on_soft_reset: true,  value: 1500},
+  'Omniheal':           {type: 'trait:prebattle', save_on_soft_reset: true,  value: 1000},
+
+  'Counter Shield':     {type: 'trait:prebattle', save_on_soft_reset: false, value: 0},
+  'Poison 1':           {type: 'trait:inbattle',  save_on_soft_reset: true,  value: 0},
+
+  'Holy Body':          {type: 'trait:prebattle', save_on_soft_reset: false, value: 0},
+  'Demon Body':         {type: 'trait:prebattle', save_on_soft_reset: false, value: 0},
+  'Titan Body':         {type: 'trait:prebattle', save_on_soft_reset: false, value: 0},
+  'Dragon Body':        {type: 'trait:prebattle', save_on_soft_reset: false, value: 0},
+
+  'Helmet': {type: 'item:head',   save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:0, physical_defense:5, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0}},
+  'Armor':  {type: 'item:body',   save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:0, physical_defense:5, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0}},
+  'Boots':  {type: 'item:legs',   save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:0, physical_defense:5, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0}},
+  'Gloves': {type: 'item:gloves', save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:0, physical_defense:5, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0}},
+  'Sword':  {type: 'item:weapon', save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:5, physical_defense:0, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0}},
+  'Staff':  {type: 'item:weapon', save_on_soft_reset: true, value: 0,
+             stat_mods: {physical_attack:0, physical_defense:0, health:0, mana:0, magic_attack:5, magic_defense:0, speed:0}},
+
+  "Monkey's Hairband": {type: 'item:head', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:0, physical_defense:60, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0},
+    flavor_text: "{} is wearing a hairband worn by reknowned monkey."},
+  "Arthur's Armor": {type: 'item:body', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:0, physical_defense:30, health:0, mana:0, magic_attack:0, magic_defense:30, speed:0},
+    flavor_text: "{} is wearing a suit of armor worn by a legendary table maker."},
+  "Merc's Boots": {type: 'item:legs', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:0, physical_defense:10, health:0, mana:0, magic_attack:0, magic_defense:10, speed:40},
+    flavor_text: "{} is wearing a pair of boots worn by an ancient mailman."},
+  "Emperor's Claw": {type: 'item:gloves', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:0, physical_defense:20, health:0, mana:0, magic_attack:20, magic_defense:20, speed:0},
+    flavor_text: "{} is wielding a large, unwieldy, golden claw worn imbued with mystical powers."},
+  "Sidd's Staff": {type: 'item:weapon', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:0, physical_defense:0, health:0, mana:0, magic_attack:60, magic_defense:0, speed:0},
+    flavor_text: "{} is using a magical staff from a legendary pacifist."},
+  "Sky Demon's Sword": {type: 'item:weapon', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:60, physical_defense:0, health:0, mana:0, magic_attack:0, magic_defense:0, speed:0},
+    flavor_text: "{} is wielding a wicked sword used by an ancient bad guy."},
+  "Mark of the Beast": {type: 'item:weapon', save_on_soft_reset: true, value: 0,
+    stat_mods: {physical_attack:30, physical_defense:-10, health:0, mana:30, magic_attack:30, magic_defense:-10, speed:-10},
+    flavor_text: "{} has a really cool tattoo."},
+};
+
+// ---------- process items (generate compound items) ----------
+function parse_item(item_name_base, item_name_mods) {
+  const item = deepcopy(traits_dict[item_name_base]);
+  for (const mod of item_name_mods) {
+    switch (mod) {
+      case 'Uncommon':
+        item.stat_mods.physical_attack *= 1.5;
+        item.stat_mods.physical_defense *= 1.5; break;
+      case 'Rare':
+        item.stat_mods.physical_attack *= 2;
+        item.stat_mods.physical_defense *= 2; break;
+      case 'Epic':
+        item.stat_mods.physical_attack *= 3;
+        item.stat_mods.physical_defense *= 3; break;
+      case 'Masterwork':
+        item.stat_mods.physical_attack *= 3.5;
+        item.stat_mods.physical_defense *= 3.5; break;
+      case 'Pseudo-Legendary':
+        item.stat_mods.physical_attack *= 4.5;
+        item.stat_mods.physical_defense *= 4.5; break;
+      case 'Shabby':
+        item.stat_mods.physical_attack *= 0.5;
+        item.stat_mods.physical_defense *= 0.5; break;
+      case 'Worn':
+        item.stat_mods.physical_attack *= 0.6;
+        item.stat_mods.physical_defense *= 0.6; break;
+      case 'Decent':
+        item.stat_mods.physical_attack *= 0.7;
+        item.stat_mods.physical_defense *= 0.7; break;
+      case 'Well-Maintained':
+        item.stat_mods.physical_attack *= 0.8;
+        item.stat_mods.physical_defense *= 0.8; break;
+      case 'Pristine':
+        item.stat_mods.physical_attack *= 1;
+        item.stat_mods.physical_defense *= 1; break;
+      case 'Enchanted':
+        // NOTE: faithful replication of source typo (magical_* not magic_*)
+        item.stat_mods.magical_attack  = item.stat_mods.physical_attack * 0.8;
+        item.stat_mods.magical_defense = item.stat_mods.physical_defense * 0.8;
+        item.stat_mods.physical_attack  *= 0.8;
+        item.stat_mods.physical_defense *= 0.8; break;
+      case 'Blessed':
+        item.stat_mods.magical_attack  = item.stat_mods.physical_attack;
+        item.stat_mods.magical_defense = item.stat_mods.physical_defense;
+        break;
+      default:
+        throw new Error(`Item Mod: ${mod} not implemented`);
+    }
+  }
+  return item;
+}
+
+function process_items() {
+  const prefix_mods = ['Uncommon','Rare','Epic','Masterwork','Pseudo-Legendary'];
+  const condition_mods = ['Shabby','Worn','Decent','Well-Maintained','Pristine'];
+  const basic_items = ['Helmet','Armor','Boots','Gloves','Sword','Staff'];
+  const physical_based_items = ['Helmet','Armor','Boots','Gloves'];
+
+  for (const mod1 of prefix_mods) {
+    for (const mod2 of condition_mods) {
+      for (const base of basic_items) {
+        const name = `${mod2} ${mod1} ${base}`;
+        traits_dict[name] = parse_item(base, [mod1, mod2]);
+      }
+    }
+  }
+  for (const mod1 of prefix_mods.slice(2)) {
+    for (const mod2 of condition_mods.slice(2)) {
+      for (const base of physical_based_items) {
+        traits_dict[`Enchanted ${mod2} ${mod1} ${base}`] = parse_item(base, [mod1, mod2, 'Enchanted']);
+        traits_dict[`Blessed ${mod2} ${mod1} ${base}`]   = parse_item(base, [mod1, mod2, 'Blessed']);
+      }
+    }
+  }
+}
+
+// ---------- process attacks (generate compound attacks) ----------
+function parse_attack(attack_name_base, attack_name_mods) {
+  const attack = deepcopy(attacks_dict[attack_name_base]);
+  for (const mod of attack_name_mods) {
+    switch (mod) {
+      case 'Mega':
+        attack.physical_damage *= 1.75;
+        attack.magic_damage    *= 1.75;
+        attack.accuracy        *= 0.9;
+        attack.mana_cost       *= 2; break;
+      case 'Poison':
+        attack.physical_damage *= 0.75;
+        attack.magic_damage    *= 0.75;
+        attack.types.push('poison1');
+        attack.mana_cost       *= 3; break;
+      case 'Reckless':
+        attack.physical_damage *= 2;
+        attack.magic_damage    *= 2;
+        attack.types.push('self_damage');
+        attack.mana_cost       *= 2; break;
+      case 'Strenuous':
+        attack.physical_damage *= 2;
+        attack.magic_damage    *= 2;
+        attack.types.push('lower_attack');
+        attack.mana_cost       *= 2; break;
+      case 'Healing':
+        attack.types.push('life_steal');
+        attack.mana_cost       *= 2.5; break;
+      case 'Holy':
+        attack.types.push('holy');
+        attack.physical_damage *= 3;
+        attack.magic_damage    *= 3;
+        attack.accuracy        *= 1.1;
+        attack.mana_cost       *= 5; break;
+      case 'Demonic':
+        attack.types.push('demonic');
+        attack.physical_damage *= 3;
+        attack.magic_damage    *= 3;
+        attack.accuracy        *= 1.1;
+        attack.mana_cost       *= 5; break;
+      case 'Titanic':
+        attack.types.push('titanic');
+        attack.physical_damage *= 4;
+        attack.mana_cost       *= 5;
+        attack.accuracy        *= 0.8; break;
+      case 'Draco':
+        attack.types.push('draco');
+        attack.magic_damage    *= 4;
+        attack.mana_cost       *= 5;
+        attack.accuracy        *= 0.8; break;
+      default:
+        throw new Error(`Attack Mod: ${mod} not implemented`);
+    }
+  }
+  if (attack.types.length > 1 && attack.types.includes('basic')) {
+    attack.types = attack.types.filter(t => t !== 'basic');
+  }
+  return attack;
+}
+
+function process_attacks() {
+  const mods_list = ['Mega','Poison','Reckless','Strenuous','Healing'];
+  const basic_attacks = ['Strike','Blast','Smash'];
+
+  for (const mod1 of mods_list) {
+    for (const mod2 of [...mods_list, null]) {
+      for (const base of basic_attacks) {
+        const name_mods = [mod1];
+        let name;
+        if (mod2 !== null) {
+          name_mods.push(mod2);
+          name = (mod1 === mod2) ? `Double ${mod1} ${base}` : `${mod1} ${mod2} ${base}`;
+        } else {
+          name = `${mod1} ${base}`;
+        }
+        attacks_dict[name] = parse_attack(base, name_mods);
+      }
+    }
+  }
+  for (const mod1 of ['Holy','Demonic','Titanic','Draco']) {
+    for (const base of basic_attacks) {
+      attacks_dict[`${mod1} ${base}`] = parse_attack(base, [mod1]);
+    }
+  }
+}
+
+// ---------- attack_apply ----------
+function attack_apply(attacker, attack_name, defender) {
+  let attack = attacks_dict[attack_name];
+  let mana_cost;
+
+  if (attack.mana_cost <= attacker.mana) {
+    mana_cost = attack.mana_cost;
+    if (attack.types.includes('holy') && attacker.traits.includes('Holy Body')) {
+      mana_cost /= 2;
+      gameLog(`${attacker.name}'s Holy Body reduced mana cost for holy attack!`, 'trait');
+    }
+    if (attack.types.includes('demonic') && attacker.traits.includes('Demon Body')) {
+      mana_cost /= 2;
+      gameLog(`${attacker.name}'s Demon Body reduced mana cost for demonic attack!`, 'trait');
+    }
+    if (attack.types.includes('titanic') && attacker.traits.includes('Titan Body')) {
+      mana_cost /= 2;
+      gameLog(`${attacker.name}'s Titan Body reduced mana cost for titanic attack!`, 'trait');
+    }
+    if (attack.types.includes('draco') && attacker.traits.includes('Dragon Body')) {
+      mana_cost /= 2;
+      gameLog(`${attacker.name}'s Dragon Body reduced mana cost for draco attack!`, 'trait');
+    }
+  } else {
+    attack = attacks_dict["Struggle"];
+    mana_cost = 0;
+  }
+
+  // initial damage
+  const accuracy_roll = randUniform(attack.accuracy, 1.0);
+  let total_damage =
+    attack.physical_damage * (attacker.physical_attack * accuracy_roll / defender.physical_defense) +
+    attack.magic_damage    * (attacker.magic_attack    * accuracy_roll / defender.magic_defense);
+  total_damage = clip(total_damage, 0, null);
+  let self_damage = 0;
+
+  for (const attack_type of attack.types) {
+    if (attack_type === 'holy' && defender.traits.includes('Demon Body')) {
+      total_damage *= 2;
+      gameLog("Holy attack doubles damage to Demon Body!", 'info');
+    }
+    if (attack_type === 'demonic' && defender.traits.includes('Holy Body')) {
+      total_damage *= 2;
+      gameLog("Demonic attack doubles damage to Holy Body!", 'info');
+    }
+    if (attack_type === 'draco' && defender.traits.includes('Titan Body')) {
+      total_damage *= 2;
+      gameLog("Draco attack doubles damage to Titan Body!", 'info');
+    }
+    if (attack_type === 'titanic' && defender.traits.includes('Dragon Body')) {
+      total_damage *= 2;
+      gameLog("Titanic attack did double damage to Dragon Body!", 'info');
+    }
+
+    if (defender.traits.includes('Counter Shield')) {
+      const original_total_damage = total_damage;
+      total_damage = original_total_damage / 2;
+      self_damage = original_total_damage / 2;
+      defender.remove_trait('Counter Shield');
+      gameLog(`${defender.name}'s Counter Shield shared ${fmt(original_total_damage)} damage!`, 'trait');
+    }
+
+    // apply attack effects
+    if (attack_type === 'basic') {
+      // no-op
+    } else if (attack_type === 'struggle') {
+      total_damage += 1;
+      self_damage += 1;
+    } else if (attack_type === 'lower_attack') {
+      attacker.physical_attack *= 0.9;
+      attacker.magic_attack    *= 0.9;
+      gameLog(`${attacker.name}'s physical attack stat is lowered!`, 'info');
+    } else if (attack_type === 'self_damage') {
+      self_damage += total_damage / 5;
+      gameLog(`${attacker.name} recieved ${fmt(self_damage)} self damage!`, 'damage');
+    } else if (attack_type === 'self_sacrifice') {
+      attacker.health = 0;
+      gameLog("Self-sacrifice!", 'damage');
+    } else if (attack_type === 'poison1') {
+      if (randUniform(0, 1) < (1/3)) {
+        defender.add_trait('Poison 1');
+        gameLog(`Poison applied to ${defender.name}!`, 'trait');
+      }
+    } else if (attack_type === 'poison2') {
+      defender.add_trait('Poison 1');
+      gameLog(`Poison applied to ${defender.name}!`, 'trait');
+    } else if (attack_type === 'life_steal') {
+      self_damage = -total_damage / 5;
+      gameLog(`${fmt(-self_damage)} Life steal!`, 'heal');
+    } else if (attack_type === 'counter') {
+      if (!attacker.traits.includes('Counter Shield')) {
+        attacker.add_trait('Counter Shield');
+        gameLog(`${attacker.name} braces for impact!`, 'trait');
+      }
+    } else if (attack_type === 'holy') {
+      if (!attacker.traits.includes('Holy Body')) {
+        attacker.add_trait('Holy Body');
+        gameLog(`${attacker.name}'s body will be blessed next turn!`, 'trait');
+        trait_apply(attacker, 'Holy Body', defender);
+      }
+    } else if (attack_type === 'demonic') {
+      if (!attacker.traits.includes('Demon Body')) {
+        attacker.add_trait('Demon Body');
+        gameLog(`${attacker.name}'s body will be cursed next turn!`, 'trait');
+        trait_apply(attacker, 'Demon Body', defender);
+      }
+    } else if (attack_type === 'titanic') {
+      if (!attacker.traits.includes('Titan Body')) {
+        attacker.add_trait('Titan Body');
+        gameLog(`${attacker.name}'s body is growing until next turn!`, 'trait');
+        trait_apply(attacker, 'Titan Body', defender);
+      }
+    } else if (attack_type === 'draco') {
+      if (!attacker.traits.includes('Dragon Body')) {
+        attacker.add_trait('Dragon Body');
+        gameLog(`${attacker.name}'s body is shedding until next turn!`, 'trait');
+        trait_apply(attacker, 'Dragon Body', defender);
+      }
+    } else {
+      throw new Error(`attack_type: ${attack_type} not implemented`);
+    }
+  }
+
+  defender.health = clip(defender.health - total_damage, null, defender.original_health);
+  attacker.health = clip(attacker.health - self_damage, null, attacker.original_health);
+  attacker.mana   = clip(attacker.mana   - mana_cost,   0,    attacker.original_mana);
+
+  return { attacker, defender, total_damage };
+}
+
+// ---------- trait_apply ----------
+function trait_apply(attacker, trait_name, defender = null) {
+  const t = traits_dict[trait_name];
+  if (t.type && t.type.startsWith('item:')) {
+    const m = t.stat_mods;
+    attacker.physical_attack  = clip(attacker.physical_attack  + (m.physical_attack  || 0), 0, null);
+    attacker.physical_defense = clip(attacker.physical_defense + (m.physical_defense || 0), 0, null);
+    attacker.health           = clip(attacker.health           + (m.health           || 0), 0, attacker.original_health);
+    attacker.mana             = clip(attacker.mana             + (m.mana             || 0), 0, attacker.original_mana);
+    attacker.magic_attack     = clip(attacker.magic_attack     + (m.magic_attack     || 0), 0, null);
+    attacker.magic_defense    = clip(attacker.magic_defense    + (m.magic_defense    || 0), 0, null);
+    attacker.speed            = clip(attacker.speed            + (m.speed            || 0), 0, null);
+    if (t.flavor_text) gameLog(t.flavor_text.replace('{}', attacker.name), 'info');
+    return attacker;
+  }
+
+  if (trait_name === 'Huge Attack') {
+    attacker.physical_attack *= 1.2;
+    attacker.speed *= 0.8;
+    gameLog(`${attacker.name}'s Huge Attack raised stats!`, 'trait');
+  } else if (trait_name === 'Huge Defense') {
+    attacker.physical_defense *= 1.2;
+    attacker.speed *= 0.8;
+    gameLog(`${attacker.name}'s Huge Defense raised stats!`, 'trait');
+  } else if (trait_name === 'Huge Magic Attack') {
+    attacker.magic_attack *= 1.2;
+    attacker.health *= 0.8;
+    gameLog(`${attacker.name}'s Huge Magic Attack raised stats!`, 'trait');
+  } else if (trait_name === 'Huge Magic Defense') {
+    attacker.magic_defense *= 1.2;
+    attacker.speed *= 0.8;
+    gameLog(`${attacker.name}'s Huge Magic Defense raised stats!`, 'trait');
+  } else if (trait_name === 'Huge Speed') {
+    attacker.speed *= 1.2;
+    attacker.health *= 0.8;
+    gameLog(`${attacker.name}'s Huge Speed raised stats!`, 'trait');
+  } else if (trait_name === 'Healer 1') {
+    if (attacker.mana >= attacker.original_mana / 20 && attacker.health < attacker.original_health) {
+      attacker.health = clip(attacker.health + attacker.original_mana / 20, 0, attacker.original_health);
+      attacker.mana   = clip(attacker.mana   - attacker.original_mana / 20, 0, null);
+      gameLog(`${attacker.name}'s Healer 1 restored ${fmt(attacker.original_mana/20)} health!`, 'heal');
+    }
+  } else if (trait_name === 'Rage') {
+    if (attacker.mana >= attacker.original_mana / 20) {
+      attacker.physical_attack += attacker.original_mana / 20;
+      attacker.speed           += attacker.original_mana / 20;
+      attacker.mana = clip(attacker.mana - attacker.original_mana / 20, 0, null);
+      gameLog(`${attacker.name}'s Rage raised physical attack and speed!`, 'trait');
+    }
+  } else if (trait_name === 'Omniboost') {
+    attacker.physical_attack  *= 1.5;
+    attacker.physical_defense *= 1.5;
+    attacker.magic_attack     *= 1.5;
+    attacker.magic_defense    *= 1.5;
+    attacker.speed            *= 1.5;
+    gameLog(`${attacker.name}'s Omniboost raised stats!`, 'trait');
+  } else if (trait_name === 'Omniheal') {
+    attacker.health = clip(attacker.health * 2, null, attacker.original_health);
+    attacker.mana   = clip(attacker.mana   * 2, null, attacker.original_mana);
+    gameLog(`${attacker.name}'s Omniheal restored ${fmt(attacker.health/2)} health and ${fmt(attacker.mana/2)} mana!`, 'heal');
+  } else if (trait_name === 'Trait Copy') {
+    if (!defender) throw new Error("Trait Copy requires defender");
+    const copyable = defender.traits.filter(t => t !== 'Trait Copy' && t !== 'Poison 1');
+    if (copyable.length > 0) {
+      const chosen = randChoice(copyable);
+      attacker.add_trait(chosen);
+      trait_apply(attacker, chosen, defender);
+      gameLog(`Copying ${chosen} from ${defender.name} to ${attacker.name}!`, 'trait');
+    } else {
+      gameLog(`${attacker.name} failed to copy a trait from ${defender.name}!`, 'faint');
+    }
+    attacker.remove_trait('Trait Copy');
+  } else if (trait_name === 'Counter Shield') {
+    // handled in attack_apply
+  } else if (trait_name === 'Poison 1') {
+    attacker.health -= attacker.original_health / 20;
+    gameLog(`${attacker.name} recieved ${fmt(attacker.original_health/20)} poison damage!`, 'damage');
+  } else if (trait_name === 'Holy Body') {
+    attacker.physical_attack  += attacker.original_health / 3;
+    attacker.magic_attack     += attacker.original_health / 3;
+    attacker.physical_defense += attacker.original_health / 2;
+    attacker.magic_defense    += attacker.original_health / 2;
+    gameLog(`${attacker.name}'s Holy Body raised stats!`, 'trait');
+  } else if (trait_name === 'Demon Body') {
+    attacker.physical_attack  += attacker.original_health / 2;
+    attacker.magic_attack     += attacker.original_health / 2;
+    attacker.physical_defense += attacker.original_health / 3;
+    attacker.magic_defense    += attacker.original_health / 3;
+    gameLog(`${attacker.name}'s Demon Body raised stats!`, 'trait');
+  } else if (trait_name === 'Titan Body') {
+    attacker.physical_attack  += attacker.original_health;
+    attacker.physical_defense += attacker.original_health / 3;
+    attacker.magic_defense    += attacker.original_health / 3;
+    gameLog(`${attacker.name}'s Titan Body raised stats!`, 'trait');
+  } else if (trait_name === 'Dragon Body') {
+    attacker.magic_attack     += attacker.original_health;
+    attacker.physical_defense += attacker.original_health / 3;
+    attacker.magic_defense    += attacker.original_health / 3;
+    gameLog(`${attacker.name}'s Dragon Body raised stats!`, 'trait');
+  } else {
+    throw new Error(`Trait not implemented: ${trait_name}`);
+  }
+  return attacker;
+}
+
+// ---------- Entity class ----------
+class Entity {
+  constructor({
+    name = 'Human', physical_attack = 100, physical_defense = 100,
+    health = 100, mana = 100, magic_attack = 100, magic_defense = 100,
+    speed = 100, traits = null, attacks = null, attack_style = 'Offensive'
+  } = {}) {
+    this.name = name;
+    this.physical_attack = physical_attack;
+    this.physical_defense = physical_defense;
+    this.mana = mana;
+    this.health = health;
+    this.magic_attack = magic_attack;
+    this.magic_defense = magic_defense;
+    this.speed = speed;
+    this.traits = traits === null ? [] : traits.slice();
+    this.attacks = attacks === null ? ['Strike'] : attacks.slice();
+    this.attack_style = attack_style;
+    this.original_health = health;
+    this.original_mana = mana;
+
+    this.original = deepcopy({
+      name: this.name,
+      physical_attack: this.physical_attack,
+      physical_defense: this.physical_defense,
+      mana: this.mana, health: this.health,
+      magic_attack: this.magic_attack,
+      magic_defense: this.magic_defense,
+      speed: this.speed,
+      traits: this.traits, attacks: this.attacks,
+      attack_style: this.attack_style,
+      original_health: this.original_health,
+      original_mana: this.original_mana,
+    });
+
+    this.prebattle_traits = [];
+    this.inbattle_traits  = [];
+    this._build_trait_dicts();
+  }
+
+  toString() {
+    return `Entity(name='${this.name}', pATK=${fmt(this.physical_attack)}, pDEF=${fmt(this.physical_defense)}, HP=${fmt(this.health)}, MP=${fmt(this.mana)}, mATK=${fmt(this.magic_attack)}, mDEF=${fmt(this.magic_defense)}, SPD=${fmt(this.speed)}, traits=[${this.traits.join(', ')}])`;
+  }
+
+  choose_attack(turn, defender) {
+    let valid = this.attacks.filter(a => attacks_dict[a].mana_cost <= this.mana && a !== 'Struggle');
+    if (valid.length === 0) return 'Struggle';
+
+    if (this.attack_style === 'Random') {
+      return randChoice(valid);
+    } else if (this.attack_style === 'Offensive') {
+      const vals = valid.map(x =>
+        attacks_dict[x].physical_damage * this.physical_attack +
+        attacks_dict[x].magic_damage    * this.magic_attack);
+      return randChoices(valid, vals);
+    } else if (this.attack_style === 'Mana Focused') {
+      const vals = valid.map(x => attacks_dict[x].mana_cost);
+      return randChoices(valid, vals);
+    } else if (this.attack_style === 'Trickster') {
+      const noCounter = this.attacks.filter(a =>
+        attacks_dict[a].mana_cost <= this.mana && a !== 'Counter');
+      if (this.attacks.includes('Counter') &&
+          !this.traits.includes('Counter Shield') &&
+          attacks_dict['Counter'].mana_cost <= this.mana &&
+          Math.random() < 0.5) {
+        return 'Counter';
+      }
+      return randChoice(noCounter.length ? noCounter : valid);
+    } else {
+      throw new Error(`attack_style not implemented: ${this.attack_style}`);
+    }
+  }
+
+  reset(reset_type = 'soft') {
+    if (reset_type !== 'full' && reset_type !== 'soft') throw new Error('bad reset');
+    const prevHealth = this.health;
+    const prevMana = this.mana;
+
+    const o = deepcopy(this.original);
+    this.name = o.name;
+    this.physical_attack = o.physical_attack;
+    this.physical_defense = o.physical_defense;
+    this.mana = o.mana;
+    this.health = o.health;
+    this.magic_attack = o.magic_attack;
+    this.magic_defense = o.magic_defense;
+    this.speed = o.speed;
+    this.attacks = o.attacks;
+    this.attack_style = o.attack_style;
+    this.original_health = o.original_health;
+    this.original_mana = o.original_mana;
+
+    if (reset_type === 'soft') {
+      this.health = clip(prevHealth, 0, this.original_health);
+      this.mana   = clip(prevMana,   0, this.original_mana);
+      const oldTraits = this.traits.slice();
+      this.traits = oldTraits.filter(t => traits_dict[t].save_on_soft_reset);
+    }
+    this._build_trait_dicts();
+  }
+
+  _build_trait_dicts() {
+    this.prebattle_traits = [];
+    this.inbattle_traits = [];
+    for (const t of this.traits) this._add_to_battle_dicts(t);
+  }
+
+  _add_to_battle_dicts(trait_name) {
+    const t = traits_dict[trait_name].type;
+    if (t === 'trait:prebattle' || (t && t.startsWith('item:'))) {
+      this.prebattle_traits.push(trait_name);
+    } else if (t === 'trait:inbattle') {
+      this.inbattle_traits.push(trait_name);
+    }
+  }
+
+  add_trait(trait_name) {
+    const t = traits_dict[trait_name];
+    if (t.type && t.type.startsWith('item:')) {
+      const owned_types = new Set(this.traits.map(tr => traits_dict[tr].type));
+      if (owned_types.has(t.type)) {
+        gameLog(`Error adding ${trait_name}: ${t.type} already equipped!`, 'faint');
+        return;
+      }
+    }
+    this.traits.push(trait_name);
+    this._add_to_battle_dicts(trait_name);
+  }
+
+  remove_trait(trait_name) {
+    const i = this.traits.indexOf(trait_name);
+    if (i !== -1) this.traits.splice(i, 1);
+    const tp = traits_dict[trait_name].type;
+    if (tp === 'trait:prebattle' || (tp && tp.startsWith('item:'))) {
+      const j = this.prebattle_traits.indexOf(trait_name);
+      if (j !== -1) this.prebattle_traits.splice(j, 1);
+    } else if (tp === 'trait:inbattle') {
+      const j = this.inbattle_traits.indexOf(trait_name);
+      if (j !== -1) this.inbattle_traits.splice(j, 1);
+    }
+  }
+}
+
+// ---------- entity_generator ----------
+function entity_generator(stat_budget = 700, attack_budget = 50, trait_budget = 400) {
+  const stats = Array.from({length: 7}, () => Math.random());
+  const sum_stats = stats.reduce((a,b) => a+b, 0);
+  const s = stats.map(x => x / sum_stats * stat_budget);
+  const [physical_attack, physical_defense, health, mana, magic_attack, magic_defense, speed] = s;
+
+  // attacks
+  const attacks = [];
+  let aBudget = attack_budget;
+  let valid_attacks = Object.keys(attacks_dict).filter(a =>
+    attacks_dict[a].mana_cost <= aBudget && a !== 'Struggle');
+  while (valid_attacks.length > 0) {
+    const attack_name = randChoice(valid_attacks);
+    if (attacks_dict[attack_name].mana_cost <= aBudget) {
+      aBudget -= attacks_dict[attack_name].mana_cost;
+      valid_attacks = valid_attacks.filter(x => x !== attack_name);
+      valid_attacks = valid_attacks.filter(a => attacks_dict[a].mana_cost <= aBudget);
+    }
+    attacks.push(attack_name);
+  }
+
+  // traits
+  const traits = [];
+  let tBudget = trait_budget;
+  let valid_traits = Object.keys(traits_dict).filter(t =>
+    traits_dict[t].value <= tBudget && t !== 'Poison 1' && t !== 'Counter Shield');
+  while (valid_traits.length > 0) {
+    const tn = randChoice(valid_traits);
+    if (traits_dict[tn].value <= tBudget) {
+      tBudget -= traits_dict[tn].value;
+      valid_traits = valid_traits.filter(x => x !== tn);
+      valid_traits = valid_traits.filter(t => traits_dict[t].value <= tBudget);
+    }
+    traits.push(tn);
+  }
+
+  const poisonSet = new Set(['Poison','Poison Strike','Poison Mega Strike']);
+  if (attacks.some(a => poisonSet.has(a))) traits.push('Poison 1');
+
+  return new Entity({
+    name: 'Human',
+    physical_attack, physical_defense, health, mana,
+    magic_attack, magic_defense, speed,
+    attacks, traits,
+  });
+}
+
+// ============================================================
+//  PHASER — visuals
+// ============================================================
+// Glyphs kept to plain ASCII so they render reliably inside
+// Phaser canvas text on every OS (no reliance on emoji fonts).
+const ENTITY_STYLES = {
+  Fighter:   {color: 0xd9534f, emoji: 'F',  shape: 'square'},
+  Wizard:    {color: 0x9b59b6, emoji: 'W',  shape: 'diamond'},
+  Speedster: {color: 0xf39c12, emoji: 'S',  shape: 'triangle'},
+  Trickster: {color: 0x1abc9c, emoji: '?',  shape: 'circle'},
+  Poisoner:  {color: 0x4caf50, emoji: 'P',  shape: 'diamond'},
+  Tanker:    {color: 0x7f8c8d, emoji: 'K',  shape: 'square'},
+  Demigod:   {color: 0xf1c40f, emoji: 'G',  shape: 'star'},
+  Zombie:    {color: 0x6b8e23, emoji: 'z',  shape: 'square'},
+  Human:     {color: 0x3498db, emoji: 'H',  shape: 'circle'},
+  Angel:     {color: 0xf5f5dc, emoji: 'A',  shape: 'star'},
+  Demon:     {color: 0x8b0000, emoji: 'X',  shape: 'triangle'},
+  Titan:     {color: 0x95a5a6, emoji: 'T',  shape: 'square'},
+  Dragon:    {color: 0x2e8b57, emoji: 'R',  shape: 'diamond'},
+};
+function styleFor(name) {
+  return ENTITY_STYLES[name] || {color: 0x3498db, emoji: '?', shape: 'circle'};
+}
+
+class BattleScene extends Phaser.Scene {
+  constructor() { super('Battle'); }
+
+  create() {
+    const W = this.scale.width;
+    const H = this.scale.height;
+
+    // decorative floor
+    const floor = this.add.graphics();
+    floor.fillStyle(0x070a10, 1);
+    floor.fillRect(0, 0, W, H);
+    // grid
+    floor.lineStyle(1, 0x1a2230, 1);
+    for (let x = 0; x < W; x += 40) floor.lineBetween(x, 0, x, H);
+    for (let y = 0; y < H; y += 40) floor.lineBetween(0, y, W, y);
+    // horizon
+    floor.fillStyle(0x11161f, 1);
+    floor.fillRect(0, H * 0.62, W, H * 0.38);
+    // glow line
+    floor.lineStyle(2, 0x7dff9b, 0.4);
+    floor.lineBetween(0, H * 0.62, W, H * 0.62);
+
+    // VS marker
+    this.vsText = this.add.text(W/2, H/2 - 160, 'VS', {
+      fontFamily: 'Press Start 2P', fontSize: '18px', color: '#4a5566'
+    }).setOrigin(0.5);
+
+    // battle headline
+    this.headline = this.add.text(W/2, 20, '', {
+      fontFamily: 'Press Start 2P', fontSize: '11px', color: '#ffb454'
+    }).setOrigin(0.5, 0);
+
+    // Two display containers
+    this.leftDisplay = this.createEntityDisplay(W * 0.25, H * 0.58, 'left');
+    this.rightDisplay = this.createEntityDisplay(W * 0.75, H * 0.58, 'right');
+
+    // impact flash overlay
+    this.flash = this.add.rectangle(0, 0, W, H, 0xffffff, 0).setOrigin(0, 0).setDepth(1000);
+  }
+
+  createEntityDisplay(x, y, side) {
+    const group = this.add.container(x, y);
+    group.baseX = x;
+    group.baseY = y;
+    group.side = side;
+
+    // shadow
+    const shadow = this.add.ellipse(0, 70, 140, 20, 0x000000, 0.5);
+
+    // body (colored shape) — we'll rebuild on update
+    const body = this.add.graphics();
+
+    // emoji/glyph — system font so unicode symbols render
+    const glyph = this.add.text(0, 0, '', {
+      fontFamily: 'Arial, sans-serif', fontSize: '44px', color: '#ffffff',
+      stroke: '#000', strokeThickness: 3, fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    // name
+    const nameText = this.add.text(0, -95, '', {
+      fontFamily: 'Press Start 2P', fontSize: '11px', color: '#ffffff'
+    }).setOrigin(0.5);
+
+    // queue badge (for party combat)
+    const queueText = this.add.text(0, -115, '', {
+      fontFamily: 'VT323', fontSize: '16px', color: '#ffd700'
+    }).setOrigin(0.5);
+
+    // HP label & bar
+    const hpLabel = this.add.text(-90, 95, 'HP', {
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#ff6b6b'
+    }).setOrigin(0, 0.5);
+    const hpBgBar = this.add.rectangle(-60, 95, 150, 12, 0x222a38).setOrigin(0, 0.5);
+    hpBgBar.setStrokeStyle(1, 0x3a4455);
+    const hpFill = this.add.rectangle(-60, 95, 150, 10, 0x44ff66).setOrigin(0, 0.5);
+    const hpNum = this.add.text(95, 95, '', {
+      fontFamily: 'VT323', fontSize: '14px', color: '#c9d1d9'
+    }).setOrigin(0, 0.5);
+
+    // MP label & bar
+    const mpLabel = this.add.text(-90, 113, 'MP', {
+      fontFamily: 'Press Start 2P', fontSize: '8px', color: '#6bc5ff'
+    }).setOrigin(0, 0.5);
+    const mpBgBar = this.add.rectangle(-60, 113, 150, 12, 0x222a38).setOrigin(0, 0.5);
+    mpBgBar.setStrokeStyle(1, 0x3a4455);
+    const mpFill = this.add.rectangle(-60, 113, 150, 10, 0x4499ff).setOrigin(0, 0.5);
+    const mpNum = this.add.text(95, 113, '', {
+      fontFamily: 'VT323', fontSize: '14px', color: '#c9d1d9'
+    }).setOrigin(0, 0.5);
+
+    // stats line
+    const statsText = this.add.text(0, 135, '', {
+      fontFamily: 'VT323', fontSize: '14px', color: '#8a94a7', align: 'center'
+    }).setOrigin(0.5, 0);
+
+    // traits
+    const traitsText = this.add.text(0, 160, '', {
+      fontFamily: 'VT323', fontSize: '13px', color: '#bd93f9', align: 'center', wordWrap: {width: 220}
+    }).setOrigin(0.5, 0);
+
+    group.add([shadow, body, glyph, nameText, queueText,
+               hpLabel, hpBgBar, hpFill, hpNum,
+               mpLabel, mpBgBar, mpFill, mpNum,
+               statsText, traitsText]);
+
+    group.body = body;
+    group.glyph = glyph;
+    group.nameText = nameText;
+    group.queueText = queueText;
+    group.hpFill = hpFill;
+    group.hpNum = hpNum;
+    group.mpFill = mpFill;
+    group.mpNum = mpNum;
+    group.statsText = statsText;
+    group.traitsText = traitsText;
+    group.shadow = shadow;
+
+    return group;
+  }
+
+  drawBody(graphics, color, shape, side) {
+    graphics.clear();
+    const c = color;
+    // outer border
+    graphics.lineStyle(3, 0x000000, 1);
+    graphics.fillStyle(c, 1);
+    const darker = Phaser.Display.Color.IntegerToColor(c).darken(35).color;
+
+    if (shape === 'circle') {
+      graphics.fillCircle(0, 0, 50);
+      graphics.lineStyle(3, darker, 1);
+      graphics.strokeCircle(0, 0, 50);
+    } else if (shape === 'square') {
+      graphics.fillRect(-45, -45, 90, 90);
+      graphics.lineStyle(3, darker, 1);
+      graphics.strokeRect(-45, -45, 90, 90);
+    } else if (shape === 'diamond') {
+      graphics.beginPath();
+      graphics.moveTo(0, -55); graphics.lineTo(50, 0);
+      graphics.lineTo(0, 55); graphics.lineTo(-50, 0);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.lineStyle(3, darker, 1);
+      graphics.strokePath();
+    } else if (shape === 'triangle') {
+      graphics.beginPath();
+      graphics.moveTo(0, -55); graphics.lineTo(50, 40); graphics.lineTo(-50, 40);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.lineStyle(3, darker, 1);
+      graphics.strokePath();
+    } else if (shape === 'star') {
+      // 5-point star
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const r = (i % 2 === 0) ? 55 : 22;
+        const a = (Math.PI / 5) * i - Math.PI / 2;
+        pts.push(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      graphics.beginPath();
+      graphics.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) graphics.lineTo(pts[i], pts[i+1]);
+      graphics.closePath();
+      graphics.fillPath();
+      graphics.lineStyle(3, darker, 1);
+      graphics.strokePath();
+    }
+
+    // facing indicator (tiny arrow)
+    graphics.fillStyle(0xffffff, 0.3);
+    if (side === 'left')  graphics.fillTriangle(45, -5, 60, 0, 45, 5);
+    else                  graphics.fillTriangle(-45, -5, -60, 0, -45, 5);
+  }
+
+  updateDisplay(display, entity, queueInfo = null) {
+    const style = styleFor(entity.name);
+    this.drawBody(display.body, style.color, style.shape, display.side);
+    display.glyph.setText(style.emoji);
+    display.nameText.setText(entity.name);
+    display.queueText.setText(queueInfo || '');
+
+    const hpRatio = Math.max(0, Math.min(1, entity.health / entity.original_health));
+    const mpRatio = Math.max(0, Math.min(1, entity.mana   / entity.original_mana));
+    display.hpFill.width = Math.max(1, 150 * hpRatio);
+    display.mpFill.width = Math.max(1, 150 * mpRatio);
+    // color HP
+    let hpColor = 0x44ff66;
+    if (hpRatio < 0.5) hpColor = 0xffb454;
+    if (hpRatio < 0.25) hpColor = 0xff6b6b;
+    display.hpFill.fillColor = hpColor;
+
+    display.hpNum.setText(`${Math.max(0, Math.round(entity.health))}/${Math.round(entity.original_health)}`);
+    display.mpNum.setText(`${Math.max(0, Math.round(entity.mana))}/${Math.round(entity.original_mana)}`);
+
+    display.statsText.setText(
+      `ATK ${Math.round(entity.physical_attack)}  DEF ${Math.round(entity.physical_defense)}  SPD ${Math.round(entity.speed)}\n` +
+      `mATK ${Math.round(entity.magic_attack)}  mDEF ${Math.round(entity.magic_defense)}`
+    );
+
+    // traits — trim long list
+    let t = entity.traits.slice();
+    if (t.length > 8) t = [...t.slice(0, 8), `+${t.length - 8} more`];
+    display.traitsText.setText(t.join(', '));
+  }
+
+  setHeadline(text) { this.headline.setText(text); }
+
+  showDamageNumber(display, damage, color = '#ff6b6b') {
+    const t = this.add.text(display.x, display.y - 40, (damage < 0 ? '+' : '-') + Math.round(Math.abs(damage)), {
+      fontFamily: 'Press Start 2P', fontSize: '20px',
+      color, stroke: '#000000', strokeThickness: 4
+    }).setOrigin(0.5).setDepth(200);
+    this.tweens.add({
+      targets: t, y: t.y - 50, alpha: 0,
+      duration: 700 / SPEED_MULT,
+      onComplete: () => t.destroy()
+    });
+  }
+
+  async animateAttack(attackerDisplay, defenderDisplay, damage) {
+    const dir = attackerDisplay.side === 'left' ? 1 : -1;
+    const dx = 100 * dir;
+    const t = animMs();
+    // INSTANT mode (or very fast): skip tweens entirely. Just show number.
+    if (t < 20) {
+      this.showDamageNumber(defenderDisplay, damage);
+      return;
+    }
+    // lunge
+    await new Promise(res => {
+      this.tweens.add({
+        targets: attackerDisplay, x: attackerDisplay.baseX + dx,
+        duration: t * 0.4, ease: 'Quad.easeOut',
+        onComplete: res,
+      });
+    });
+    // impact
+    this.cameras.main.shake(120 / SPEED_MULT, 0.005);
+    this.flash.setAlpha(0.25);
+    this.tweens.add({ targets: this.flash, alpha: 0, duration: 200 / SPEED_MULT });
+    // defender flinch
+    const origX = defenderDisplay.baseX;
+    const flinchDx = 18 * -dir;
+    this.tweens.add({
+      targets: defenderDisplay, x: origX + flinchDx,
+      duration: 100 / SPEED_MULT, yoyo: true, ease: 'Quad.easeOut',
+      onComplete: () => defenderDisplay.x = origX,
+    });
+    this.showDamageNumber(defenderDisplay, damage);
+    // return
+    await new Promise(res => {
+      this.tweens.add({
+        targets: attackerDisplay, x: attackerDisplay.baseX,
+        duration: t * 0.6, ease: 'Back.easeOut',
+        onComplete: res,
+      });
+    });
+  }
+}
+
+// ============================================================
+//  COMBAT driver (ports combat/party_combat using the scene)
+// ============================================================
+async function runCombat(e1, e2, scene, max_consecutive_turns = 4) {
+  gameLog(e1.toString(), 'faint');
+  gameLog(e2.toString(), 'faint');
+
+  let attacking_ind = randChoices(['e1','e2'],
+    [e1.speed / (e1.speed + e2.speed), e2.speed / (e1.speed + e2.speed)]);
+  let attacker, defender;
+  if (attacking_ind === 'e1') { attacker = e1; defender = e2; }
+  else                        { attacker = e2; defender = e1; }
+
+  gameLog(`═════════════ ${attacker.name} goes first! ═════════════`, 'heading');
+
+  for (const trait of attacker.prebattle_traits.slice()) {
+    trait_apply(attacker, trait, defender);
+  }
+  for (const trait of defender.prebattle_traits.slice()) {
+    trait_apply(defender, trait, attacker);
+  }
+
+  scene.updateDisplay(scene.leftDisplay, e1);
+  scene.updateDisplay(scene.rightDisplay, e2);
+  gameLog(e1.toString(), 'faint');
+  gameLog(e2.toString(), 'faint');
+
+  let consecutive_turns = 0;
+  let turn = 0;
+  await sleep(turnDelay() * 0.6);
+
+  while (e1.health > 0 && e2.health > 0) {
+    gameLog(`────────── Turn: ${turn} ──────────`, 'turn');
+
+    for (const trait of e1.inbattle_traits.slice()) trait_apply(e1, trait, e2);
+    for (const trait of e2.inbattle_traits.slice()) trait_apply(e2, trait, e1);
+
+    // NOTE: Python continues to execute the attacker's turn here even if
+    // one side was just killed by a poison/rage tick. We preserve that
+    // faithfully — the outer while() is the only dead-check. Otherwise
+    // final-tick outcomes diverge from the source on edge cases.
+
+    const attack = attacker.choose_attack(turn, defender);
+    gameLog(`${attacker.name} used ${attack}!`, 'attack');
+
+    const result = attack_apply(attacker, attack, defender);
+    const dealt = result.total_damage;
+    gameLog(`Dealt ${fmt(dealt)} damage!`, 'damage');
+
+    // animate
+    const attackerDisplay = (attacker === e1) ? scene.leftDisplay : scene.rightDisplay;
+    const defenderDisplay = (defender === e1) ? scene.leftDisplay : scene.rightDisplay;
+    await scene.animateAttack(attackerDisplay, defenderDisplay, dealt);
+
+    scene.updateDisplay(scene.leftDisplay, e1);
+    scene.updateDisplay(scene.rightDisplay, e2);
+    gameLog(e1.toString(), 'faint');
+    gameLog(e2.toString(), 'faint');
+
+    // next attacker
+    let next_ind = randChoices(['e1','e2'],
+      [e1.speed / (e1.speed + e2.speed), e2.speed / (e1.speed + e2.speed)]);
+    if (attacking_ind === next_ind) {
+      consecutive_turns++;
+      if (consecutive_turns >= max_consecutive_turns) {
+        next_ind = (next_ind === 'e1') ? 'e2' : 'e1';
+        consecutive_turns = 0;
+      }
+    } else {
+      consecutive_turns = 0;
+    }
+    attacking_ind = next_ind;
+    if (attacking_ind === 'e1') { attacker = e1; defender = e2; }
+    else                        { attacker = e2; defender = e1; }
+
+    turn++;
+    await sleep(turnDelay());
+
+    // safety cap
+    if (turn > 400) {
+      gameLog('[turn cap reached — stalemate ended]', 'faint');
+      break;
+    }
+  }
+
+  let winner;
+  if (attacker.health <= defender.health) {
+    gameLog(`★ ${defender.name} won! ★`, 'win');
+    winner = defender;
+  } else {
+    gameLog(`★ ${attacker.name} won! ★`, 'win');
+    winner = attacker;
+  }
+  return winner;
+}
+
+async function runPartyCombat(e1_list_in, e2_list_in, scene) {
+  const e1_list = e1_list_in.map(e => deepcopy_entity(e));
+  const e2_list = e2_list_in.map(e => deepcopy_entity(e));
+
+  let i = 0, j = 0;
+  while (i < e1_list.length && j < e2_list.length) {
+    gameLog(`═══ i:${i} ${e1_list[i].name} vs j:${j} ${e2_list[j].name} ═══`, 'heading');
+
+    scene.setHeadline(
+      `TEAM A [${i+1}/${e1_list.length}]  vs  TEAM B [${j+1}/${e2_list.length}]`
+    );
+    scene.updateDisplay(scene.leftDisplay,  e1_list[i], `#${i+1} of ${e1_list.length}`);
+    scene.updateDisplay(scene.rightDisplay, e2_list[j], `#${j+1} of ${e2_list.length}`);
+
+    const winner = await runCombat(e1_list[i], e2_list[j], scene);
+    e1_list[i].reset();
+    e2_list[j].reset();
+    if (winner.name === e1_list[i].name) {
+      j++;
+    } else {
+      i++;
+    }
+    await sleep(turnDelay() * 1.2);
+  }
+
+  if (i === e1_list.length) {
+    gameLog(`╔══════════════════════════╗`, 'win');
+    gameLog(`║ Team 2 won!  i=${i}, j=${j}      ║`, 'win');
+    gameLog(`╚══════════════════════════╝`, 'win');
+    scene.setHeadline('TEAM B VICTORIOUS');
+  } else {
+    gameLog(`╔══════════════════════════╗`, 'win');
+    gameLog(`║ Team 1 won!  i=${i}, j=${j}      ║`, 'win');
+    gameLog(`╚══════════════════════════╝`, 'win');
+    scene.setHeadline('TEAM A VICTORIOUS');
+  }
+}
+
+// Mirrors Python's copy.deepcopy(entity) — clones CURRENT state and
+// preserves the entity's own 'original' tuple for reset()
+function deepcopy_entity(e) {
+  const n = new Entity({
+    name: e.name,
+    physical_attack: e.physical_attack,
+    physical_defense: e.physical_defense,
+    health: e.health,
+    mana: e.mana,
+    magic_attack: e.magic_attack,
+    magic_defense: e.magic_defense,
+    speed: e.speed,
+    traits: e.traits.slice(),
+    attacks: e.attacks.slice(),
+    attack_style: e.attack_style,
+  });
+  // preserve the true 'original' so reset() restores to the right state
+  n.original = deepcopy(e.original);
+  n.original_health = e.original_health;
+  n.original_mana = e.original_mana;
+  n._build_trait_dicts();
+  return n;
+}
+
+// ============================================================
+//  Matchup definitions (mirrors __main__ block)
+// ============================================================
+function makeFighter() {
+  return new Entity({
+    name: 'Fighter', physical_attack: 150, physical_defense: 100, health: 100,
+    mana: 100, magic_attack: 50, magic_defense: 100, speed: 100,
+    attacks: ['Strike','Mega Strike','Reckless Strike','Strenuous Strike'],
+    traits: ['Huge Attack','Rage', 'Helmet','Armor','Boots','Gloves',"Sky Demon's Sword"],
+  });
+}
+function makeWizard() {
+  return new Entity({
+    name: 'Wizard', physical_attack: 50, physical_defense: 90, health: 100,
+    mana: 120, magic_attack: 150, magic_defense: 90, speed: 100,
+    attacks: ['Blast'], traits: ['Healer 1'],
+  });
+}
+function makeSpeedster() {
+  return new Entity({
+    name: 'Speedster', physical_attack: 160, physical_defense: 70, health: 100,
+    mana: 50, magic_attack: 0, magic_defense: 70, speed: 250,
+    traits: ['Huge Speed','Huge Speed','Huge Speed'],
+  });
+}
+function makeTrickster() {
+  return new Entity({
+    name: 'Trickster', physical_attack: 100, physical_defense: 100, health: 100,
+    mana: 100, magic_attack: 100, magic_defense: 100, speed: 100,
+    traits: ['Trait Copy'], attacks: ['Strike','Counter'], attack_style: 'Trickster',
+  });
+}
+function makePoisoner() {
+  return new Entity({
+    name: 'Poisoner', physical_attack: 100, physical_defense: 90, health: 100,
+    mana: 120, magic_attack: 100, magic_defense: 90, speed: 100,
+    traits: ['Poison 1','Healer 1'],
+    attacks: ['Strike','Poison','Poison Strike','Poison Mega Strike'],
+    attack_style: 'Random',
+  });
+}
+function makeTanker() {
+  return new Entity({
+    name: 'Tanker', physical_attack: 100, physical_defense: 100, health: 175,
+    mana: 100, magic_attack: 75, magic_defense: 100, speed: 50,
+    attacks: ['Healing Strike'],
+  });
+}
+function makeDemigod() {
+  return new Entity({
+    name: 'Demigod', physical_attack: 130, physical_defense: 130, health: 130,
+    mana: 130, magic_attack: 130, magic_defense: 130, speed: 130,
+    traits: ['Omniheal','Omniboost'],
+    attacks: ['Mega Blast','Mega Strike','Mega Smash'],
+  });
+}
+function makeZombie() {
+  return new Entity({
+    name: 'Zombie', physical_attack: 100, physical_defense: 50, health: 50,
+    mana: 50, magic_attack: 50, magic_defense: 50, speed: 50,
+    attacks: ['Poison Strike'],
+  });
+}
+function makeAngel() {
+  return new Entity({ name: 'Angel', physical_attack:100, physical_defense:100, health:100,
+    mana:100, magic_attack:100, magic_defense:100, speed:100,
+    attacks: ['Holy Smash'] });
+}
+function makeDemon() {
+  return new Entity({ name: 'Demon', physical_attack:100, physical_defense:100, health:100,
+    mana:100, magic_attack:100, magic_defense:100, speed:100,
+    attacks: ['Demonic Smash'] });
+}
+function makeTitan() {
+  return new Entity({ name: 'Titan', physical_attack:100, physical_defense:100, health:100,
+    mana:100, magic_attack:100, magic_defense:100, speed:100,
+    attacks: ['Titanic Strike'] });
+}
+function makeDragon() {
+  return new Entity({ name: 'Dragon', physical_attack:100, physical_defense:100, health:100,
+    mana:100, magic_attack:100, magic_defense:100, speed:100,
+    attacks: ['Draco Blast'] });
+}
+
+function getMatchup(key) {
+  switch (key) {
+    case 'fighter_wizard':    return [[makeFighter()], [makeWizard()]];
+    case 'trickster_demigod': return [[makeTrickster()], [makeDemigod()]];
+    case 'angel_demon':       return [[makeAngel()], [makeDemon()]];
+    case 'titan_dragon':      return [[makeTitan()], [makeDragon()]];
+    case 'party_demigod':
+      return [[makePoisoner(), makeFighter(), makeWizard(), makeSpeedster(), makeTanker(), makeTrickster()],
+              [makeDemigod()]];
+    case 'zombies_fighter':
+      return [Array.from({length: 100}, () => makeZombie()), [makeFighter()]];
+    case 'four_horsemen':
+      return [[makeDragon(), makeTitan(), makeAngel(), makeDemon()], [makeDemigod()]];
+    case 'random_human':
+      return [[entity_generator(700, 60, 400)], [makeFighter()]];
+    case 'poisoner_tanker':
+      return [[makePoisoner(), makeTanker(), makeTanker(), makeTanker(), makeTanker()],
+              [makeDemigod()]];
+    default:
+      return [[makeFighter()], [makeWizard()]];
+  }
+}
+
+// ============================================================
+//  BOOT
+// ============================================================
+process_attacks();
+process_items();
+
+const gameConfig = {
+  type: Phaser.AUTO,
+  parent: 'game-container',
+  width: 860,
+  height: 540,
+  backgroundColor: '#11161f',
+  scale: { mode: Phaser.Scale.NONE },
+  scene: [BattleScene],
+};
+const game = new Phaser.Game(gameConfig);
+
+// wait for scene to be ready (poll — robust across Phaser lifecycle events)
+let battleScene = null;
+function waitForScene() {
+  return new Promise(res => {
+    const check = () => {
+      const s = game.scene.getScene('Battle');
+      if (s && s.sys && s.sys.isActive()) { battleScene = s; res(s); }
+      else setTimeout(check, 50);
+    };
+    check();
+  });
+}
+
+// ============================================================
+//  UI wiring
+// ============================================================
+const startBtn = document.getElementById('startBtn');
+const speedBtn = document.getElementById('speedBtn');
+const clearBtn = document.getElementById('clearBtn');
+const matchupSel = document.getElementById('matchup');
+
+const speeds = [1, 2, 5, 20, 'instant'];
+let speedIdx = 0;
+speedBtn.addEventListener('click', () => {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  const v = speeds[speedIdx];
+  if (v === 'instant') {
+    SPEED_MULT = 10000;  // effectively skip sleeps and tweens
+    speedBtn.textContent = 'speed: INSTANT';
+  } else {
+    SPEED_MULT = v;
+    speedBtn.textContent = `speed: ${v}x`;
+  }
+});
+
+clearBtn.addEventListener('click', clearLog);
+
+let battleInProgress = false;
+startBtn.addEventListener('click', async () => {
+  if (battleInProgress) return;
+  battleInProgress = true;
+  startBtn.disabled = true;
+  startBtn.textContent = '◉ running...';
+  clearLog();
+
+  const scene = await waitForScene();
+
+  try {
+    const [teamA, teamB] = getMatchup(matchupSel.value);
+    scene.setHeadline(`${teamA[0].name} × ${teamA.length}  VS  ${teamB[0].name} × ${teamB.length}`);
+    scene.updateDisplay(scene.leftDisplay,  teamA[0], teamA.length > 1 ? `#1 of ${teamA.length}` : '');
+    scene.updateDisplay(scene.rightDisplay, teamB[0], teamB.length > 1 ? `#1 of ${teamB.length}` : '');
+    gameLog(`▼ MATCH START: ${teamA[0].name}×${teamA.length} vs ${teamB[0].name}×${teamB.length} ▼`, 'heading');
+    await sleep(300);
+    await runPartyCombat(teamA, teamB, scene);
+  } catch (e) {
+    gameLog(`[error] ${e.message}`, 'damage');
+    console.error(e);
+  } finally {
+    battleInProgress = false;
+    startBtn.disabled = false;
+    startBtn.textContent = '▶ start battle';
+  }
+});
+
+// initial hint
+gameLog('system online. pick a matchup and press [start battle].', 'info');
+gameLog('tip: use the speed button to skip through long fights.', 'faint');
+</script>
+</body>
+</html>

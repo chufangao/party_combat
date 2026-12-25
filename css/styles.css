@@ -2498,3 +2498,396 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   .battle-toolbar-min { justify-content: center; }
   .stage-swipe-text { min-width: 150px; }
 }
+
+/* =================================================================
+   SLAY THE SPIRE × POKÉMON POCKET: 3-SLOT BOARD, HAND & PROCEDURAL FX
+   ================================================================= */
+
+.sts-battle-view .battle-toolbar-min {
+  margin-bottom: 6px;
+}
+
+.sts-playmat {
+  overflow: visible !important;
+  gap: 4px !important;
+  padding: 6px 14px 8px !important;
+  min-height: 0 !important;
+}
+
+.board-row {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  justify-items: center;
+  align-items: end;
+}
+.board-row:has(.is-attacking-card) { z-index: 40; }
+.enemy-row { align-items: end; }
+.player-row { align-items: start; }
+
+.board-slot {
+  position: relative;
+  width: 122px;
+  min-height: 146px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.enemy-slot { cursor: default; min-height: 162px; }
+
+.empty-board-slot {
+  width: 118px;
+  height: 144px;
+  border-radius: 12px;
+  border: 2px dashed var(--border-strong);
+  background: rgba(251, 249, 244, 0.34);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  transition: border-color 0.16s, background 0.16s;
+}
+.empty-board-slot.is-glow {
+  border-color: var(--pine);
+  background: rgba(46, 122, 86, 0.12);
+  color: var(--pine);
+}
+
+.intent-pill {
+  margin-bottom: 2px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #1C1B18;
+  color: #FBF4DE;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  border: 1.5px solid #D9AE42;
+  white-space: nowrap;
+}
+.intent-pill.is-super {
+  background: var(--vermilion);
+  border-color: #1C1B18;
+}
+
+.fuse-prompt {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: rgba(217, 174, 66, 0.25);
+  border: 2.5px solid #9E680A;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #1C1B18;
+  text-shadow: 0 1px 0 #FBF9F4;
+  z-index: 15;
+}
+
+/* Slot Card Variant */
+.variant-slot {
+  width: 118px;
+  aspect-ratio: 5 / 6.1;
+  will-change: transform;
+}
+.variant-slot .card-content { padding: 4px 5px 3px; gap: 2px; }
+.variant-slot .card-name { font-size: 8.5px; }
+.variant-slot .hp-val { font-size: 9.5px; }
+.variant-slot .card-art-window { aspect-ratio: 240 / 120; }
+.variant-slot .card-live-bars { gap: 2px; }
+.variant-slot .live-bar { height: 5px; }
+.variant-slot .slot-stats { font-size: 6.8px; padding: 1px 3px; }
+.variant-slot .card-ability-box { padding: 2px 3.5px; }
+.variant-slot .ability-name { font-size: 7px; }
+.variant-slot .ability-text { font-size: 6.2px; line-height: 1.15; }
+.variant-slot .ability-trigger { font-size: 5.4px; padding: 0.5px 2.5px; }
+
+.fuse-chip {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: #E8C56B;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  padding: 0 4px;
+}
+
+/* Procedural Attack Stacking */
+.tcg-card-wrap.is-attacking-card {
+  z-index: 80 !important;
+  position: relative;
+}
+.tcg-card-wrap.is-attacking-card .card-surface {
+  box-shadow: 0 0 0 2.5px var(--gold-leaf), 0 18px 34px rgba(0,0,0,0.34);
+}
+.tcg-card-wrap.is-targeted-card .card-surface {
+  box-shadow: 0 0 0 3px var(--vermilion), 0 0 18px rgba(196, 62, 47, 0.35);
+}
+
+/* Center Bar */
+.sts-playmat .clash-wrap {
+  gap: 3px;
+}
+.sts-center-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(251, 249, 244, 0.88);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  flex-wrap: nowrap;
+}
+.sts-energy-group, .sts-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sts-callout { flex: 1; min-width: 180px; }
+.sts-callout .callout-main { font-size: 14.5px; line-height: 1.15; }
+.sts-callout .callout-sub { font-size: 10.5px; line-height: 1.2; }
+
+.energy-orb {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #1C1B18;
+  color: #F5CE62;
+  border: 2px solid #C8952A;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+}
+.energy-orb.is-empty { opacity: 0.45; }
+
+.combo-chip {
+  background: var(--vermilion);
+  color: #FBF9F4;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  padding: 2px 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.compact-dice { padding: 2px 7px !important; gap: 6px !important; }
+.compact-dice .dice-total { font-size: 14px !important; }
+.clash-btn {
+  padding: 6px 14px;
+  font-size: 13px;
+  border-radius: 10px;
+  background: var(--vermilion) !important;
+  border-color: var(--ink) !important;
+  box-shadow: 0 3px 0 var(--ink);
+  white-space: nowrap;
+}
+.clash-btn:hover:not(:disabled) { transform: translateY(-1px); background: var(--vermilion-dark) !important; }
+.sts-playmat .dice-key-bar {
+  padding: 2px 10px;
+  font-size: 9.8px;
+}
+.dk-sep { opacity: 0.4; }
+
+/* Fanned Hand Tray */
+.hand-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 0;
+  position: relative;
+  z-index: 12;
+}
+.pile-badge {
+  width: 50px;
+  height: 58px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+.pile-badge span { font-size: 8px; color: var(--ink-muted); font-weight: 700; }
+.pile-badge strong { font-size: 16px; color: var(--ink); line-height: 1.1; }
+.pile-badge.is-discard { background: var(--bg-linen-deep); }
+
+.hand-fan {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 126px;
+  flex-wrap: nowrap;
+  overflow: visible;
+  padding: 6px 4px 2px;
+}
+
+.variant-hand {
+  width: 98px;
+  aspect-ratio: 5 / 6.3;
+  flex-shrink: 0;
+  transition: transform 0.16s cubic-bezier(.22,1,.36,1), z-index 0s;
+}
+.variant-hand:hover:not(.is-unplayable) {
+  transform: translateY(-14px) scale(1.06) rotate(0deg) !important;
+  z-index: 30;
+}
+.variant-hand.is-selected-hand {
+  transform: translateY(-18px) scale(1.08) rotate(0deg) !important;
+  z-index: 35;
+}
+.variant-hand.is-selected-hand .card-surface {
+  box-shadow: 0 0 0 3px var(--gold-leaf), 0 12px 24px rgba(0,0,0,0.28);
+}
+.variant-hand.is-unplayable { opacity: 0.55; cursor: not-allowed; }
+.variant-hand .card-content { padding: 3px 4px; gap: 2px; }
+.variant-hand .card-art-window { aspect-ratio: 240 / 124; }
+
+.hand-cost-gem {
+  background: var(--ink);
+  color: #F5CE62;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 99px;
+}
+.hand-cost-gem.is-discounted {
+  background: var(--pine);
+  color: #FBF9F4;
+}
+.hand-card-name {
+  font-family: var(--font-display);
+  font-size: 8.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hand-stat-line {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 7.2px;
+  color: var(--ink-soft);
+}
+.hand-stat-line b { color: var(--ink); }
+.hand-onplay {
+  margin-top: auto;
+  border-radius: 5px;
+  padding: 1.5px 3px;
+  background: #F4ECDA;
+  border: 1px solid rgba(154,112,24,0.4);
+  font-size: 6.4px;
+  line-height: 1.15;
+  display: flex;
+  flex-direction: column;
+}
+.hand-onplay span { font-family: var(--font-mono); font-weight: 800; font-size: 5.5px; color: var(--gold-deep); }
+.hand-onplay strong { font-size: 6.8px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.sts-battle-view .battle-result-banner:not([hidden]) {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 160;
+  width: min(620px, 92vw);
+  margin-top: 0;
+}
+
+.cost-badge-inline {
+  background: var(--ink);
+  color: #F5CE62;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+/* 10-Card Deck Builder Strip */
+.deck-builder-strip {
+  background: var(--playmat);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.deck-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.syn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.syn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(28,27,24,0.18);
+}
+.syn-chip.is-hot { box-shadow: 0 0 0 1.5px currentColor; }
+
+.deck-strip-thumbs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.deck-thumb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.deck-thumb-pill:hover { background: #F4DFDC; }
+.dt-cost { font-family: var(--font-mono); font-size: 9.5px; color: var(--gold-deep); font-weight: 800; }
+.dt-x { opacity: 0.55; font-weight: 700; }
+
+@media (max-width: 780px) {
+  .board-slot { width: 104px; min-height: 150px; }
+  .variant-slot { width: 102px; }
+  .empty-board-slot { width: 102px; height: 142px; }
+  .hand-fan { overflow-x: auto; }
+  .variant-hand { width: 92px; }
+}

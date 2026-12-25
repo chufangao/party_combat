@@ -1,7 +1,9 @@
 /* =================================================================
-   Pocket Arena — Streamlined 4-Stat Dice Combat Engine
-   Stats: HP, ATK, DEF, SPD (zero MP/mana clutter).
-   RNG:   100% dice-based via rollDie(sides) & roll2d6().
+   Pocket Arena — Slay the Spire × Pokémon Pocket Dice Engine
+   Stats:   HP, ATK, DEF, SPD
+   Deck:    10-card deck, Energy (3 + Fate d6), Resonance discounts,
+            On-Play Affinity effects, Fuse/Empower, Combo Surge!
+   RNG:     100% dice-based via rollDie(sides) & roll2d6().
    ================================================================= */
 (function (global) {
   'use strict';
@@ -17,16 +19,25 @@
 
   // ---------- Sole Gameplay RNG Primitives ----------
   function rollDie(sides = 6) {
-    return 1 + Math.floor(Math.random() * sides);
+    return 1 + Math.floor(Math.random() * Math.max(1, sides));
   }
   function roll2d6() {
     const d1 = rollDie(6);
     const d2 = rollDie(6);
     return { d1, d2, total: d1 + d2 };
   }
+  function shuffleWithDice(arr) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = rollDie(i + 1) - 1;
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
 
   // ---------- Affinity Weakness Matrix (1.5× DMG) ----------
-  // Martial > Arcane > Venom > Martial; Radiant <-> Infernal; Colossal <-> Draconic
   const WEAKNESS_MAP = {
     martial:  'venom',
     arcane:   'martial',
@@ -40,6 +51,37 @@
     return WEAKNESS_MAP[defAffinity] === atkAffinity;
   }
 
+  // ---------- Energy Costs & Resonance Discount ----------
+  function getBaseCost(rarityTier) {
+    if (rarityTier <= 1) return 1;
+    if (rarityTier <= 3) return 2;
+    return 3;
+  }
+  function getEffectiveCost(cardOrTier, friendlySlots = []) {
+    const tier = typeof cardOrTier === 'number' ? cardOrTier : cardOrTier.rarityTier;
+    const aff = typeof cardOrTier === 'object' ? cardOrTier.affinity : null;
+    const base = getBaseCost(tier);
+    if (!aff) return base;
+    const hasMatch = friendlySlots.some(u => u && u.hp > 0 && u.affinity === aff);
+    return hasMatch ? Math.max(1, base - 1) : base;
+  }
+  function rollFateEnergyDie() {
+    const die = rollDie(6);
+    const bonus = die >= 5 ? 1 : 0;
+    return { die, bonus, total: 3 + bonus };
+  }
+
+  // ---------- On-Play Affinity Combo Effects ----------
+  const ON_PLAY_EFFECTS = {
+    martial:  { name: 'War Cry',     short: '+5 All ATK',       desc: 'Buffs all friendly board cards with +5 ATK.', tone: 'buff' },
+    arcane:   { name: 'Insight',     short: 'Draw +1',          desc: 'Immediately draw 1 extra card from your deck.', tone: 'magic' },
+    venom:    { name: 'Venom Mist',  short: 'Poison Foe',       desc: 'Poisons the opposite (or nearest) enemy (−10% HP/turn).', tone: 'poison' },
+    radiant:  { name: 'Sun Ward',    short: '+16 Ally Shield',  desc: 'Grants +16 Shield to your lowest-HP board ally.', tone: 'gold' },
+    infernal: { name: 'Ember Burst', short: '12 DMG +3 ATK',    desc: 'Deals 12 instant fire DMG to opposite foe & +3 self ATK.', tone: 'crit' },
+    colossal: { name: 'Bastion',     short: '+18/+10 Shield',   desc: 'Grants +18 Shield to self and +10 to adjacent allies.', tone: 'shield' },
+    draconic: { name: 'Sky Dive',    short: 'Free 60% Hit',     desc: 'Immediately strikes opposite/nearest foe for 60% ATK.', tone: 'crit' },
+  };
+
   // ---------- Clean 2d6 Attack Roll Brackets ----------
   function eval2d6(total, highCrit = false) {
     const critMin = highCrit ? 10 : 11;
@@ -50,9 +92,8 @@
     return                       { mult: 1.50, label: 'CRITICAL', tone: 'crit',   isCrit: true,  isFumble: false };
   }
 
-  // ---------- Simplified Move Catalog (every card has 2: Basic [1–3] & Sig [4–6]) ----------
+  // ---------- Move Catalog (1–3 Basic, 4–6 Signature) ----------
   const MOVES = {
-    // Basic (Roll 1–3)
     'Quick Strike':   { name: 'Quick Strike',   mult: 1.00, isMagic: false, effect: 'none',      shortDesc: 'Steady physical blow.' },
     'Arcane Bolt':    { name: 'Arcane Bolt',    mult: 1.00, isMagic: true,  effect: 'none',      shortDesc: 'Steady arcane pulse.' },
     'Shield Bash':    { name: 'Shield Bash',    mult: 0.90, isMagic: false, effect: 'guard',     shortDesc: 'Next hit taken −20%.' },
@@ -62,7 +103,6 @@
     'Stone Fist':     { name: 'Stone Fist',     mult: 1.00, isMagic: false, effect: 'none',      shortDesc: 'Heavy granite punch.' },
     'Jade Fang':      { name: 'Jade Fang',      mult: 1.00, isMagic: true,  effect: 'none',      shortDesc: 'Swift draconic bite.' },
 
-    // Signature (Roll 4–6)
     'Heavy Cleave':   { name: 'Heavy Cleave',   mult: 1.32, isMagic: false, effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
     'Siphon Strike':  { name: 'Siphon Strike',  mult: 1.12, isMagic: false, effect: 'lifesteal', shortDesc: 'Heals 30% of DMG dealt.' },
     'Starfall Blast': { name: 'Starfall Blast', mult: 1.28, isMagic: true,  effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
@@ -76,89 +116,35 @@
     'Eclipse Ruin':   { name: 'Eclipse Ruin',   mult: 1.40, isMagic: true,  effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
   };
 
-  // ---------- 11 Crystal-Clear Named Abilities (1 per card) ----------
+  // ---------- 11 Clear Named Abilities ----------
   const ABILITIES = {
-    iron_guard: {
-      id: 'iron_guard', name: 'Iron Guard', trigger: 'DEFEND', diceRule: 'Always',
-      shortText: 'Take −25% DMG from attacks.',
-      fullText: 'Stalwart plating reduces all incoming attack damage by 25%.',
-      tone: 'shield',
-    },
-    battle_fury: {
-      id: 'battle_fury', name: 'Battle Fury', trigger: 'TURN', diceRule: 'Always',
-      shortText: '+4 ATK after each attack (max +16).',
-      fullText: 'After attacking, permanently gains +4 ATK for the rest of the bout (up to +16 total).',
-      tone: 'buff',
-    },
-    mend: {
-      id: 'mend', name: 'Mend', trigger: 'TURN', diceRule: 'Always',
-      shortText: 'Heal 12% Max HP each turn.',
-      fullText: 'At the start of its turn, restores 12% of its Maximum HP.',
-      tone: 'heal',
-    },
-    venom_fang: {
-      id: 'venom_fang', name: 'Venom Fang', trigger: 'ON HIT', diceRule: '1d6: 4+',
-      shortText: '1d6 (4+): Poison (−10% HP/turn).',
-      fullText: 'After landing a hit, rolls 1d6. On 4–6, the foe becomes Poisoned and loses 10% Max HP each turn.',
-      tone: 'poison',
-    },
-    windstep: {
-      id: 'windstep', name: 'Windstep', trigger: 'TURN', diceRule: '1d6: 5+',
-      shortText: '1d6 (5+): Take a bonus strike!',
-      fullText: 'After attacking, rolls 1d6. On 5–6, takes an extra turn immediately (max 1 bonus turn in a row).',
-      tone: 'spd',
-    },
-    mirror_mask: {
-      id: 'mirror_mask', name: 'Mirror Mask', trigger: 'START', diceRule: '1d6: 3+',
-      shortText: '1d6 (3+): Copy foe’s Ability.',
-      fullText: 'At bout start, rolls 1d6. On 3–6, copies the opponent’s Ability for the rest of the bout.',
-      tone: 'magic',
-    },
-    counter_ward: {
-      id: 'counter_ward', name: 'Counter Ward', trigger: 'DEFEND', diceRule: '1d6: 4+',
-      shortText: '1d6 (4+): Halve & reflect 50% hit.',
-      fullText: 'When hit by an attack, rolls 1d6. On 4–6, cuts the damage in half and reflects 50% back at the attacker.',
-      tone: 'shield',
-    },
-    titan_shell: {
-      id: 'titan_shell', name: 'Titan Shell', trigger: 'START', diceRule: 'Always',
-      shortText: 'Start with a 25% HP Shield.',
-      fullText: 'At bout start, creates a stone shield worth 25% of Maximum HP that absorbs incoming hits first.',
-      tone: 'shield',
-    },
-    dragon_breath: {
-      id: 'dragon_breath', name: 'Dragon Breath', trigger: 'ON HIT', diceRule: '1d6: 4+',
-      shortText: '1d6 (4+): +35% scorching DMG.',
-      fullText: 'When attacking, rolls 1d6. On 4–6, scorching flames add +35% bonus damage to the hit.',
-      tone: 'crit',
-    },
-    divine_aegis: {
-      id: 'divine_aegis', name: 'Divine Aegis', trigger: 'START', diceRule: 'Always',
-      shortText: '+15% ATK & DEF; heal 20% on KO.',
-      fullText: 'At bout start, boosts ATK and DEF by +15%. Restores 20% Max HP upon defeating an opponent.',
-      tone: 'gold',
-    },
-    eclipse_drain: {
-      id: 'eclipse_drain', name: 'Eclipse Drain', trigger: 'ON HIT', diceRule: '1d6: 4+',
-      shortText: '1d6 (4+): Drain 30% DMG & +3 ATK.',
-      fullText: 'After landing a hit, rolls 1d6. On 4–6, drains 30% of damage dealt as HP and gains +3 ATK.',
-      tone: 'crit',
-    },
+    iron_guard:    { id: 'iron_guard',    name: 'Iron Guard',    trigger: 'DEFEND', diceRule: 'Always',   shortText: 'Take −25% DMG.',               fullText: 'Stalwart plating reduces all incoming attack damage by 25%.', tone: 'shield' },
+    battle_fury:   { id: 'battle_fury',   name: 'Battle Fury',   trigger: 'TURN',   diceRule: 'Always',   shortText: '+4 ATK on hit (max +16).',     fullText: 'After attacking, permanently gains +4 ATK for the battle (up to +16).', tone: 'buff' },
+    mend:          { id: 'mend',          name: 'Mend',          trigger: 'TURN',   diceRule: 'Always',   shortText: 'Heal 12% Max HP.',             fullText: 'At the start of its turn, restores 12% of its Maximum HP.', tone: 'heal' },
+    venom_fang:    { id: 'venom_fang',    name: 'Venom Fang',    trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Poison foe.',        fullText: 'After landing a hit, rolls 1d6. On 4–6, inflicts Poison (−10% HP/turn).', tone: 'poison' },
+    windstep:      { id: 'windstep',      name: 'Windstep',      trigger: 'TURN',   diceRule: '1d6: 5+',  shortText: '1d6 (5+): Bonus strike!',      fullText: 'After attacking, rolls 1d6. On 5–6, strikes again immediately (max 1 bonus).', tone: 'spd' },
+    mirror_mask:   { id: 'mirror_mask',   name: 'Mirror Mask',   trigger: 'START',  diceRule: '1d6: 3+',  shortText: '1d6 (3+): Copy foe Ability.',  fullText: 'On deploy, rolls 1d6. On 3–6, copies an enemy’s Ability.', tone: 'magic' },
+    counter_ward:  { id: 'counter_ward',  name: 'Counter Ward',  trigger: 'DEFEND', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Reflect 50% hit.',   fullText: 'When hit, rolls 1d6. On 4–6, cuts hit in half and reflects 50% back.', tone: 'shield' },
+    titan_shell:   { id: 'titan_shell',   name: 'Titan Shell',   trigger: 'START',  diceRule: 'Always',   shortText: '25% Max HP Shield.',           fullText: 'On deploy, raises a Stone Shield equal to 25% of Maximum HP.', tone: 'shield' },
+    dragon_breath: { id: 'dragon_breath', name: 'Dragon Breath', trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): +35% fire DMG.',     fullText: 'When attacking, rolls 1d6. On 4–6, scorching flames add +35% DMG.', tone: 'crit' },
+    divine_aegis:  { id: 'divine_aegis',  name: 'Divine Aegis',  trigger: 'START',  diceRule: 'Always',   shortText: '+15% ATK/DEF; heal on KO.',    fullText: 'On deploy, boosts ATK & DEF +15%. Restores 20% Max HP upon a KO.', tone: 'gold' },
+    eclipse_drain: { id: 'eclipse_drain', name: 'Eclipse Drain', trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Drain 30%, +3 ATK.', fullText: 'After landing a hit, rolls 1d6. On 4–6, drains 30% DMG as HP and +3 ATK.', tone: 'crit' },
   };
 
-  // ---------- Streamlined 4-Stat Entity ----------
+  // ---------- 4-Stat Board Entity (with Fuse & Shield) ----------
   class Entity {
     constructor({
       name = 'Contender', hp = 100, atk = 34, def = 10, spd = 10,
       moves = ['Quick Strike', 'Heavy Cleave'],
       abilityId = 'iron_guard',
-      cardId = null, rarityTier = 1, affinity = 'martial', artKey = 'human',
+      cardId = null, rarityTier = 1, affinity = 'martial', artKey = 'human', plate = 'std',
     } = {}) {
       this.name = name;
       this.cardId = cardId;
       this.rarityTier = rarityTier;
       this.affinity = affinity;
       this.artKey = artKey;
+      this.plate = plate;
 
       this.hp = Math.round(hp);
       this.maxHp = Math.round(hp);
@@ -170,13 +156,13 @@
       this.baseAbilityId = abilityId;
       this.activeAbilityId = abilityId;
 
-      // Transient bout state
       this.shield = 0;
       this.maxShield = 0;
       this.poisoned = false;
       this.guardReady = false;
       this.furyStacks = 0;
-
+      this.fuseRank = 0;
+      this.tempAtkBuff = 0;
       this.baseStats = { hp: this.maxHp, atk: this.atk, def: this.def, spd: this.spd };
     }
 
@@ -184,159 +170,235 @@
       return ABILITIES[this.activeAbilityId] || ABILITIES.iron_guard;
     }
 
-    resetForNextBout() {
-      this.atk = this.baseStats.atk;
-      this.def = this.baseStats.def;
-      this.spd = this.baseStats.spd;
-      this.shield = 0;
-      this.maxShield = 0;
-      this.guardReady = false;
-      this.furyStacks = 0;
-      this.poisoned = false;
-      this.activeAbilityId = this.baseAbilityId;
-      this.hp = clip(this.hp, 0, this.maxHp);
+    get effectiveAtk() {
+      return Math.max(1, this.atk + this.tempAtkBuff);
+    }
+
+    addShield(amount) {
+      const amt = Math.max(0, Math.round(amount));
+      if (amt <= 0) return 0;
+      this.shield += amt;
+      this.maxShield = Math.max(this.maxShield, this.shield, Math.round(this.maxHp * 0.25));
+      return amt;
+    }
+
+    fuseWith(src) {
+      const atkRate = this.fuseRank < 3 ? 0.25 : 0.08;
+      const hpRate = this.fuseRank < 3 ? 0.22 : 0.08;
+      const atkGain = Math.max(3, Math.round(src.atk * atkRate));
+      const hpGain = Math.max(8, Math.round(src.maxHp * hpRate));
+      this.atk += atkGain;
+      this.maxHp += hpGain;
+      this.hp = Math.min(this.maxHp, this.hp + hpGain);
+      this.fuseRank += 1;
+      return { atkGain, hpGain, fuseRank: this.fuseRank };
+    }
+
+    clearTempBuffs() {
+      this.tempAtkBuff = 0;
     }
 
     clone() {
       return new Entity({
         name: this.name,
-        hp: this.maxHp,
-        atk: this.baseStats.atk,
-        def: this.baseStats.def,
-        spd: this.baseStats.spd,
-        moves: this.moves.slice(),
-        abilityId: this.baseAbilityId,
-        cardId: this.cardId,
-        rarityTier: this.rarityTier,
-        affinity: this.affinity,
-        artKey: this.artKey,
+        hp: this.maxHp, atk: this.baseStats.atk, def: this.baseStats.def, spd: this.baseStats.spd,
+        moves: this.moves.slice(), abilityId: this.baseAbilityId,
+        cardId: this.cardId, rarityTier: this.rarityTier, affinity: this.affinity,
+        artKey: this.artKey, plate: this.plate,
       });
     }
   }
 
-  // ---------- Initiative Roll: 1d20 + SPD ----------
-  function rollInitiative(e1, e2) {
-    const d1 = rollDie(20);
-    const d2 = rollDie(20);
-    const t1 = d1 + e1.spd;
-    const t2 = d2 + e2.spd;
-    let tieRoll = null;
-    let winner;
-    if (t1 > t2) winner = 'e1';
-    else if (t2 > t1) winner = 'e2';
-    else if (e1.spd !== e2.spd) winner = e1.spd > e2.spd ? 'e1' : 'e2';
-    else {
-      tieRoll = rollDie(6);
-      winner = tieRoll >= 4 ? 'e1' : 'e2';
-    }
-    return { d1, d2, s1: e1.spd, s2: e2.spd, t1, t2, tieRoll, winner };
-  }
-
-  // ---------- Move Selection Roll: 1d6 (1–3 Basic, 4–6 Signature) ----------
-  function rollMoveChoice(entity) {
-    const die = rollDie(6);
-    const idx = die <= 3 ? 0 : 1;
-    const moveName = entity.moves[idx] || entity.moves[0];
-    const move = MOVES[moveName] || MOVES['Quick Strike'];
-    return { die, slot: idx === 0 ? 'Basic' : 'Signature', move };
-  }
-
-  // ---------- Start-of-Bout Ability Triggers ----------
-  function triggerStartAbilities(e1, e2) {
-    const events = [];
-    const applyStart = (actor, foe, side) => {
-      const ab = actor.ability;
-      if (ab.id === 'mirror_mask') {
-        const die = rollDie(6);
-        if (die >= 3 && foe.baseAbilityId !== 'mirror_mask') {
-          actor.activeAbilityId = foe.baseAbilityId;
-          const copied = ABILITIES[actor.activeAbilityId];
-          events.push({
-            side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
-            trigger: 'START', die, targetVal: 3, succeeded: true, tone: 'magic',
-            summary: `d6=${die} (need 3+) → Copied ${copied.name}!`,
-            toast: `Copied ${copied.name}!`,
-          });
-          // Apply copied START effect immediately if applicable
-          if (copied.trigger === 'START') applyStart(actor, foe, side);
-        } else {
-          events.push({
-            side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
-            trigger: 'START', die, targetVal: 3, succeeded: false, tone: 'muted',
-            summary: `d6=${die} (need 3+) → Failed to copy.`,
-            toast: `Missed (d6=${die})`,
-          });
+  // ---------- Multi-Slot Target Picker (Opposite lane first, then nearest) ----------
+  function pickTargetSlot(slotIdx, targetSlots) {
+    if (targetSlots[slotIdx] && targetSlots[slotIdx].hp > 0) return slotIdx;
+    let best = -1;
+    let bestDist = 99;
+    for (let i = 0; i < targetSlots.length; i++) {
+      if (targetSlots[i] && targetSlots[i].hp > 0) {
+        const d = Math.abs(i - slotIdx);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
         }
-      } else if (ab.id === 'titan_shell') {
-        const amt = Math.round(actor.maxHp * 0.25);
-        actor.shield = amt;
-        actor.maxShield = amt;
-        events.push({
-          side, actor, abilityId: ab.id, abilityName: ab.name,
-          trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'shield',
-          summary: `Raised a ${amt} HP Stone Shield (25% Max HP)!`,
-          toast: `+${amt} Shield`,
-        });
-      } else if (ab.id === 'divine_aegis') {
-        const atkGain = Math.max(2, Math.round(actor.atk * 0.15));
-        const defGain = Math.max(1, Math.round(actor.def * 0.15));
-        actor.atk += atkGain;
-        actor.def += defGain;
-        events.push({
-          side, actor, abilityId: ab.id, abilityName: ab.name,
-          trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'gold',
-          summary: `Blessed with +${atkGain} ATK & +${defGain} DEF!`,
-          toast: `+${atkGain} ATK / +${defGain} DEF`,
-        });
       }
-    };
-    applyStart(e1, e2, 'player');
-    applyStart(e2, e1, 'enemy');
-    return events;
+    }
+    return best;
   }
 
-  // ---------- Start-of-Turn Ability & Poison Ticks ----------
+  function previewEnemyIntent(enemy, enemySlotIdx, playerSlots) {
+    if (!enemy || enemy.hp <= 0) return null;
+    const tIdx = pickTargetSlot(enemySlotIdx, playerSlots);
+    const target = tIdx >= 0 ? playerSlots[tIdx] : null;
+    const defVal = target ? target.def : 8;
+    const mult = target && isSuperEffective(enemy.affinity, target.affinity) ? 1.5 : 1.0;
+    const estDmg = Math.max(5, Math.round((enemy.effectiveAtk * 1.15 - defVal) * mult));
+    return {
+      targetSlotIdx: tIdx,
+      estDmg,
+      label: tIdx >= 0 ? `⚔ ~${estDmg} → S${tIdx + 1}` : `⚔ ~${estDmg}`,
+      isSuper: mult > 1,
+    };
+  }
+
+  // ---------- Apply On-Play Affinity Combo Effect ----------
+  function applyOnPlayEffect({ actor, effectAffinity, actorSlotIdx, friendlySlots, enemySlots, drawFn }) {
+    const aff = effectAffinity || actor.affinity;
+    const eff = ON_PLAY_EFFECTS[aff] || ON_PLAY_EFFECTS.martial;
+    const targetIdx = pickTargetSlot(actorSlotIdx, enemySlots);
+    const foe = targetIdx >= 0 ? enemySlots[targetIdx] : null;
+    let detail = eff.short;
+    let instantHit = null;
+
+    if (aff === 'martial') {
+      friendlySlots.forEach(u => { if (u && u.hp > 0) u.tempAtkBuff += 5; });
+      detail = '+5 ATK to all allies!';
+    } else if (aff === 'arcane') {
+      const drawn = drawFn ? drawFn(1) : 0;
+      detail = drawn > 0 ? 'Drew +1 card!' : 'Deck empty (no draw).';
+    } else if (aff === 'venom' && foe) {
+      foe.poisoned = true;
+      detail = `Poisoned ${foe.name}!`;
+    } else if (aff === 'radiant') {
+      let lowest = actor;
+      friendlySlots.forEach(u => {
+        if (u && u.hp > 0 && (u.hp / u.maxHp) < (lowest.hp / lowest.maxHp)) lowest = u;
+      });
+      lowest.addShield(16);
+      detail = `+16 Shield → ${lowest.name}!`;
+    } else if (aff === 'infernal') {
+      actor.tempAtkBuff += 3;
+      if (foe) {
+        let dmg = 12;
+        if (foe.shield > 0) {
+          const abs = Math.min(foe.shield, dmg);
+          foe.shield -= abs; dmg -= abs;
+        }
+        foe.hp = Math.max(0, foe.hp - dmg);
+        instantHit = { targetSlotIdx: targetIdx, dmg: 12, isMagic: true };
+        detail = `12 Fire DMG → ${foe.name} (+3 ATK)!`;
+      } else {
+        detail = '+3 ATK!';
+      }
+    } else if (aff === 'colossal') {
+      actor.addShield(18);
+      [actorSlotIdx - 1, actorSlotIdx + 1].forEach(idx => {
+        if (friendlySlots[idx] && friendlySlots[idx].hp > 0) friendlySlots[idx].addShield(10);
+      });
+      detail = '+18 Shield (+10 adj.)!';
+    } else if (aff === 'draconic' && foe) {
+      const raw = Math.max(6, Math.round(actor.effectiveAtk * 0.65 - foe.def * 0.5));
+      const weak = isSuperEffective(aff, foe.affinity) ? 1.5 : 1.0;
+      let total = Math.round(raw * weak);
+      let rem = total;
+      if (foe.shield > 0) {
+        const abs = Math.min(foe.shield, rem);
+        foe.shield -= abs; rem -= abs;
+      }
+      foe.hp = Math.max(0, foe.hp - rem);
+      instantHit = { targetSlotIdx: targetIdx, dmg: total, isMagic: false };
+      detail = `Sky Dive ${total} DMG → ${foe.name}!`;
+    }
+
+    return {
+      affinity: aff,
+      name: eff.name,
+      short: eff.short,
+      detail,
+      tone: eff.tone,
+      instantHit,
+    };
+  }
+
+  // ---------- Start / Deploy Abilities ----------
+  function triggerDeployAbility(actor, foeSlots, side) {
+    const ab = actor.ability;
+    const foes = foeSlots.filter(u => u && u.hp > 0);
+    if (ab.id === 'mirror_mask') {
+      const die = rollDie(6);
+      const copyable = foes.filter(f => f.baseAbilityId !== 'mirror_mask');
+      if (die >= 3 && copyable.length > 0) {
+        const src = copyable[rollDie(copyable.length) - 1];
+        actor.activeAbilityId = src.baseAbilityId;
+        const copied = ABILITIES[actor.activeAbilityId];
+        return {
+          side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
+          trigger: 'START', die, targetVal: 3, succeeded: true, tone: 'magic',
+          summary: `d6=${die} (need 3+) → Copied ${copied.name}!`,
+          toast: `Copied ${copied.name}`,
+        };
+      }
+      return {
+        side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
+        trigger: 'START', die, targetVal: 3, succeeded: false, tone: 'muted',
+        summary: `d6=${die} (need 3+) → Missed.`,
+        toast: `Missed (d6=${die})`,
+      };
+    }
+    if (ab.id === 'titan_shell') {
+      const amt = actor.addShield(actor.maxHp * 0.25);
+      return {
+        side, actor, abilityId: ab.id, abilityName: ab.name,
+        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'shield',
+        summary: `Raised +${amt} HP Stone Shield!`,
+        toast: `+${amt} Shield`,
+      };
+    }
+    if (ab.id === 'divine_aegis') {
+      const atkGain = Math.max(2, Math.round(actor.atk * 0.15));
+      const defGain = Math.max(1, Math.round(actor.def * 0.15));
+      actor.atk += atkGain;
+      actor.def += defGain;
+      return {
+        side, actor, abilityId: ab.id, abilityName: ab.name,
+        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'gold',
+        summary: `Blessed +${atkGain} ATK & +${defGain} DEF!`,
+        toast: `+${atkGain} ATK / +${defGain} DEF`,
+      };
+    }
+    return null;
+  }
+
   function triggerTurnStart(actor, side) {
     const events = [];
     if (actor.poisoned && actor.hp > 0) {
       const dmg = Math.max(4, Math.round(actor.maxHp * 0.10));
       actor.hp = Math.max(0, actor.hp - dmg);
-      events.push({
-        side, actor, kind: 'poison', amount: dmg, tone: 'poison',
-        summary: `Poison ticks for −${dmg} HP (10% Max HP).`,
-        toast: `−${dmg} POISON`,
-      });
+      events.push({ side, actor, kind: 'poison', amount: dmg, tone: 'poison', summary: `Poison ticks for −${dmg} HP.` });
     }
     if (actor.hp > 0 && actor.activeAbilityId === 'mend' && actor.hp < actor.maxHp) {
-      const heal = Math.max(5, Math.round(actor.maxHp * 0.12));
-      const actual = Math.min(actor.maxHp - actor.hp, heal);
-      actor.hp += actual;
+      const heal = Math.min(actor.maxHp - actor.hp, Math.max(5, Math.round(actor.maxHp * 0.12)));
+      actor.hp += heal;
       events.push({
         side, actor, kind: 'ability', abilityId: 'mend', abilityName: 'Mend',
-        trigger: 'TURN', die: null, succeeded: true, amount: actual, tone: 'heal',
-        summary: `Mend restored +${actual} HP (12% Max HP).`,
-        toast: `+${actual} HP`,
+        trigger: 'TURN', die: null, succeeded: true, amount: heal, tone: 'heal',
+        summary: `Healed +${heal} HP (12% Max).`,
+        toast: `+${heal} HP`,
       });
     }
     return events;
   }
 
-  // ---------- Full Dice-Based Attack Resolution ----------
+  function rollMoveChoice(entity) {
+    const die = rollDie(6);
+    const idx = die <= 3 ? 0 : 1;
+    const moveName = entity.moves[idx] || entity.moves[0];
+    return { die, idx, slot: idx === 0 ? 'Basic' : 'Signature', move: MOVES[moveName] || MOVES['Quick Strike'] };
+  }
+
   function resolveAttack(attacker, defender, attackerSide, defenderSide, forcedMoveChoice = null) {
     const moveChoice = forcedMoveChoice || rollMoveChoice(attacker);
     const move = moveChoice.move;
     const roll = roll2d6();
     const evalRoll = eval2d6(roll.total, move.effect === 'highCrit');
 
-    // Transparent damage breakdown
-    const baseDmg = Math.max(5, Math.round(attacker.atk * move.mult - defender.def));
+    const baseDmg = Math.max(5, Math.round(attacker.effectiveAtk * move.mult - defender.def));
     const weakMult = isSuperEffective(attacker.affinity, defender.affinity) ? 1.5 : 1.0;
     let dmg = Math.max(3, Math.round(baseDmg * evalRoll.mult * weakMult));
 
     const abilityEvents = [];
     let dragonBonus = 0;
 
-    // Attacker ON HIT: Dragon Breath
     if (attacker.activeAbilityId === 'dragon_breath') {
       const die = rollDie(6);
       if (die >= 4) {
@@ -345,20 +407,12 @@
         abilityEvents.push({
           side: attackerSide, actor: attacker, abilityId: 'dragon_breath', abilityName: 'Dragon Breath',
           trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'crit',
-          summary: `d6=${die} (need 4+) → +${dragonBonus} scorching DMG (+35%)!`,
-          toast: `+${dragonBonus} FIRE DMG`,
-        });
-      } else {
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'dragon_breath', abilityName: 'Dragon Breath',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: false, tone: 'muted',
-          summary: `d6=${die} (need 4+) → Embers fizzled.`,
-          toast: `No bonus (d6=${die})`,
+          summary: `d6=${die} (4+) → +${dragonBonus} fire DMG!`,
+          toast: `+${dragonBonus} FIRE`,
         });
       }
     }
 
-    // Move Shield Bash guard reduction
     let guardCut = 0;
     if (defender.guardReady) {
       defender.guardReady = false;
@@ -366,7 +420,6 @@
       dmg = Math.max(2, dmg - guardCut);
     }
 
-    // Defender DEFEND: Iron Guard
     let ironGuardCut = 0;
     if (defender.activeAbilityId === 'iron_guard') {
       ironGuardCut = Math.round(dmg * 0.25);
@@ -374,12 +427,11 @@
       abilityEvents.push({
         side: defenderSide, actor: defender, abilityId: 'iron_guard', abilityName: 'Iron Guard',
         trigger: 'DEFEND', die: null, targetVal: null, succeeded: true, tone: 'shield',
-        summary: `Reduced hit by −25% (−${ironGuardCut} DMG).`,
+        summary: `Blocked −${ironGuardCut} DMG (−25%).`,
         toast: `−${ironGuardCut} BLOCKED`,
       });
     }
 
-    // Defender DEFEND: Counter Ward
     let reflectedDamage = 0;
     if (defender.activeAbilityId === 'counter_ward' && dmg > 0) {
       const die = rollDie(6);
@@ -389,20 +441,12 @@
         abilityEvents.push({
           side: defenderSide, actor: defender, abilityId: 'counter_ward', abilityName: 'Counter Ward',
           trigger: 'DEFEND', die, targetVal: 4, succeeded: true, tone: 'shield',
-          summary: `d6=${die} (need 4+) → Cut hit 50% & reflected ${reflectedDamage} DMG!`,
+          summary: `d6=${die} (4+) → Reflected ${reflectedDamage} DMG!`,
           toast: `REFLECT ${reflectedDamage}`,
-        });
-      } else {
-        abilityEvents.push({
-          side: defenderSide, actor: defender, abilityId: 'counter_ward', abilityName: 'Counter Ward',
-          trigger: 'DEFEND', die, targetVal: 4, succeeded: false, tone: 'muted',
-          summary: `d6=${die} (need 4+) → Ward missed.`,
-          toast: `Ward missed (d6=${die})`,
         });
       }
     }
 
-    // Apply Shield first, then HP
     let shieldAbsorbed = 0;
     let hpDamage = dmg;
     if (defender.shield > 0) {
@@ -412,22 +456,16 @@
     }
     defender.hp = Math.max(0, defender.hp - hpDamage);
 
-    // Apply reflected & recoil damage to attacker
-    let recoilDamage = 0;
-    if (move.effect === 'recoil') {
-      recoilDamage = Math.max(3, Math.round(dmg * 0.10));
-    }
+    let recoilDamage = move.effect === 'recoil' ? Math.max(3, Math.round(dmg * 0.10)) : 0;
     if (reflectedDamage + recoilDamage > 0) {
       attacker.hp = Math.max(0, attacker.hp - (reflectedDamage + recoilDamage));
     }
 
-    // Move secondary effects
     let healAmt = 0;
     let poisonedByMove = false;
     let moveEffectDie = null;
     if (move.effect === 'lifesteal' && dmg > 0 && attacker.hp > 0) {
-      const want = Math.max(3, Math.round(dmg * 0.30));
-      healAmt = Math.min(attacker.maxHp - attacker.hp, want);
+      healAmt = Math.min(attacker.maxHp - attacker.hp, Math.max(3, Math.round(dmg * 0.30)));
       attacker.hp += healAmt;
     } else if (move.effect === 'guard') {
       attacker.guardReady = true;
@@ -439,7 +477,6 @@
       }
     }
 
-    // Attacker ON HIT: Venom Fang
     if (attacker.activeAbilityId === 'venom_fang' && defender.hp > 0 && !defender.poisoned) {
       const die = rollDie(6);
       if (die >= 4) {
@@ -447,20 +484,12 @@
         abilityEvents.push({
           side: attackerSide, actor: attacker, abilityId: 'venom_fang', abilityName: 'Venom Fang',
           trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'poison',
-          summary: `d6=${die} (need 4+) → Poisoned ${defender.name}!`,
+          summary: `d6=${die} (4+) → Poisoned ${defender.name}!`,
           toast: `POISONED!`,
-        });
-      } else {
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'venom_fang', abilityName: 'Venom Fang',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: false, tone: 'muted',
-          summary: `d6=${die} (need 4+) → No poison.`,
-          toast: `No poison (d6=${die})`,
         });
       }
     }
 
-    // Attacker ON HIT: Eclipse Drain
     if (attacker.activeAbilityId === 'eclipse_drain' && dmg > 0 && attacker.hp > 0) {
       const die = rollDie(6);
       if (die >= 4) {
@@ -471,28 +500,32 @@
         abilityEvents.push({
           side: attackerSide, actor: attacker, abilityId: 'eclipse_drain', abilityName: 'Eclipse Drain',
           trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'crit',
-          summary: `d6=${die} (need 4+) → Drained +${drain} HP & +3 ATK!`,
-          toast: `+${drain} HP • +3 ATK`,
-        });
-      } else {
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'eclipse_drain', abilityName: 'Eclipse Drain',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: false, tone: 'muted',
-          summary: `d6=${die} (need 4+) → Drain missed.`,
-          toast: `No drain (d6=${die})`,
+          summary: `d6=${die} (4+) → +${drain} HP & +3 ATK!`,
+          toast: `+${drain} HP / +3 ATK`,
         });
       }
     }
 
-    // Attacker TURN (after attack): Battle Fury
     if (attacker.activeAbilityId === 'battle_fury' && attacker.hp > 0 && attacker.furyStacks < 4) {
       attacker.furyStacks++;
       attacker.atk += 4;
       abilityEvents.push({
         side: attackerSide, actor: attacker, abilityId: 'battle_fury', abilityName: 'Battle Fury',
         trigger: 'TURN', die: null, targetVal: null, succeeded: true, tone: 'buff',
-        summary: `Gained +4 ATK (${attacker.furyStacks * 4}/16 bonus)!`,
+        summary: `+4 ATK (${attacker.furyStacks * 4}/16)!`,
         toast: `+4 ATK`,
+      });
+    }
+
+    if (defender.hp <= 0 && attacker.hp > 0 && attacker.activeAbilityId === 'divine_aegis') {
+      const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(attacker.maxHp * 0.20));
+      attacker.hp += heal;
+      healAmt += heal;
+      abilityEvents.push({
+        side: attackerSide, actor: attacker, abilityId: 'divine_aegis', abilityName: 'Divine Aegis',
+        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'gold',
+        summary: `KO Blessing: +${heal} HP!`,
+        toast: `+${heal} HP`,
       });
     }
 
@@ -507,36 +540,17 @@
     };
   }
 
-  // ---------- Bonus Turn Check: Windstep (1d6: 5+) ----------
   function checkBonusTurn(attacker, side, alreadyTookBonus) {
-    if (alreadyTookBonus || attacker.hp <= 0) return null;
-    if (attacker.activeAbilityId !== 'windstep') return null;
+    if (alreadyTookBonus || attacker.hp <= 0 || attacker.activeAbilityId !== 'windstep') return null;
     const die = rollDie(6);
     const succeeded = die >= 5;
     return {
       side, actor: attacker, abilityId: 'windstep', abilityName: 'Windstep',
       trigger: 'TURN', die, targetVal: 5, succeeded,
       tone: succeeded ? 'spd' : 'muted',
-      summary: succeeded
-        ? `d6=${die} (need 5+) → Bonus Strike earned!`
-        : `d6=${die} (need 5+) → Normal turn order.`,
-      toast: succeeded ? `BONUS TURN!` : `No bonus (d6=${die})`,
+      summary: succeeded ? `d6=${die} (5+) → Bonus Strike!` : `d6=${die} (5+) → No bonus.`,
+      toast: succeeded ? `BONUS TURN!` : `No bonus`,
     };
-  }
-
-  // ---------- On-KO Ability: Divine Aegis heal ----------
-  function checkOnKoHeal(winner, side) {
-    if (winner.hp > 0 && winner.activeAbilityId === 'divine_aegis' && winner.hp < winner.maxHp) {
-      const heal = Math.min(winner.maxHp - winner.hp, Math.round(winner.maxHp * 0.20));
-      winner.hp += heal;
-      return {
-        side, actor: winner, abilityId: 'divine_aegis', abilityName: 'Divine Aegis',
-        trigger: 'START', die: null, succeeded: true, tone: 'gold',
-        summary: `Restored +${heal} HP after KO (20% Max HP)!`,
-        toast: `+${heal} HP`,
-      };
-    }
-    return null;
   }
 
   global.CombatEngine = {
@@ -544,18 +558,24 @@
     deepcopy,
     rollDie,
     roll2d6,
+    shuffleWithDice,
     WEAKNESS_MAP,
     isSuperEffective,
+    getBaseCost,
+    getEffectiveCost,
+    rollFateEnergyDie,
+    ON_PLAY_EFFECTS,
     eval2d6,
     MOVES,
     ABILITIES,
     Entity,
-    rollInitiative,
-    rollMoveChoice,
-    triggerStartAbilities,
+    pickTargetSlot,
+    previewEnemyIntent,
+    applyOnPlayEffect,
+    triggerDeployAbility,
     triggerTurnStart,
+    rollMoveChoice,
     resolveAttack,
     checkBonusTurn,
-    checkOnKoHeal,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

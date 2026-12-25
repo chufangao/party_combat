@@ -261,6 +261,7 @@
       rarityTier: card.rarityTier,
       affinity: card.affinity,
       artKey: card.artKey,
+      plate: card.plate || 'std',
       hp: s.hp, atk: s.atk, def: s.def, spd: s.spd,
       moves: card.moves.slice(),
       abilityId: card.abilityId,
@@ -358,13 +359,41 @@
   }
 
   const CAMPAIGN_STAGES = [
-    { id: 'st_1', num: 1, title: 'Mossy Courtyard',    subtitle: 'Starter Trial',     enemyIds: ['c_001', 'c_002'],          rewardDust: 60,  rewardPacks: 1 },
-    { id: 'st_2', num: 2, title: 'Alchemist’s Bridge', subtitle: 'Venom & Steel',     enemyIds: ['c_005', 'c_003', 'c_004'], rewardDust: 90,  rewardPacks: 1 },
-    { id: 'st_3', num: 3, title: 'Lantern Duelists',   subtitle: 'Uncommon Vanguard', enemyIds: ['c_007', 'c_008', 'c_012'], rewardDust: 120, rewardPacks: 1 },
-    { id: 'st_4', num: 4, title: 'Ink & Shadow Shrine',subtitle: 'Rare Champions',    enemyIds: ['c_013', 'c_014', 'c_015'], rewardDust: 160, rewardPacks: 1 },
-    { id: 'st_5', num: 5, title: 'Dawn vs Abyss Gate', subtitle: 'Angel & Demon',     enemyIds: ['c_016', 'c_017', 'c_020'], rewardDust: 220, rewardPacks: 2 },
-    { id: 'st_6', num: 6, title: 'Caldera Summit',     subtitle: 'Titan & Wyrm EX',   enemyIds: ['c_018', 'c_019', 'c_022'], rewardDust: 300, rewardPacks: 2 },
-    { id: 'st_7', num: 7, title: 'The Crown Pavilion', subtitle: 'Grand Finale',      enemyIds: ['c_023', 'c_024', 'c_025'], rewardDust: 500, rewardPacks: 3 },
+    {
+      id: 'st_1', num: 1, title: 'Mossy Courtyard', subtitle: 'Starter Trial',
+      waves: [['c_001', null, 'c_002']],
+      enemyIds: ['c_001', 'c_002'], rewardDust: 80, rewardPacks: 1,
+    },
+    {
+      id: 'st_2', num: 2, title: 'Alchemist’s Bridge', subtitle: 'Venom & Steel',
+      waves: [['c_005', 'c_003', 'c_004']],
+      enemyIds: ['c_005', 'c_003', 'c_004'], rewardDust: 110, rewardPacks: 1,
+    },
+    {
+      id: 'st_3', num: 3, title: 'Lantern Duelists', subtitle: '2-Wave Vanguard',
+      waves: [['c_007', null, 'c_012'], ['c_008', 'c_009', 'c_010']],
+      enemyIds: ['c_007', 'c_008', 'c_012'], rewardDust: 150, rewardPacks: 1,
+    },
+    {
+      id: 'st_4', num: 4, title: 'Ink & Shadow Shrine', subtitle: 'Rare Champions',
+      waves: [['c_013', 'c_014', 'c_015'], [null, 'c_016', 'c_017']],
+      enemyIds: ['c_013', 'c_014', 'c_015'], rewardDust: 200, rewardPacks: 2,
+    },
+    {
+      id: 'st_5', num: 5, title: 'Dawn vs Abyss Gate', subtitle: 'Angel & Demon EX',
+      waves: [['c_016', 'c_020', 'c_017'], ['c_021', 'c_020', null]],
+      enemyIds: ['c_016', 'c_017', 'c_020'], rewardDust: 260, rewardPacks: 2,
+    },
+    {
+      id: 'st_6', num: 6, title: 'Caldera Summit', subtitle: 'Titan & Wyrm EX',
+      waves: [['c_018', 'c_022', 'c_019']],
+      enemyIds: ['c_018', 'c_019', 'c_022'], rewardDust: 340, rewardPacks: 2,
+    },
+    {
+      id: 'st_7', num: 7, title: 'The Crown Pavilion', subtitle: 'Grand Finale',
+      waves: [['c_023', 'c_025', 'c_024'], ['c_149', 'c_026', 'c_150']],
+      enemyIds: ['c_023', 'c_024', 'c_025'], rewardDust: 550, rewardPacks: 3,
+    },
   ];
 
   function _classic(name, artKey, affinity, rarityTier, hp, atk, def, spd, moves, abilityId) {
@@ -372,55 +401,58 @@
   }
   const CLASSIC_MATCHUPS = [
     {
-      id: 'zombies_fighter', title: '12 Zombies vs Champion', subtitle: 'Classic Horde Endurance',
-      build: () => [
-        Array.from({ length: 12 }, () => _classic('Zombie', 'zombie', 'venom', 1, 48, 25, 4, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang')),
-        [_classic('Champion Fighter', 'fighter', 'martial', 4, 215, 45, 13, 12, ['Quick Strike', 'Heavy Cleave'], 'battle_fury')],
-      ],
-    },
-    {
-      id: 'angel_demon', title: 'Angel vs Demon', subtitle: 'Radiant / Infernal 1.5× Clash',
-      build: () => [
-        [_classic('Seraphic Angel', 'angel', 'radiant', 4, 150, 44, 13, 12, ['Radiant Spark', 'Holy Lance'], 'divine_aegis')],
-        [_classic('Abyssal Demon', 'demon', 'infernal', 4, 150, 46, 11, 12, ['Ember Claw', 'Hellfire Slam'], 'eclipse_drain')],
-      ],
-    },
-    {
-      id: 'titan_dragon', title: 'Titan vs Dragon', subtitle: 'Colossal / Draconic 1.5× Clash',
-      build: () => [
-        [_classic('Colossus Titan', 'titan', 'colossal', 5, 182, 46, 16, 9, ['Stone Fist', 'Titan Crash'], 'titan_shell')],
-        [_classic('Sovereign Dragon', 'dragon', 'draconic', 5, 174, 53, 13, 14, ['Jade Fang', 'Draco Tempest'], 'dragon_breath')],
-      ],
-    },
-    {
-      id: 'four_horsemen', title: 'Four Legends vs Demigod', subtitle: 'Dragon, Titan, Angel & Demon',
-      build: () => [
+      id: 'zombies_horde', title: 'Zombie Horde Wave', subtitle: 'Classic 3-Lane Endurance',
+      buildWaves: () => [
         [
-          _classic('Dragon', 'dragon', 'draconic', 4, 126, 44, 10, 12, ['Jade Fang', 'Draco Tempest'], 'dragon_breath'),
-          _classic('Titan',  'titan',  'colossal', 4, 142, 42, 14, 8,  ['Stone Fist', 'Titan Crash'], 'titan_shell'),
-          _classic('Angel',  'angel',  'radiant',  4, 128, 42, 12, 11, ['Radiant Spark', 'Holy Lance'], 'mend'),
-          _classic('Demon',  'demon',  'infernal', 4, 128, 46, 10, 11, ['Ember Claw', 'Hellfire Slam'], 'battle_fury'),
+          _classic('Zombie', 'zombie', 'venom', 1, 68, 28, 5, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang'),
+          _classic('Marsh Ghoul', 'zombie', 'venom', 1, 74, 28, 6, 5, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
+          _classic('Zombie', 'zombie', 'venom', 1, 68, 28, 5, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang'),
         ],
-        [_classic('Ascendant Demigod', 'demigod', 'radiant', 6, 210, 48, 13, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis')],
+        [
+          _classic('Crypt Sovereign', 'zombie', 'venom', 3, 128, 36, 9, 7, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
+          _classic('Plague Baron', 'necromancer', 'venom', 3, 120, 38, 8, 8, ['Venom Dart', 'Plague Flask'], 'mend'),
+          _classic('Barrow Guard', 'zombie', 'venom', 2, 106, 33, 8, 6, ['Quick Strike', 'Plague Flask'], 'iron_guard'),
+        ],
       ],
     },
     {
-      id: 'party_demigod', title: 'Party of 6 vs Demigod', subtitle: 'Full Classic Raid',
-      build: () => [
+      id: 'dawn_vs_abyss', title: 'Dawn vs Abyss', subtitle: 'Radiant / Infernal 1.5× Clash',
+      buildWaves: () => [
         [
-          _classic('Poisoner',  'poisoner',  'venom',    2, 96, 34, 8, 10, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
-          _classic('Fighter',   'fighter',   'martial',  3, 120, 44, 10, 10, ['Quick Strike', 'Reckless Rush'], 'battle_fury'),
-          _classic('Wizard',    'wizard',    'arcane',   2, 98, 40, 8, 9,  ['Arcane Bolt', 'Starfall Blast'], 'mend'),
-          _classic('Speedster', 'speedster', 'martial',  2, 92, 38, 7, 15, ['Quick Strike', 'Heavy Cleave'], 'windstep'),
-          _classic('Tanker',    'tanker',    'colossal', 2, 132, 32, 14, 6, ['Shield Bash', 'Siphon Strike'], 'iron_guard'),
-          _classic('Trickster', 'trickster', 'arcane',   3, 108, 38, 10, 12, ['Arcane Bolt', 'Heavy Cleave'], 'counter_ward'),
+          _classic('Seraphic Angel', 'angel', 'radiant', 4, 150, 44, 12, 12, ['Radiant Spark', 'Holy Lance'], 'divine_aegis'),
+          _classic('Abyssal Demon', 'demon', 'infernal', 4, 156, 46, 11, 12, ['Ember Claw', 'Hellfire Slam'], 'eclipse_drain'),
+          _classic('Crimson Oni', 'oni', 'infernal', 4, 148, 45, 11, 10, ['Ember Claw', 'Hellfire Slam'], 'battle_fury'),
         ],
-        [_classic('Ascendant Demigod', 'demigod', 'radiant', 6, 215, 46, 12, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis')],
+      ],
+    },
+    {
+      id: 'titan_dragon', title: 'Titan & Dragon Trio', subtitle: 'Colossal / Draconic 1.5× Clash',
+      buildWaves: () => [
+        [
+          _classic('Colossus Titan', 'titan', 'colossal', 5, 196, 46, 15, 9, ['Stone Fist', 'Titan Crash'], 'titan_shell'),
+          _classic('Sovereign Dragon', 'dragon', 'draconic', 5, 178, 52, 12, 14, ['Jade Fang', 'Draco Tempest'], 'dragon_breath'),
+          _classic('Tidecall Serpent', 'serpent', 'draconic', 5, 168, 48, 12, 13, ['Jade Fang', 'Draco Tempest'], 'windstep'),
+        ],
+      ],
+    },
+    {
+      id: 'demigod_boss', title: 'Ascendant Demigod Boss', subtitle: 'Raid Boss + Twin Guards',
+      buildWaves: () => [
+        [
+          _classic('Sunbound Guard', 'paladin', 'radiant', 4, 145, 40, 14, 9, ['Shield Bash', 'Holy Lance'], 'iron_guard'),
+          _classic('Ascendant Demigod', 'demigod', 'radiant', 6, 290, 52, 15, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis'),
+          _classic('Sky Valkyrie', 'valkyrie', 'radiant', 4, 140, 42, 12, 12, ['Radiant Spark', 'Holy Lance'], 'mend'),
+        ],
       ],
     },
   ];
 
-  const STARTER_CARD_IDS = ['c_002', 'c_003', 'c_004'];
+  // 10-card starter deck with Martial, Arcane, Venom, Colossal & Radiant synergy combos
+  const STARTER_DECK_IDS = [
+    'c_002', 'c_003', 'c_004', 'c_005', 'c_006',
+    'c_027', 'c_029', 'c_032', 'c_036', 'c_038',
+  ];
+  const STARTER_CARD_IDS = STARTER_DECK_IDS.slice();
 
   global.CardData = {
     RARITIES,
@@ -433,6 +465,7 @@
     CAMPAIGN_STAGES,
     CLASSIC_MATCHUPS,
     STARTER_CARD_IDS,
+    STARTER_DECK_IDS,
     getScaledStats,
     computeCardPower,
     cardToEntity,

@@ -18,11 +18,11 @@
 
   function defaultState() {
     const col = {};
-    CD.STARTER_CARD_IDS.forEach(id => { col[id] = 1; });
+    CD.STARTER_DECK_IDS.forEach(id => { col[id] = 1; });
     return {
       collection: col,
       flair: {},
-      deck: CD.STARTER_CARD_IDS.slice(0, 3),
+      deck: CD.STARTER_DECK_IDS.slice(),
       packs: 3,
       stardust: 200,
       packPoints: 45,
@@ -43,13 +43,9 @@
       this.activeTab = 'packs';
       this.gacha = new global.GachaController(this);
       this.battle = new global.BattleController(this);
-
-      // Unified Cards view state
-      this.binderScope = 'all'; // 'all' | 'owned'
+      this.binderScope = 'all';
       this.binderRarity = 'all';
       this.binderPage = 0;
-
-      // Swipeable inspector context
       this.inspectList = [];
       this.inspectIdx = 0;
     }
@@ -58,7 +54,16 @@
       try {
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return defaultState();
-        return { ...defaultState(), ...JSON.parse(raw) };
+        const st = { ...defaultState(), ...JSON.parse(raw) };
+        st.collection = st.collection || {};
+        // Seamlessly migrate legacy 3-card saves into a ready 10-card starter combo deck
+        if (!Array.isArray(st.deck) || st.deck.length < 6) {
+          CD.STARTER_DECK_IDS.forEach(id => {
+            if (!st.collection[id]) st.collection[id] = 1;
+          });
+          st.deck = CD.STARTER_DECK_IDS.slice();
+        }
+        return st;
       } catch {
         return defaultState();
       }
@@ -231,39 +236,44 @@
       const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
       const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
 
+      // Compute affinity synergy breakdown
+      const affCounts = {};
+      deckCards.forEach(c => { affCounts[c.affinity] = (affCounts[c.affinity] || 0) + 1; });
+      const synergyHtml = Object.entries(affCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([k, n]) => {
+          const a = CD.AFFINITIES[k];
+          return `<span class="syn-chip ${n >= 3 ? 'is-hot' : ''}" style="background:${a.soft}; color:${a.color}">${Art.renderAffinityIconSVG(k, 11)} ${n}</span>`;
+        }).join('');
+
       const list = this._filteredCards();
       const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
       this.binderPage = Math.max(0, Math.min(totalPages - 1, this.binderPage));
       const slice = list.slice(this.binderPage * PAGE_SIZE, (this.binderPage + 1) * PAGE_SIZE);
 
       const rarChips = [
-        { k: 'all', l: 'All' },
-        { k: '1', l: '◊' },
-        { k: '2', l: '◊◊' },
-        { k: '3', l: '◊◊◊' },
-        { k: '4', l: 'EX' },
-        { k: '5', l: '★' },
-        { k: '6', l: '👑' },
+        { k: 'all', l: 'All' }, { k: '1', l: '◊' }, { k: '2', l: '◊◊' },
+        { k: '3', l: '◊◊◊' }, { k: '4', l: 'EX' }, { k: '5', l: '★' }, { k: '6', l: '👑' },
       ].map(r => `<button class="chip-btn ${this.binderRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
 
       container.innerHTML = `
         <section class="cards-unified-view">
-          <!-- Compact Pinned Party Strip -->
-          <div class="party-bar">
-            <div class="party-bar-left">
-              <div class="party-minis" id="partyMinis"></div>
+          <div class="deck-builder-strip">
+            <div class="deck-strip-head">
               <div class="party-meta">
-                <span class="pm-label">PARTY</span>
+                <span class="pm-label">DECK ${s.deck.length}/10</span>
                 <strong>${totalCP} CP</strong>
               </div>
+              <div class="syn-row">${synergyHtml}</div>
+              <div class="party-bar-right">
+                <span class="binder-mini-count">${ownedUnique}/${CD.CARD_CATALOG.length}</span>
+                <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Build 10</button>
+              </div>
             </div>
-            <div class="party-bar-right">
-              <span class="binder-mini-count">${ownedUnique}/${CD.CARD_CATALOG.length}</span>
-              <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Best</button>
-            </div>
+            <div class="deck-strip-thumbs" id="deckThumbs"></div>
           </div>
 
-          <!-- Minimal Filter + Pager Row -->
           <div class="binder-bar">
             <div class="segmented seg-sm">
               <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.CARD_CATALOG.length}</button>
@@ -278,36 +288,29 @@
           </div>
 
           <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
-          <p class="binder-swipe-tip">Tap owned card to toggle Party · Tap <strong>i</strong> to inspect · Swipe left/right to turn page</p>
+          <p class="binder-swipe-tip">Tap owned card to add/remove (max 10, up to 2× dupes) · Tap <strong>i</strong> to inspect · Swipe to turn page</p>
         </section>
       `;
 
-      // Render 3 live party mini-cards
-      const minis = container.querySelector('#partyMinis');
-      for (let i = 0; i < 3; i++) {
-        const card = deckCards[i];
-        const wrap = document.createElement('div');
-        wrap.className = 'party-mini-slot';
-        if (card) {
-          wrap.appendChild(CR.createCardElement(card, {
-            variant: 'mini',
-            flair: s.flair[card.id] || 0,
-            onClick: () => {
-              if (s.deck.length > 1) {
-                SFX.playClick();
-                s.deck.splice(i, 1);
-                this.saveState();
-                this.renderCardsView(container);
-              }
-            },
-          }));
-        } else {
-          wrap.innerHTML = '<div class="party-mini-empty">+</div>';
-        }
-        minis.appendChild(wrap);
-      }
+      const thumbs = container.querySelector('#deckThumbs');
+      deckCards.forEach((card, i) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'deck-thumb-pill';
+        const aff = CD.AFFINITIES[card.affinity];
+        chip.style.borderColor = aff.color;
+        chip.title = `Remove ${card.name} from deck`;
+        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card.rarityTier)}</span><span class="dt-name">${card.name}</span><span class="dt-x">×</span>`;
+        chip.addEventListener('click', () => {
+          if (s.deck.length <= 6) return;
+          SFX.playClick();
+          s.deck.splice(i, 1);
+          this.saveState();
+          this.renderCardsView(container);
+        });
+        thumbs.appendChild(chip);
+      });
 
-      // Render current binder page (12 cards)
       const grid = container.querySelector('#unifiedCardGrid');
       if (slice.length === 0) {
         grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter yet — open packs!</div>';
@@ -315,12 +318,12 @@
         slice.forEach(card => {
           const count = s.collection[card.id] || 0;
           const owned = count > 0;
-          const inDeck = s.deck.includes(card.id);
+          const inDeckCount = s.deck.filter(id => id === card.id).length;
           grid.appendChild(CR.createCardElement(card, {
             variant: 'grid',
             count: owned ? count : null,
             flair: s.flair[card.id] || 0,
-            inDeck,
+            inDeck: inDeckCount > 0,
             locked: !owned,
             tilt: owned,
             onClick: () => {
@@ -329,13 +332,12 @@
                 this.openInspectModal(card, list);
                 return;
               }
-              const idx = s.deck.indexOf(card.id);
-              if (idx !== -1) {
-                if (s.deck.length > 1) s.deck.splice(idx, 1);
-              } else if (s.deck.length < 3) {
+              const maxCopies = Math.min(2, count);
+              if (inDeckCount < maxCopies && s.deck.length < 10) {
                 s.deck.push(card.id);
-              } else {
-                s.deck[2] = card.id;
+              } else if (inDeckCount > 0 && s.deck.length > 6) {
+                const idx = s.deck.indexOf(card.id);
+                if (idx >= 0) s.deck.splice(idx, 1);
               }
               this.saveState();
               this.renderCardsView(container);
@@ -355,41 +357,36 @@
         this.binderPage = next;
         this.renderCardsView(container);
       };
-
       container.querySelector('#pagePrevBtn').addEventListener('click', () => turnPage(-1));
       container.querySelector('#pageNextBtn').addEventListener('click', () => turnPage(1));
-      this.bindSwipe(grid, {
-        onLeft: () => turnPage(1),
-        onRight: () => turnPage(-1),
-        ignoreSelector: '.card-inspect-btn',
-      });
+      this.bindSwipe(grid, { onLeft: () => turnPage(1), onRight: () => turnPage(-1), ignoreSelector: '.card-inspect-btn' });
 
       container.querySelectorAll('[data-scope]').forEach(b => {
-        b.addEventListener('click', () => {
-          SFX.playClick();
-          this.binderScope = b.dataset.scope;
-          this.binderPage = 0;
-          this.renderCardsView(container);
-        });
+        b.addEventListener('click', () => { SFX.playClick(); this.binderScope = b.dataset.scope; this.binderPage = 0; this.renderCardsView(container); });
       });
-
       container.querySelectorAll('[data-rar]').forEach(b => {
-        b.addEventListener('click', () => {
-          SFX.playClick();
-          this.binderRarity = b.dataset.rar;
-          this.binderPage = 0;
-          this.renderCardsView(container);
-        });
+        b.addEventListener('click', () => { SFX.playClick(); this.binderRarity = b.dataset.rar; this.binderPage = 0; this.renderCardsView(container); });
       });
-
       container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
         const sorted = CD.CARD_CATALOG
           .filter(c => (s.collection[c.id] || 0) > 0)
           .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0));
-        s.deck = sorted.slice(0, 3).map(c => c.id);
-        this.saveState();
-        this.renderCardsView(container);
+        const nextDeck = [];
+        for (const c of sorted) {
+          if (nextDeck.length >= 10) break;
+          nextDeck.push(c.id);
+        }
+        // Fill remaining slots with 2nd copies if owned < 10 unique
+        for (const c of sorted) {
+          if (nextDeck.length >= 10) break;
+          if ((s.collection[c.id] || 0) >= 2) nextDeck.push(c.id);
+        }
+        if (nextDeck.length >= 6) {
+          s.deck = nextDeck;
+          this.saveState();
+          this.renderCardsView(container);
+        }
       });
     }
 
@@ -419,6 +416,8 @@
       const stats = CD.getScaledStats(card, flair);
       const cp = CD.computeCardPower(card, flair);
       const ab = CE.ABILITIES[card.abilityId] || CE.ABILITIES.iron_guard;
+      const onPlay = CE.ON_PLAY_EFFECTS[card.affinity] || CE.ON_PLAY_EFFECTS.martial;
+      const baseCost = CE.getBaseCost(card.rarityTier);
       const canFlair = owned && count >= 2 && flair < 3;
 
       body.innerHTML = `
@@ -428,6 +427,7 @@
             <div class="inspect-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 13)} ${aff.label}</span>
+              <span class="cost-badge-inline" title="Base Energy Cost (Resonance: −1E when matching affinity is on board)">⚡${baseCost}E</span>
               <span class="set-pill">${card.setNum}</span>
             </div>
             <h2 class="inspect-title">${card.name}</h2>
@@ -439,6 +439,18 @@
               <div><span>Attack</span><strong>${stats.atk}</strong></div>
               <div><span>Defense</span><strong>${stats.def}</strong></div>
               <div><span>Speed</span><strong>${stats.spd}</strong></div>
+            </div>
+
+            <div class="inspect-section">
+              <h4>On-Play Combo · ${aff.label}</h4>
+              <div class="inspect-ability-card tone-${onPlay.tone}">
+                <div class="ability-head">
+                  <span class="ability-trigger">ON PLAY</span>
+                  <strong>${onPlay.name}</strong>
+                  <span class="ability-die-req">${baseCost > 1 ? `−1E w/ ${aff.label}` : '1E Base'}</span>
+                </div>
+                <p>${onPlay.desc}</p>
+              </div>
             </div>
 
             <div class="inspect-section">

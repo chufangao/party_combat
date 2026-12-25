@@ -107,6 +107,7 @@
     ].filter(Boolean).join(' ');
     wrap.dataset.cardId = card.id;
     wrap.dataset.rarity = String(card.rarityTier);
+    if (entity && entity.uid) wrap.dataset.entityUid = entity.uid;
     wrap.style.setProperty('--aff-color', affinity.color);
     wrap.style.setProperty('--aff-soft', affinity.soft);
     wrap.style.setProperty('--rar-color', rarity.color);
@@ -167,6 +168,7 @@
         </div>
         <div class="card-live-bars">
           <div class="live-bar hp-bar">
+            <div class="live-bar-trail" style="width:${Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100))}%"></div>
             <div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100))}%"></div>
           </div>
           <div class="live-bar shield-bar" ${stats.shield > 0 ? '' : 'hidden'}>
@@ -276,19 +278,32 @@
     return wrap;
   }
 
+  function setStatText(el, nextText) {
+    if (!el) return;
+    if (el.textContent !== nextText) {
+      el.textContent = nextText;
+      el.classList.remove('anim-stat-bump');
+      void el.offsetWidth;
+      el.classList.add('anim-stat-bump');
+      setTimeout(() => el.classList.remove('anim-stat-bump'), 280);
+    }
+  }
+
   function updateBattleCardHUD(cardEl, entity) {
     if (!cardEl || !entity) return;
     const hp = Math.max(0, Math.round(entity.hp));
     const maxHp = Math.max(1, Math.round(entity.maxHp));
+    const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
 
     const hpVal = cardEl.querySelector('[data-role="hp-val"]');
-    if (hpVal) hpVal.textContent = String(hp);
+    setStatText(hpVal, String(hp));
     const hpFill = cardEl.querySelector('.hp-bar .live-bar-fill');
     if (hpFill) {
-      const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
       hpFill.style.width = `${pct}%`;
       hpFill.dataset.state = pct < 25 ? 'low' : pct < 55 ? 'mid' : 'high';
     }
+    const hpTrail = cardEl.querySelector('.hp-bar .live-bar-trail');
+    if (hpTrail) hpTrail.style.width = `${pct}%`;
 
     const sh = Math.max(0, Math.round(entity.shield || 0));
     const shieldBar = cardEl.querySelector('.shield-bar');
@@ -300,14 +315,15 @@
     const shieldChip = cardEl.querySelector('[data-role="shield-chip"]');
     if (shieldChip) {
       shieldChip.hidden = sh <= 0;
-      shieldChip.textContent = `⛨${sh}`;
+      if (sh > 0) setStatText(shieldChip, `⛨${sh}`);
+      else shieldChip.textContent = `⛨0`;
     }
 
     const poisonChip = cardEl.querySelector('[data-role="poison-chip"]');
     if (poisonChip) poisonChip.hidden = !entity.poisoned;
 
     const atkEl = cardEl.querySelector('[data-role="atk-val"]');
-    if (atkEl) atkEl.textContent = String(Math.round(entity.effectiveAtk));
+    setStatText(atkEl, String(Math.round(entity.effectiveAtk)));
     const defEl = cardEl.querySelector('[data-role="def-val"]');
     if (defEl) defEl.textContent = String(Math.round(entity.def));
     const spdEl = cardEl.querySelector('[data-role="spd-val"]');

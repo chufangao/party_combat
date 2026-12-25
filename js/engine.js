@@ -132,6 +132,8 @@
   };
 
   // ---------- 4-Stat Board Entity (with Shield & Statuses) ----------
+  let entitySeq = 0;
+
   class Entity {
     constructor({
       name = 'Contender', hp = 100, atk = 34, def = 10, spd = 10,
@@ -139,6 +141,7 @@
       abilityId = 'iron_guard',
       cardId = null, rarityTier = 1, affinity = 'martial', artKey = 'human', plate = 'std',
     } = {}) {
+      this.uid = 'ent_' + (++entitySeq);
       this.name = name;
       this.cardId = cardId;
       this.rarityTier = rarityTier;

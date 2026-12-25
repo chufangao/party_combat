@@ -42,6 +42,7 @@
 
       this.drawPile = [];
       this.hand = [];
+      this.handKeys = [];
       this.discardPile = [];
       this.energy = 3;
       this.maxEnergy = 3;
@@ -81,7 +82,10 @@
       this.activeTurnKey = null;
       if (this.vfxRaf) { cancelAnimationFrame(this.vfxRaf); this.vfxRaf = null; }
       if (this.container) {
-        this.container.querySelectorAll('.flying-card-ghost, .flying-card-back, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
+        this.container.querySelectorAll('.flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed');
+        });
       }
     }
 
@@ -336,6 +340,7 @@
       this.enemySlots = waves[0].map(e => (e ? e.clone() : null));
       this.drawPile = this._buildPlayerDrawDeck();
       this.hand = [];
+      this.handKeys = [];
       this.discardPile = [];
       this.selectedHandIdx = -1;
       this.turnOrderMap = {};
@@ -371,17 +376,32 @@
 
     async _animateWaveEntry(sid) {
       let idx = 0;
+      const landingEls = [];
       for (let i = 0; i < 3; i++) {
         if (!this.enemySlots[i]) continue;
+        const slot = this.container.querySelector(`#enemySlot${i}`);
         const el = this._getSlotCardEl('enemy', i);
+        const pill = slot ? slot.querySelector('.intent-pill') : null;
+        if (pill) pill.style.opacity = '0';
         if (el) {
-          el.style.animationDelay = `${idx * 65}ms`;
-          this._pulseEl(el, 'anim-card-enter-enemy', 440 + idx * 70);
-          this._spawnRingVfx(el, '#8A8370', 56);
+          el.style.visibility = 'hidden';
+          landingEls.push({ el, pill, delay: idx * 110 });
           idx++;
         }
       }
-      await this._sleep(Math.max(180, 320 + idx * 55), sid);
+      const jobs = landingEls.map(({ el, pill, delay }) => (async () => {
+        if (delay > 0 && !(await this._sleep(delay, sid))) return;
+        el.style.visibility = '';
+        this._pulseEl(el, 'anim-card-enter-enemy', 420);
+        this._spawnRingVfx(el, '#8A8370', 60);
+        this._spawnVfxBurst(el, '#B8AA92', 10);
+        if (await this._sleep(260, sid) && pill) {
+          pill.style.opacity = '';
+          this._pulseEl(pill, 'anim-intent-pop', 280);
+        }
+      })());
+      await Promise.all(jobs);
+      await this._sleep(90, sid);
     }
 
     async _animateDeployAbility(ev, side, slotIdx, sid) {
@@ -428,7 +448,11 @@
           this._log('Shuffled discard pile back into draw deck (dice).', 'info');
         }
         const c = this.drawPile.pop();
-        if (c) { this.hand.push(c); drawn++; }
+        if (c) {
+          this.hand.push(c);
+          this.handKeys.push(Art.nextUid('hc'));
+          drawn++;
+        }
       }
       return { drawn, reshuffled };
     }
@@ -439,15 +463,16 @@
       if (!discEl || !drawEl) return;
       this._spawnFloatNumber(drawEl, 'SHUFFLED', 'shield');
       const jobs = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 6; i++) {
         jobs.push((async () => {
-          if (i > 0 && !(await this._sleep(i * 65, sid))) return;
+          if (i > 0 && !(await this._sleep(i * 50, sid))) return;
           const backHtml = `<div class="flying-card-back-inner">印</div>`;
-          await this._animateElementFlight(discEl, drawEl, backHtml, { durationMs: 280, arcY: -46, endScale: 0.72, spinDeg: (i - 1) * 14 }, sid);
+          const spin = (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 6);
+          await this._animateElementFlight(discEl, drawEl, backHtml, { durationMs: 280, arcY: -54 - (i % 2) * 14, endScale: 0.72, spinDeg: spin }, sid);
         })());
       }
       await Promise.all(jobs);
-      this._pulseEl(drawEl, 'anim-pile-shake', 320);
+      this._pulseEl(drawEl, 'anim-pile-shake', 340);
       SFX.playDiceRoll();
     }
 
@@ -460,19 +485,28 @@
       for (let k = 0; k < count; k++) {
         const el = handEls[startHandIdx + k];
         if (!el) continue;
-        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
       }
       for (let k = 0; k < count; k++) {
         const el = handEls[startHandIdx + k];
         if (!el) continue;
         this._pulseEl(drawEl, 'anim-pile-pulse', 220);
-        const backHtml = `<div class="flying-card-back-inner">印</div>`;
-        await this._animateElementFlight(drawEl, el, backHtml, { durationMs: 185, arcY: -36, endScale: 1.0, spinDeg: -6 + k * 3, flipIn: true }, sid);
+        const cloneWrap = el.cloneNode(true);
+        cloneWrap.style.visibility = '';
+        cloneWrap.style.transform = '';
+        await this._animateCardFlipFlight(drawEl, el, cloneWrap.outerHTML, {
+          durationMs: 255,
+          arcY: -44,
+          startScale: 0.62,
+          endScale: 1.0,
+          spinDeg: -8 + k * 4,
+          flipFromBack: true,
+        }, sid);
         if (sid !== this.sessionId) return;
-        el.style.opacity = '';
-        this._pulseEl(el, 'anim-hand-draw-in', 260);
+        el.style.visibility = '';
+        this._pulseEl(el, 'anim-hand-draw-in', 240);
         SFX.playCardFlip();
-        if (k < count - 1) await this._sleep(55, sid);
+        if (k < count - 1) await this._sleep(50, sid);
       }
     }
 
@@ -565,7 +599,7 @@
       }
     }
 
-    async _playHandCardToSlot(handIdx, slotIdx = -1) {
+    async _playHandCardToSlot(handIdx, slotIdx = -1, opts = {}) {
       if (this.phase !== 'player' || this.actionBusy) return;
       const card = this.hand[handIdx];
       if (!card) return;
@@ -582,8 +616,10 @@
       this.actionBusy = true;
       const clashBtnPre = this.container.querySelector('#clashBtn');
       if (clashBtnPre) clashBtnPre.disabled = true;
+      let stageEl = null;
 
       try {
+        const mat = this.container.querySelector('#playmat');
         const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
         const deployIdx = (slotIdx >= 0 && (!this.playerSlots[slotIdx] || this.playerSlots[slotIdx].hp <= 0)) ? slotIdx : emptyIdx;
         const isSupportCast = deployIdx < 0;
@@ -591,11 +627,21 @@
         // Capture pre-render elements for zero-distortion flying card choreography
         const fan = this.container.querySelector('#handFan');
         const handEl = fan ? fan.querySelectorAll('.variant-hand')[handIdx] : null;
-        const centerStageEl = this.container.querySelector('#calloutPill') || this.container.querySelector('#playmat');
+        const centerStageEl = this.container.querySelector('#calloutPill') || mat;
         const targetSlotEl = isSupportCast ? centerStageEl : this.container.querySelector(`#playerSlot${deployIdx}`);
         const discEl = this.container.querySelector('#discardPileBadge');
         const affColor = (CD.AFFINITIES[card.affinity] || {}).color || '#D9AE42';
-        const ghostHtml = handEl ? handEl.outerHTML : `<div class="flying-card-back-inner">印</div>`;
+        let ghostHtml = `<div class="flying-card-back-inner">印</div>`;
+        let handW = 98, handH = 123;
+        if (handEl) {
+          const cloned = handEl.cloneNode(true);
+          cloned.style.visibility = '';
+          cloned.style.transform = '';
+          ghostHtml = cloned.outerHTML;
+          handW = handEl.offsetWidth || 98;
+          handH = handEl.offsetHeight || 123;
+        }
+        const fromSource = opts.fromRect || handEl;
 
         // Pulse Energy spend before flight
         const eOrb = this.container.querySelector('#energyOrb');
@@ -604,21 +650,41 @@
           this._spawnOrbFloat(`−⚡${cost}`, 'spend');
         }
 
-        // Fly card clone cleanly (3D drop-in pitch for Deploy, elevated showcase arc for Combo Cast)
-        if (handEl && targetSlotEl) {
-          handEl.style.opacity = '0.16';
-          await this._animateElementFlight(handEl, targetSlotEl, ghostHtml, {
-            durationMs: isSupportCast ? 240 : 255,
-            arcY: isSupportCast ? -48 : -38,
-            endScale: isSupportCast ? 1.16 : 1.04,
-            pitchX: isSupportCast ? -10 : -16,
-            spinDeg: isSupportCast ? -4 : 0,
+        // Fly card clone cleanly (crisp high arc for Deploy, elevated showcase arc for Combo Cast)
+        if (fromSource && targetSlotEl) {
+          if (handEl) handEl.style.visibility = 'hidden';
+          await this._animateElementFlight(fromSource, targetSlotEl, ghostHtml, {
+            durationMs: isSupportCast ? 260 : 300,
+            arcY: isSupportCast ? -56 : -56,
+            endScale: isSupportCast ? 1.18 : 1.08,
+            pitchX: isSupportCast ? -12 : -20,
+            spinDeg: isSupportCast ? -4 : (deployIdx - 1) * 5,
+            sizeW: handW,
+            sizeH: handH,
           }, sid);
           if (sid !== this.sessionId) return;
         }
 
+        // Mount floating center stage card during Combo Cast so it stays visible while firing
+        let stageRect = null;
+        if (isSupportCast && mat && centerStageEl) {
+          const matR = mat.getBoundingClientRect();
+          const cR = centerStageEl.getBoundingClientRect();
+          stageEl = document.createElement('div');
+          stageEl.className = 'combo-cast-stage-card';
+          stageEl.style.width = `${Math.max(40, handW)}px`;
+          stageEl.style.height = `${Math.max(50, handH)}px`;
+          stageEl.style.left = `${cR.left - matR.left + (cR.width - handW) / 2}px`;
+          stageEl.style.top = `${cR.top - matR.top + (cR.height - handH) / 2}px`;
+          stageEl.style.setProperty('--stage-glow', affColor);
+          stageEl.innerHTML = ghostHtml;
+          mat.appendChild(stageEl);
+          stageRect = stageEl.getBoundingClientRect();
+        }
+
         this.energy -= cost;
         this.hand.splice(handIdx, 1);
+        this.handKeys.splice(handIdx, 1);
         this.discardPile.push(card);
         this.selectedHandIdx = -1;
         this.cardsPlayedTurn++;
@@ -688,13 +754,15 @@
         this._renderBoardAndHand();
 
         // Source element for spell projectiles & shockwaves
-        const originEl = isSupportCast ? (this.container.querySelector('#calloutPill') || this._getSlotCardEl('player', 1)) : this._getSlotCardEl('player', deployIdx);
+        const originEl = isSupportCast ? (stageEl || this.container.querySelector('#calloutPill') || this._getSlotCardEl('player', 1)) : this._getSlotCardEl('player', deployIdx);
 
-        // 1. Deploy Landing Animation OR Combo Cast Flare + Discard Flight
+        // 1. Deploy Landing Slam + Slot Pulse OR Combo Cast Flare
         if (!isSupportCast && originEl) {
+          const slotWrap = this.container.querySelector(`#playerSlot${deployIdx}`);
+          if (slotWrap) this._pulseEl(slotWrap, 'is-slot-landed', 380);
           this._pulseEl(originEl, 'anim-card-deploy', 360);
-          this._spawnRingVfx(originEl, affColor, 62);
-          this._spawnVfxBurst(originEl, affColor, 14);
+          this._spawnRingVfx(originEl, affColor, 68);
+          this._spawnVfxBurst(originEl, affColor, 16);
           CR.triggerAbilityHighlight(originEl, {
             name: surgeTriggered ? 'COMBO SURGE!' : comboEv.name,
             toast: surgeTriggered ? '+1⚡ & +20% ATK!' : comboEv.detail,
@@ -702,8 +770,8 @@
             succeeded: true,
           });
         } else if (isSupportCast && originEl) {
-          this._spawnRingVfx(originEl, affColor, 82);
-          this._spawnVfxBurst(originEl, affColor, 18);
+          this._spawnRingVfx(originEl, affColor, 88);
+          this._spawnVfxBurst(originEl, affColor, 20);
           this._showPhaseBanner(`${comboEv.name.toUpperCase()}!`, `${card.name} · ${comboEv.detail}`, 'surge', 520, sid);
         }
 
@@ -716,6 +784,15 @@
         // 3. On-Play Affinity Combo Effect Animation (all 7 affinities!)
         if (comboEv.affinity === 'martial') {
           if (originEl) this._spawnRingVfx(originEl, '#C43E2F', 88);
+          if (originEl) {
+            const moteJobs = comboEv.allySlotsHit.map(h => {
+              const aEl = this._getSlotCardEl('player', h.slotIdx);
+              if (!aEl || aEl === originEl) return Promise.resolve();
+              return this._launchProjectile(originEl, aEl, { color: '#C43E2F', coreColor: '#FFE8A3', radius: 6, durationMs: 185 }, sid);
+            });
+            await Promise.all(moteJobs);
+            if (sid !== this.sessionId) return;
+          }
           comboEv.allySlotsHit.forEach(h => {
             const aEl = this._getSlotCardEl('player', h.slotIdx);
             if (!aEl) return;
@@ -781,6 +858,15 @@
             }
           }
         } else if (comboEv.affinity === 'colossal') {
+          if (originEl) {
+            const moteJobs = comboEv.allySlotsHit.map(h => {
+              const aEl = this._getSlotCardEl('player', h.slotIdx);
+              if (!aEl || aEl === originEl) return Promise.resolve();
+              return this._launchProjectile(originEl, aEl, { color: '#2B5B9E', coreColor: '#D7E7FF', radius: 6, durationMs: 185 }, sid);
+            });
+            await Promise.all(moteJobs);
+            if (sid !== this.sessionId) return;
+          }
           comboEv.allySlotsHit.forEach(h => {
             const aEl = this._getSlotCardEl('player', h.slotIdx);
             if (!aEl) return;
@@ -790,14 +876,18 @@
           });
         } else if (comboEv.affinity === 'draconic' && comboEv.instantHit) {
           const foeEl = this._getSlotCardEl('enemy', comboEv.instantHit.targetSlotIdx);
-          if (isSupportCast && centerStageEl && foeEl) {
-            await this._animateElementFlight(centerStageEl, foeEl, ghostHtml, { durationMs: 230, arcY: -24, endScale: 1.05, spinDeg: 8 }, sid);
+          if (isSupportCast && stageEl && foeEl) {
+            stageRect = stageEl.getBoundingClientRect();
+            stageEl.remove();
+            stageEl = null;
+            await this._animateElementFlight(stageRect, foeEl, ghostHtml, { durationMs: 225, arcY: -24, endScale: 1.05, spinDeg: 8, sizeW: handW, sizeH: handH }, sid);
             if (sid !== this.sessionId) return;
             this._spawnSlashVfx(...this._elCenterInMat(foeEl), 0.4, false, '#2E7A56');
             this._spawnVfxBurst(foeEl, '#2E7A56', 18);
             this._pulseEl(foeEl, 'anim-hit-shake', 280);
             SFX.playHit(false, false);
             this._spawnFloatNumber(foeEl, `−${comboEv.instantHit.dmg}`, 'crit');
+            stageRect = foeEl.getBoundingClientRect();
           } else if (originEl && foeEl) {
             await this._animateProceduralAttack(originEl, foeEl, { isMagic: false, isCrit: false, color: '#2E7A56', moveName: 'Sky Dive' }, sid);
             if (sid !== this.sessionId) return;
@@ -805,15 +895,19 @@
           }
         }
 
-        // Flip Combo Cast card face-down onto Discard Pile
-        if (isSupportCast && centerStageEl && discEl) {
-          this._animateElementFlight(centerStageEl, discEl, `<div class="flying-card-back-inner">印</div>`, {
-            durationMs: 240, arcY: -20, endScale: 0.56, spinDeg: 22, flipIn: true,
-          }, sid).then(() => {
-            if (sid === this.sessionId && discEl) this._pulseEl(discEl, 'anim-pile-pulse', 220);
-          });
+        // True 2-sided 3D Flip face-down onto Discard Pile after Combo Cast
+        if (isSupportCast && discEl) {
+          const flipFrom = stageEl ? stageEl.getBoundingClientRect() : (stageRect || centerStageEl);
+          if (stageEl) { stageEl.remove(); stageEl = null; }
+          if (flipFrom) {
+            this._animateCardFlipFlight(flipFrom, discEl, ghostHtml, {
+              durationMs: 290, arcY: -28, startScale: 1.0, endScale: 0.52, spinDeg: 24, flipToBack: true,
+            }, sid).then(() => {
+              if (sid === this.sessionId && discEl) this._pulseEl(discEl, 'anim-pile-pulse', 240);
+            });
+          }
         } else if (discEl) {
-          this._pulseEl(discEl, 'anim-pile-pulse', 200);
+          this._pulseEl(discEl, 'anim-pile-pulse', 220);
         }
 
         // Check if On-Play Ember Burst or Sky Dive KO'd a foe (animate KO before removing!)
@@ -845,15 +939,19 @@
           if (chip) this._pulseEl(chip, 'anim-chip-pop', 380);
         }
 
-        // 5. Combo Surge Banner + Playmat Golden Flash + Energy Refund!
+        // 5. Combo Surge Banner + Playmat Golden Flash + Parallel Energy Motes + Refund!
         if (surgeTriggered) {
-          const mat = this.container.querySelector('#playmat');
           if (mat) this._pulseEl(mat, 'anim-playmat-surge', 620);
           this._showPhaseBanner('COMBO SURGE!', '+1 Energy & +20% Board ATK', 'surge', 720, sid);
           const orbEl = this.container.querySelector('#energyOrb');
           if (orbEl) {
             this._pulseEl(orbEl, 'anim-energy-gain', 460);
             this._spawnOrbFloat('+1⚡ SURGE!', 'crit');
+            const sMotes = surgeSlots.map(idx => {
+              const aEl = this._getSlotCardEl('player', idx);
+              return aEl ? this._launchProjectile(orbEl, aEl, { color: '#D9AE42', coreColor: '#FFF8DC', radius: 6, durationMs: 185 }, sid) : Promise.resolve();
+            });
+            Promise.all(sMotes).catch(() => {});
           }
           surgeSlots.forEach(idx => {
             const aEl = this._getSlotCardEl('player', idx);
@@ -875,6 +973,7 @@
 
         await this._checkWaveClear(sid);
       } finally {
+        if (stageEl) { stageEl.remove(); stageEl = null; }
         this.actionBusy = false;
         const cb = this.container && this.container.querySelector('#clashBtn');
         if (cb) cb.disabled = (this.phase !== 'player');
@@ -937,57 +1036,97 @@
         comboChip.textContent = this.surgeFiredTurn ? `SURGE ×${this.cardsPlayedTurn}!` : `COMBO ×${this.cardsPlayedTurn}`;
       }
 
-      const attachOrderBadge = (slotEl, side, i) => {
+      const syncOrderBadge = (slotEl, side, i) => {
         const key = `${side}:${i}`;
         const ord = this.turnOrderMap[key];
-        if (!ord) return;
-        const b = document.createElement('span');
-        b.className = `turn-order-badge ${this.activeTurnKey === key ? 'is-acting' : ''}`;
+        let b = slotEl.querySelector('.turn-order-badge');
+        if (!ord) {
+          if (b) b.remove();
+          return;
+        }
+        if (!b) {
+          b = document.createElement('span');
+          b.className = 'turn-order-badge';
+          slotEl.appendChild(b);
+        }
         b.textContent = `#${ord}`;
-        slotEl.appendChild(b);
+        b.classList.toggle('is-acting', this.activeTurnKey === key);
       };
 
-      // Enemy 3-Slot Row + Telegraphed Intents
+      // Enemy 3-Slot Row + Telegraphed Intents (persistent DOM nodes by entityUid)
       for (let i = 0; i < 3; i++) {
         const slot = this.container.querySelector(`#enemySlot${i}`);
         if (!slot) continue;
-        slot.innerHTML = '';
         const ent = this.enemySlots[i];
+        const existingCard = slot.querySelector('.tcg-card-wrap');
         if (ent && ent.hp > 0) {
           const intent = CE.previewEnemyIntent(ent, i, this.playerSlots);
-          if (intent) {
-            const pill = document.createElement('div');
-            pill.className = `intent-pill ${intent.isSuper ? 'is-super' : ''}`;
-            pill.textContent = intent.label;
-            slot.appendChild(pill);
+          const sameEnt = existingCard && existingCard.dataset.entityUid === ent.uid;
+          if (sameEnt) {
+            CR.updateBattleCardHUD(existingCard, ent);
+            let pill = slot.querySelector('.intent-pill');
+            if (intent) {
+              if (!pill) {
+                pill = document.createElement('div');
+                pill.className = 'intent-pill';
+                slot.insertBefore(pill, existingCard);
+              }
+              const prevText = pill.textContent;
+              pill.className = `intent-pill ${intent.isSuper ? 'is-super' : ''}`;
+              if (prevText !== intent.label) {
+                pill.textContent = intent.label;
+                if (prevText) this._pulseEl(pill, 'anim-intent-shift', 280);
+              }
+            } else if (pill) {
+              pill.remove();
+            }
+            syncOrderBadge(slot, 'enemy', i);
+          } else {
+            slot.innerHTML = '';
+            if (intent) {
+              const pill = document.createElement('div');
+              pill.className = `intent-pill ${intent.isSuper ? 'is-super' : ''}`;
+              pill.textContent = intent.label;
+              slot.appendChild(pill);
+            }
+            const cEl = CR.createEntityCardElement(ent, 'slot');
+            CR.updateBattleCardHUD(cEl, ent);
+            slot.appendChild(cEl);
+            syncOrderBadge(slot, 'enemy', i);
           }
-          const cEl = CR.createEntityCardElement(ent, 'slot');
-          CR.updateBattleCardHUD(cEl, ent);
-          slot.appendChild(cEl);
-          attachOrderBadge(slot, 'enemy', i);
         } else {
-          slot.innerHTML = `<div class="empty-board-slot is-enemy"><span>S${i + 1}</span></div>`;
+          if (!slot.querySelector('.empty-board-slot')) {
+            slot.innerHTML = `<div class="empty-board-slot is-enemy"><span>S${i + 1}</span></div>`;
+          }
         }
       }
 
-      // Player 3-Slot Row
+      // Player 3-Slot Row (persistent DOM nodes by entityUid)
       for (let i = 0; i < 3; i++) {
         const slot = this.container.querySelector(`#playerSlot${i}`);
         if (!slot) continue;
-        slot.innerHTML = '';
         slot.classList.remove('is-drop-ready');
         const ent = this.playerSlots[i];
+        const existingCard = slot.querySelector('.tcg-card-wrap');
         if (ent && ent.hp > 0) {
-          const cEl = CR.createEntityCardElement(ent, 'slot');
-          CR.updateBattleCardHUD(cEl, ent);
-          slot.appendChild(cEl);
-          attachOrderBadge(slot, 'player', i);
+          if (existingCard && existingCard.dataset.entityUid === ent.uid) {
+            CR.updateBattleCardHUD(existingCard, ent);
+            syncOrderBadge(slot, 'player', i);
+          } else {
+            slot.innerHTML = '';
+            const cEl = CR.createEntityCardElement(ent, 'slot');
+            CR.updateBattleCardHUD(cEl, ent);
+            slot.appendChild(cEl);
+            syncOrderBadge(slot, 'player', i);
+          }
         } else {
-          slot.innerHTML = `<div class="empty-board-slot"><span>S${i + 1}</span></div>`;
+          if (!slot.querySelector('.empty-board-slot')) {
+            slot.innerHTML = `<div class="empty-board-slot"><span>S${i + 1}</span></div>`;
+          }
         }
       }
 
-      // Draw & Discard Counters + Physical Stack Depth + Fanned Hand
+      // Draw & Discard Counters + Physical Stack Depth + FLIP-Reflow Fanned Hand
       const depthOf = (n) => n <= 0 ? '0' : n <= 2 ? '1' : n <= 5 ? '2' : '3';
       const dc = this.container.querySelector('#drawCount');
       if (dc) dc.textContent = String(this.drawPile.length);
@@ -1001,8 +1140,23 @@
       const boardFull = this.playerSlots.every(u => u && u.hp > 0);
       const fan = this.container.querySelector('#handFan');
       if (fan) {
+        // Snapshot previous positions for smooth FLIP glide when cards leave or enter hand
+        const prevHandMap = new Map();
+        fan.querySelectorAll('.variant-hand').forEach(el => {
+          const k = el.dataset.handKey;
+          if (!k) return;
+          const r = el.getBoundingClientRect();
+          prevHandMap.set(k, {
+            left: r.left,
+            top: r.top,
+            angle: parseFloat(el.dataset.fanAngle || '0') || 0,
+            lift: parseFloat(el.dataset.fanLift || '0') || 0,
+          });
+        });
+
         fan.innerHTML = '';
         const mid = (this.hand.length - 1) / 2;
+        const newEls = [];
         this.hand.forEach((card, idx) => {
           const bCost = CE.getBaseCost(card.rarityTier);
           const eCost = CE.getEffectiveCost(card, this.playerSlots);
@@ -1016,20 +1170,58 @@
             playable,
             selected: false,
             tilt: false,
-            onClick: () => {
-              if (this.phase !== 'player' || this.actionBusy || !playable) return;
-              const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-              this._playHandCardToSlot(idx, emptyIdx);
-            },
           });
+          if (playable) cardEl.classList.add('is-playable');
           if (boardFull && playable) {
             cardEl.title = `Combo Cast: ${(CE.ON_PLAY_EFFECTS[card.affinity] || {}).desc || ''}`;
             cardEl.classList.add('is-combo-cast-ready');
           }
           const angle = (idx - mid) * 3.2;
           const lift = Math.abs(idx - mid) * 3;
+          const handKey = this.handKeys[idx] || `hc_tmp_${idx}`;
+          cardEl.dataset.handKey = handKey;
+          cardEl.dataset.fanAngle = angle.toFixed(1);
+          cardEl.dataset.fanLift = String(lift);
           cardEl.style.transform = `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)`;
+
+          if (playable) {
+            // Hover preview highlights target empty slot (or Combo Cast playmat rim)
+            cardEl.addEventListener('pointerenter', () => {
+              if (this.phase !== 'player' || this.actionBusy) return;
+              const eIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
+              if (eIdx >= 0) {
+                const slotEmpty = this.container.querySelector(`#playerSlot${eIdx} .empty-board-slot`);
+                if (slotEmpty) slotEmpty.classList.add('is-drop-preview');
+              } else {
+                const mat = this.container.querySelector('#playmat');
+                if (mat) mat.classList.add('is-combo-preview');
+              }
+            });
+            cardEl.addEventListener('pointerleave', () => {
+              this.container.querySelectorAll('.is-drop-preview').forEach(el => el.classList.remove('is-drop-preview'));
+              const mat = this.container.querySelector('#playmat');
+              if (mat) mat.classList.remove('is-combo-preview');
+            });
+            this._attachHandDrag(cardEl, idx, card);
+          }
+
           fan.appendChild(cardEl);
+          newEls.push({ el: cardEl, key: handKey, angle, lift });
+        });
+
+        // Apply FLIP animations to surviving hand cards that shifted slot/angle
+        newEls.forEach(({ el, key, angle, lift }) => {
+          const prev = prevHandMap.get(key);
+          if (!prev) return;
+          const cur = el.getBoundingClientRect();
+          const dx = prev.left - cur.left;
+          const dy = prev.top - cur.top;
+          if (Math.hypot(dx, dy) > 1.5 || Math.abs(angle - prev.angle) > 0.3) {
+            el.animate([
+              { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${prev.angle.toFixed(1)}deg) translateY(${prev.lift}px)` },
+              { transform: `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)` },
+            ], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+          }
         });
       }
 
@@ -1038,6 +1230,187 @@
         clashBtn.disabled = this.phase !== 'player' || this.actionBusy;
         clashBtn.textContent = this.phase === 'clash' ? 'Clashing…' : 'Clash! ⚔';
       }
+    }
+
+    _attachHandDrag(cardEl, idx, card) {
+      let active = false;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let lastX = 0;
+      let pointerId = null;
+      let ghost = null;
+      let halo = null;
+      let gw = 98;
+      let gh = 123;
+      let matR = null;
+
+      const clearPreviews = () => {
+        if (this.container) {
+          this.container.querySelectorAll('.is-drag-over, .is-drop-preview').forEach(el => el.classList.remove('is-drag-over', 'is-drop-preview'));
+          const mat = this.container.querySelector('#playmat');
+          if (mat) mat.classList.remove('is-combo-preview');
+        }
+        if (halo) { halo.remove(); halo = null; }
+      };
+
+      const startDrag = (e) => {
+        const mat = this.container.querySelector('#playmat');
+        if (!mat) return;
+        dragging = true;
+        matR = mat.getBoundingClientRect();
+        gw = cardEl.offsetWidth || 98;
+        gh = cardEl.offsetHeight || 123;
+
+        const cloned = cardEl.cloneNode(true);
+        cloned.style.transform = '';
+        cloned.style.visibility = '';
+
+        ghost = document.createElement('div');
+        ghost.className = 'dragging-card-ghost';
+        ghost.style.width = `${gw}px`;
+        ghost.style.height = `${gh}px`;
+        ghost.style.left = `${e.clientX - matR.left - gw / 2}px`;
+        ghost.style.top = `${e.clientY - matR.top - gh / 2}px`;
+        ghost.innerHTML = cloned.outerHTML;
+        mat.appendChild(ghost);
+        cardEl.style.visibility = 'hidden';
+
+        const boardFull = this.playerSlots.every(u => u && u.hp > 0);
+        if (!boardFull) {
+          for (let i = 0; i < 3; i++) {
+            if (!this.playerSlots[i] || this.playerSlots[i].hp <= 0) {
+              const emptySlot = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
+              if (emptySlot) emptySlot.classList.add('is-drop-preview');
+            }
+          }
+        } else {
+          halo = document.createElement('div');
+          halo.className = 'combo-drop-halo';
+          halo.textContent = `✦ RELEASE TO COMBO CAST: ${(CE.ON_PLAY_EFFECTS[card.affinity] || {}).name || card.name}`;
+          mat.appendChild(halo);
+        }
+      };
+
+      const onMove = (e) => {
+        if (!active || e.pointerId !== pointerId) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 10) {
+          startDrag(e);
+        }
+        if (!dragging || !ghost || !matR) return;
+        const vx = e.clientX - lastX;
+        lastX = e.clientX;
+        const rotZ = Math.max(-16, Math.min(16, vx * 0.45));
+        const rotY = Math.max(-14, Math.min(14, vx * 0.3));
+        ghost.style.left = `${e.clientX - matR.left - gw / 2}px`;
+        ghost.style.top = `${e.clientY - matR.top - gh / 2}px`;
+        ghost.style.transform = `perspective(700px) rotateZ(${rotZ.toFixed(1)}deg) rotateY(${rotY.toFixed(1)}deg) scale(1.08)`;
+
+        // Hit-test empty slots or center Combo Cast zone
+        const boardFull = this.playerSlots.every(u => u && u.hp > 0);
+        this.container.querySelectorAll('.player-slot .empty-board-slot.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
+        if (!boardFull) {
+          for (let i = 0; i < 3; i++) {
+            if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+            const slotEl = this.container.querySelector(`#playerSlot${i}`);
+            if (!slotEl) continue;
+            const r = slotEl.getBoundingClientRect();
+            if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
+              const emptyInner = slotEl.querySelector('.empty-board-slot');
+              if (emptyInner) emptyInner.classList.add('is-drag-over');
+              break;
+            }
+          }
+        } else if (halo) {
+          const fan = this.container.querySelector('#handFan');
+          const fanR = fan ? fan.getBoundingClientRect() : null;
+          halo.classList.toggle('is-hot', !!fanR && e.clientY < fanR.top - 12);
+        }
+      };
+
+      const finish = async (e, canceled = false) => {
+        if (!active || (pointerId !== null && e.pointerId !== pointerId)) return;
+        active = false;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+
+        if (!dragging) {
+          clearPreviews();
+          if (!canceled && this.phase === 'player' && !this.actionBusy) {
+            const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
+            this._playHandCardToSlot(idx, emptyIdx);
+          }
+          return;
+        }
+
+        const boardFull = this.playerSlots.every(u => u && u.hp > 0);
+        const fan = this.container.querySelector('#handFan');
+        const fanR = fan ? fan.getBoundingClientRect() : null;
+        let hitSlot = -1;
+        if (!boardFull && !canceled) {
+          for (let i = 0; i < 3; i++) {
+            if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+            const slotEl = this.container.querySelector(`#playerSlot${i}`);
+            if (!slotEl) continue;
+            const r = slotEl.getBoundingClientRect();
+            if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
+              hitSlot = i;
+              break;
+            }
+          }
+        }
+        const aboveFan = !canceled && fanR && e.clientY < fanR.top - 12;
+        clearPreviews();
+
+        if (!canceled && this.phase === 'player' && !this.actionBusy && (hitSlot >= 0 || aboveFan)) {
+          const ghostRect = ghost ? ghost.getBoundingClientRect() : null;
+          if (ghost) { ghost.remove(); ghost = null; }
+          const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
+          this._playHandCardToSlot(idx, hitSlot >= 0 ? hitSlot : emptyIdx, { fromRect: ghostRect });
+        } else if (ghost) {
+          // Spring ghost cleanly back to its fan position
+          const gRef = ghost;
+          ghost = null;
+          const targetR = cardEl.getBoundingClientRect();
+          const curR = gRef.getBoundingClientRect();
+          const bDx = (targetR.left + targetR.width / 2) - (curR.left + curR.width / 2);
+          const bDy = (targetR.top + targetR.height / 2) - (curR.top + curR.height / 2);
+          const angle = parseFloat(cardEl.dataset.fanAngle || '0') || 0;
+          const anim = gRef.animate([
+            { transform: gRef.style.transform || 'scale(1.06)' },
+            { transform: `translate3d(${bDx.toFixed(1)}px, ${bDy.toFixed(1)}px, 0) rotate(${angle.toFixed(1)}deg) scale(1)` },
+          ], { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+          await Promise.race([
+            anim.finished.catch(() => {}),
+            new Promise(r => setTimeout(r, 260)),
+          ]);
+          gRef.remove();
+          cardEl.style.visibility = '';
+        } else {
+          cardEl.style.visibility = '';
+        }
+        dragging = false;
+      };
+
+      const onUp = (e) => finish(e, false);
+      const onCancel = (e) => finish(e, true);
+
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (this.phase !== 'player' || this.actionBusy) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        active = true;
+        dragging = false;
+        pointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastX = e.clientX;
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onCancel);
+      });
     }
 
     _getSlotCardEl(side, idx) {
@@ -1086,12 +1459,17 @@
       }, dur);
     }
 
-    async _animateElementFlight(fromEl, toEl, contentHtml, { durationMs = 240, arcY = -36, endScale = 1, spinDeg = 0, pitchX = 0, flipIn = false } = {}, sid = this.sessionId) {
+    _resolveBoxRect(elOrRect) {
+      if (!elOrRect) return null;
+      return typeof elOrRect.getBoundingClientRect === 'function' ? elOrRect.getBoundingClientRect() : elOrRect;
+    }
+
+    async _animateElementFlight(fromEl, toEl, contentHtml, { durationMs = 240, arcY = -36, endScale = 1, spinDeg = 0, pitchX = 0, flipIn = false, sizeW = 0, sizeH = 0 } = {}, sid = this.sessionId) {
       const mat = this.container.querySelector('#playmat');
-      if (!mat || !fromEl || !toEl) return sid === this.sessionId;
+      const fR = this._resolveBoxRect(fromEl);
+      const tR = this._resolveBoxRect(toEl);
+      if (!mat || !fR || !tR) return sid === this.sessionId;
       const matR = mat.getBoundingClientRect();
-      const fR = fromEl.getBoundingClientRect();
-      const tR = toEl.getBoundingClientRect();
 
       const isBack = contentHtml.includes('flying-card-back-inner');
       let w, h;
@@ -1101,8 +1479,8 @@
         h = isMob ? 59 : 76;
       } else {
         // Measure unrotated card box so cloned art never stretches or squeezes
-        w = fromEl.offsetWidth || fR.width;
-        h = fromEl.offsetHeight || fR.height;
+        w = sizeW || (fromEl && fromEl.offsetWidth) || fR.width;
+        h = sizeH || (fromEl && fromEl.offsetHeight) || fR.height;
       }
 
       const ghost = document.createElement('div');
@@ -1134,6 +1512,67 @@
         new Promise(r => setTimeout(r, Math.max(90, dur + 120))),
       ]);
       ghost.remove();
+      return sid === this.sessionId;
+    }
+
+    async _animateCardFlipFlight(fromElOrRect, toElOrRect, frontHtml, { durationMs = 270, arcY = -46, startScale = 1, endScale = 1, spinDeg = 0, pitchX = 0, flipFromBack = false, flipToBack = false } = {}, sid = this.sessionId) {
+      const mat = this.container.querySelector('#playmat');
+      const fR = this._resolveBoxRect(fromElOrRect);
+      const tR = this._resolveBoxRect(toElOrRect);
+      if (!mat || !fR || !tR) return sid === this.sessionId;
+      const matR = mat.getBoundingClientRect();
+
+      const fromIsEl = fromElOrRect && typeof fromElOrRect.offsetWidth === 'number';
+      const toIsEl = toElOrRect && typeof toElOrRect.offsetWidth === 'number';
+      // Pick the card-shaped endpoint so the front face always keeps its exact natural ratio
+      const w = flipFromBack ? ((toIsEl && toElOrRect.offsetWidth) || tR.width || 98) : ((fromIsEl && fromElOrRect.offsetWidth) || fR.width || 98);
+      const h = flipFromBack ? ((toIsEl && toElOrRect.offsetHeight) || tR.height || 123) : ((fromIsEl && fromElOrRect.offsetHeight) || fR.height || 123);
+
+      const outer = document.createElement('div');
+      outer.className = 'flying-flip-card';
+      outer.style.width = `${Math.max(40, w)}px`;
+      outer.style.height = `${Math.max(52, h)}px`;
+      outer.style.left = `${fR.left - matR.left + (fR.width - w) / 2}px`;
+      outer.style.top = `${fR.top - matR.top + (fR.height - h) / 2}px`;
+
+      const inner = document.createElement('div');
+      inner.className = 'flying-flip-inner';
+      const front = document.createElement('div');
+      front.className = 'flip-face-front';
+      front.innerHTML = frontHtml;
+      const back = document.createElement('div');
+      back.className = 'flip-face-back';
+      back.innerHTML = `<div class="flying-card-back-inner">印</div>`;
+      inner.appendChild(front);
+      inner.appendChild(back);
+      outer.appendChild(inner);
+      mat.appendChild(outer);
+
+      const dx = (tR.left + tR.width / 2) - (fR.left + fR.width / 2);
+      const dy = (tR.top + tR.height / 2) - (fR.top + fR.height / 2);
+      const dur = Math.max(85, durationMs / this.speedMult);
+      const midScale = Math.max(startScale, endScale, (startScale + endScale) / 2) + 0.08;
+
+      const moveAnim = outer.animate([
+        { transform: `perspective(900px) translate3d(0px, 0px, 0px) rotate(${flipFromBack ? -spinDeg * 0.4 : 0}deg) rotateX(${pitchX}deg) scale(${startScale})`, opacity: 0.96 },
+        { transform: `perspective(900px) translate3d(${(dx * 0.5).toFixed(1)}px, ${(dy * 0.5 + arcY).toFixed(1)}px, 0px) rotate(${(spinDeg * 0.45).toFixed(1)}deg) rotateX(${(pitchX * 0.35).toFixed(1)}deg) scale(${midScale.toFixed(2)})`, opacity: 1, offset: 0.5 },
+        { transform: `perspective(900px) translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotate(${spinDeg.toFixed(1)}deg) rotateX(0deg) scale(${endScale})`, opacity: 0.96 },
+      ], { duration: dur, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+
+      const rStart = flipFromBack ? 180 : 0;
+      const rEnd = flipToBack ? 180 : 0;
+      const rMid = (rStart + rEnd) / 2;
+      const flipAnim = inner.animate([
+        { transform: `rotateY(${rStart}deg)` },
+        { transform: `rotateY(${rMid}deg)`, offset: 0.46 },
+        { transform: `rotateY(${rEnd}deg)` },
+      ], { duration: dur, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+
+      await Promise.race([
+        Promise.all([moveAnim.finished.catch(() => {}), flipAnim.finished.catch(() => {})]),
+        new Promise(r => setTimeout(r, Math.max(100, dur + 120))),
+      ]);
+      outer.remove();
       return sid === this.sessionId;
     }
 
@@ -1230,10 +1669,12 @@
       this._spawnRingVfx(cardEl, side === 'enemy' ? '#D9AE42' : '#C43E2F', 70);
       const discEl = this.container.querySelector('#discardPileBadge');
       if (side === 'player' && discEl) {
-        const cloneHtml = cardEl.outerHTML;
-        cardEl.style.opacity = '0';
-        await this._animateElementFlight(cardEl, discEl, cloneHtml, {
-          durationMs: 320, arcY: -40, endScale: 0.48, spinDeg: 28, flipIn: true,
+        const cloneWrap = cardEl.cloneNode(true);
+        cloneWrap.style.transform = '';
+        cloneWrap.style.visibility = '';
+        cardEl.style.visibility = 'hidden';
+        await this._animateCardFlipFlight(cardEl, discEl, cloneWrap.outerHTML, {
+          durationMs: 360, arcY: -48, startScale: 1.0, endScale: 0.48, spinDeg: 26, flipToBack: true,
         }, sid);
         if (sid === this.sessionId) this._pulseEl(discEl, 'anim-pile-shake', 280);
       } else {
@@ -1589,11 +2030,17 @@
       }
       queue.sort((a, b) => b.init - a.init);
 
-      // Assign visible #1..#6 initiative order badges
+      // Assign visible #1..#6 initiative order badges with staggered pop-in
       this.turnOrderMap = {};
       queue.forEach((act, idx) => { this.turnOrderMap[`${act.side}:${act.slotIdx}`] = idx + 1; });
       this.activeTurnKey = null;
       this._renderBoardAndHand();
+      const matEl = this.container.querySelector('#playmat');
+      this.container.querySelectorAll('.turn-order-badge').forEach(b => {
+        const ord = parseInt((b.textContent || '').replace('#', ''), 10) || 1;
+        b.style.animationDelay = `${(ord - 1) * 45}ms`;
+        this._pulseEl(b, 'anim-badge-pop', 360 + ord * 45);
+      });
       this._showPhaseBanner('CLASH! ⚔', `${queue.length} Fighters Acting by SPD + d6`, 'clash', 580, sid);
       if (!(await this._sleep(320, sid))) return;
 
@@ -1607,8 +2054,12 @@
 
         this.activeTurnKey = `${act.side}:${act.slotIdx}`;
         this.container.querySelectorAll('.turn-order-badge').forEach(b => b.classList.remove('is-acting'));
+        this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
         const curBadge = this.container.querySelector(`#${act.side}Slot${act.slotIdx} .turn-order-badge`);
         if (curBadge) curBadge.classList.add('is-acting');
+        if (matEl) matEl.classList.add('has-active-turn');
+        const actingCard = this._getSlotCardEl(act.side, act.slotIdx);
+        if (actingCard) actingCard.classList.add('is-turn-active');
 
         // Start-of-turn ticks (Poison / Mend)
         for (const ev of CE.triggerTurnStart(attacker, act.side)) {
@@ -1673,6 +2124,10 @@
           if (res.evalRoll.isFumble && atkEl) {
             this._pulseEl(atkEl, 'anim-fumble', 340);
             this._spawnFloatNumber(atkEl, 'FUMBLE ×0.5', 'poison');
+          } else if (res.evalRoll.isCrit && atkEl) {
+            this._pulseEl(atkEl, 'anim-crit-charge', 260);
+            this._spawnRingVfx(atkEl, '#D9AE42', 64);
+            if (!(await this._sleep(140, sid))) return;
           }
 
           const color = (CD.AFFINITIES[attacker.affinity] || {}).color || '#C43E2F';
@@ -1776,9 +2231,16 @@
           }
         }
 
-        if (await this._checkWaveClear(sid)) return;
+        if (actingCard) actingCard.classList.remove('is-turn-active');
+        if (await this._checkWaveClear(sid)) {
+          if (matEl) matEl.classList.remove('has-active-turn');
+          this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
+          return;
+        }
       }
 
+      if (matEl) matEl.classList.remove('has-active-turn');
+      this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
       this.turnOrderMap = {};
       this.activeTurnKey = null;
 
@@ -1801,6 +2263,9 @@
       this.activeArrow = null;
       this.turnOrderMap = {};
       this.activeTurnKey = null;
+      const matClear = this.container && this.container.querySelector('#playmat');
+      if (matClear) matClear.classList.remove('has-active-turn');
+      if (this.container) this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
       this._renderBoardAndHand();
 
       if (playerVictory) {

@@ -19,6 +19,8 @@
       this.currentPull = null;
       this.revealIndex = 0;
       this.isTearing = false;
+      this._packCycleDir = 0;
+      this._revealEntering = false;
     }
 
     get selectedPack() {
@@ -36,6 +38,7 @@
     _cyclePack(dir) {
       SFX.playClick();
       const n = CD.PACK_TYPES.length;
+      this._packCycleDir = dir;
       this.packIdx = (this.packIdx + dir + n) % n;
       this.render(this.container);
     }
@@ -93,12 +96,21 @@
 
       container.appendChild(el);
 
+      const packDir = this._packCycleDir;
+      this._packCycleDir = 0;
+      const rigInit = el.querySelector('#heroPackRig');
+      if (rigInit && packDir !== 0) {
+        rigInit.classList.add(packDir > 0 ? 'anim-pack-in-next' : 'anim-pack-in-prev');
+      }
+
       el.querySelector('.pack-peek.is-prev').addEventListener('click', () => this._cyclePack(-1));
       el.querySelector('.pack-peek.is-next').addEventListener('click', () => this._cyclePack(1));
       el.querySelectorAll('.p-dot').forEach(dot => {
         dot.addEventListener('click', () => {
           SFX.playClick();
-          this.packIdx = Number(dot.dataset.idx);
+          const nextIdx = Number(dot.dataset.idx);
+          this._packCycleDir = nextIdx >= this.packIdx ? 1 : -1;
+          this.packIdx = nextIdx;
           this.render(container);
         });
       });
@@ -121,6 +133,7 @@
         rig.classList.add('is-ripped');
         SFX.playTear();
         this._commitPackPull(paymentMode);
+        this._revealEntering = true;
         setTimeout(() => {
           this.isTearing = false;
           this.stage = 'reveal';
@@ -227,6 +240,17 @@
 
       container.appendChild(el);
       const area = el.querySelector('#revealStackArea');
+      const deck = document.createElement('div');
+      deck.className = 'reveal-stack-deck';
+      const underCount = Math.min(4, Math.max(0, remaining - 1));
+      for (let u = underCount; u >= 1; u--) {
+        const back = document.createElement('div');
+        back.className = 'reveal-stack-under';
+        back.style.transform = `translate3d(${u * 5}px, ${u * 4}px, 0) rotate(${u * 1.6}deg)`;
+        back.style.zIndex = String(10 - u);
+        back.innerHTML = `<div class="flying-card-back-inner">印</div>`;
+        deck.appendChild(back);
+      }
 
       const cardEl = CR.createCardElement(item.card, {
         variant: 'inspect',
@@ -235,12 +259,30 @@
         tilt: true,
       });
       cardEl.classList.add('reveal-hero-card');
+      cardEl.style.position = 'relative';
+      cardEl.style.zIndex = '12';
+      if (this._revealEntering) {
+        this._revealEntering = false;
+        cardEl.classList.add('anim-stack-rise');
+      }
       if (item.card.rarityTier >= 4) {
         cardEl.classList.add('has-rare-edge');
         cardEl.style.setProperty('--edge-glow', CD.RARITIES[item.card.rarityTier].accent);
       }
 
-      const advance = () => {
+      let advancing = false;
+      const advance = async (swipeDir = -1) => {
+        if (advancing) return;
+        advancing = true;
+        const anim = cardEl.animate([
+          { transform: cardEl.style.transform || 'translate3d(0,0,0) rotate(0deg)', opacity: 1 },
+          { transform: `translate3d(${swipeDir * 125}%, -20px, 0) rotate(${swipeDir * 18}deg)`, opacity: 0 },
+        ], { duration: 200, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+        await Promise.race([
+          anim.finished.catch(() => {}),
+          new Promise(r => setTimeout(r, 290)),
+        ]);
+        this._revealEntering = true;
         if (this.revealIndex < pull.items.length - 1) {
           this.revealIndex++;
           this.render(this.container);
@@ -251,46 +293,60 @@
       };
 
       const flipOrNext = () => {
+        if (advancing) return;
         if (!item.revealed) {
           item.revealed = true;
           cardEl.classList.remove('is-face-down');
           cardEl.classList.add('is-revealed');
           SFX.playCardFlip();
           SFX.playRarityChime(item.card.rarityTier);
+          if (item.card.rarityTier >= 3) {
+            const burst = document.createElement('div');
+            burst.className = 'reveal-flip-burst';
+            burst.style.setProperty('--burst-color', CD.RARITIES[item.card.rarityTier].accent || '#D9AE42');
+            deck.appendChild(burst);
+            setTimeout(() => burst.remove(), 560);
+          }
           const hint = el.querySelector('.swipe-hint');
           if (hint) hint.textContent = remaining > 1 ? 'Swipe or tap for next →' : 'Tap for Summary →';
         } else {
-          advance();
+          advance(-1);
         }
       };
 
       cardEl.addEventListener('click', flipOrNext);
       this.app.bindSwipe(area, {
         onLeft: () => {
+          if (advancing) return;
           if (!item.revealed) {
             item.revealed = true;
             SFX.playRarityChime(item.card.rarityTier);
           }
-          advance();
+          advance(-1);
         },
         onRight: () => {
+          if (advancing) return;
           if (this.revealIndex > 0) {
+            this._revealEntering = true;
             this.revealIndex--;
             this.render(this.container);
           }
         },
-        onUp: advance,
+        onUp: () => advance(1),
         onDrag: (dx) => {
-          cardEl.style.transform = `translateX(${dx * 0.45}px) rotate(${dx * 0.04}deg)`;
+          if (advancing) return;
+          cardEl.style.transform = `translate3d(${dx * 0.45}px, 0, 0) rotate(${dx * 0.04}deg)`;
         },
         onRelease: () => {
-          cardEl.style.transform = '';
+          if (!advancing) cardEl.style.transform = '';
         },
       });
 
-      area.appendChild(cardEl);
+      deck.appendChild(cardEl);
+      area.appendChild(deck);
 
       el.querySelector('#skipAllBtn').addEventListener('click', () => {
+        if (advancing) return;
         pull.items.forEach(i => (i.revealed = true));
         SFX.playRarityChime(pull.maxRarity);
         this.stage = 'summary';

@@ -48,6 +48,11 @@
       this.binderPage = 0;
       this.inspectList = [];
       this.inspectIdx = 0;
+      this._justAddedDeckIdx = -1;
+      this._cascadeDeck = false;
+      this._binderTurnDir = 0;
+      this._inspectDir = 0;
+      this._inspectCelebrate = false;
     }
 
     loadState() {
@@ -231,6 +236,35 @@
       });
     }
 
+    async _flyUICard(fromEl, toEl, contentHtml, { durationMs = 280, arcY = -36, endScale = 0.28 } = {}) {
+      if (!fromEl || !toEl) return;
+      const fR = fromEl.getBoundingClientRect();
+      const tR = toEl.getBoundingClientRect();
+      const w = fromEl.offsetWidth || fR.width || 110;
+      const h = fromEl.offsetHeight || fR.height || 148;
+      const ghost = document.createElement('div');
+      ghost.className = 'ui-flying-card';
+      ghost.style.width = `${w}px`;
+      ghost.style.height = `${h}px`;
+      ghost.style.left = `${fR.left + (fR.width - w) / 2}px`;
+      ghost.style.top = `${fR.top + (fR.height - h) / 2}px`;
+      ghost.innerHTML = contentHtml;
+      document.body.appendChild(ghost);
+      const dx = (tR.left + tR.width / 2) - (fR.left + fR.width / 2);
+      const dy = (tR.top + tR.height / 2) - (fR.top + fR.height / 2);
+      const midScale = (1 + endScale) / 2 + 0.06;
+      const anim = ghost.animate([
+        { transform: 'perspective(800px) translate3d(0px, 0px, 0px) rotate(0deg) scale(1)', opacity: 0.98 },
+        { transform: `perspective(800px) translate3d(${(dx * 0.5).toFixed(1)}px, ${(dy * 0.5 + arcY).toFixed(1)}px, 0px) rotate(-6deg) scale(${midScale.toFixed(2)})`, opacity: 1, offset: 0.52 },
+        { transform: `perspective(800px) translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotate(4deg) scale(${endScale})`, opacity: 0.25 },
+      ], { duration: durationMs, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+      await Promise.race([
+        anim.finished.catch(() => {}),
+        new Promise(r => setTimeout(r, durationMs + 120)),
+      ]);
+      ghost.remove();
+    }
+
     renderCardsView(container) {
       const s = this.state;
       const ownedUnique = CD.CARD_CATALOG.filter(c => (s.collection[c.id] || 0) > 0).length;
@@ -293,34 +327,56 @@
         </section>
       `;
 
+      const justAdded = this._justAddedDeckIdx;
+      const cascade = this._cascadeDeck;
+      this._justAddedDeckIdx = -1;
+      this._cascadeDeck = false;
+      if (justAdded >= 0 || cascade) {
+        const meta = container.querySelector('.party-meta');
+        if (meta) meta.classList.add('anim-chip-pop');
+      }
+
       const thumbs = container.querySelector('#deckThumbs');
       deckCards.forEach((card, i) => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'deck-thumb-pill';
+        if (cascade) {
+          chip.classList.add('anim-pill-land');
+          chip.style.animationDelay = `${i * 28}ms`;
+        } else if (i === justAdded) {
+          chip.classList.add('anim-pill-land');
+        }
         const aff = CD.AFFINITIES[card.affinity];
         chip.style.borderColor = aff.color;
         chip.title = `Remove ${card.name} from deck`;
         chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card.rarityTier)}</span><span class="dt-name">${card.name}</span><span class="dt-x">×</span>`;
         chip.addEventListener('click', () => {
-          if (s.deck.length <= 6) return;
+          if (s.deck.length <= 6 || chip.dataset.removing) return;
+          chip.dataset.removing = '1';
           SFX.playClick();
-          s.deck.splice(i, 1);
-          this.saveState();
-          this.renderCardsView(container);
+          chip.classList.add('anim-pill-remove');
+          setTimeout(() => {
+            s.deck.splice(i, 1);
+            this.saveState();
+            this.renderCardsView(container);
+          }, 140);
         });
         thumbs.appendChild(chip);
       });
 
       const grid = container.querySelector('#unifiedCardGrid');
+      const turnDir = this._binderTurnDir;
+      this._binderTurnDir = 0;
+
       if (slice.length === 0) {
         grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter yet — open packs!</div>';
       } else {
-        slice.forEach(card => {
+        slice.forEach((card, cardIdx) => {
           const count = s.collection[card.id] || 0;
           const owned = count > 0;
           const inDeckCount = s.deck.filter(id => id === card.id).length;
-          grid.appendChild(CR.createCardElement(card, {
+          const wrapEl = CR.createCardElement(card, {
             variant: 'grid',
             count: owned ? count : null,
             flair: s.flair[card.id] || 0,
@@ -335,19 +391,30 @@
               }
               const maxCopies = Math.min(2, count);
               if (inDeckCount < maxCopies && s.deck.length < 10) {
+                const clone = wrapEl.cloneNode(true);
+                clone.style.transform = '';
+                this._flyUICard(wrapEl, thumbs, clone.outerHTML, { durationMs: 280, arcY: -34, endScale: 0.26 });
                 s.deck.push(card.id);
+                this._justAddedDeckIdx = s.deck.length - 1;
+                this.saveState();
+                setTimeout(() => this.renderCardsView(container), 130);
               } else if (inDeckCount > 0 && s.deck.length > 6) {
                 const idx = s.deck.indexOf(card.id);
                 if (idx >= 0) s.deck.splice(idx, 1);
+                this.saveState();
+                this.renderCardsView(container);
               }
-              this.saveState();
-              this.renderCardsView(container);
             },
             onInspect: () => {
               SFX.playClick();
               this.openInspectModal(card, list);
             },
-          }));
+          });
+          if (turnDir !== 0) {
+            wrapEl.classList.add(turnDir > 0 ? 'anim-binder-next' : 'anim-binder-prev');
+            wrapEl.style.animationDelay = `${cardIdx * 16}ms`;
+          }
+          grid.appendChild(wrapEl);
         });
       }
 
@@ -355,6 +422,7 @@
         const next = this.binderPage + dir;
         if (next < 0 || next >= totalPages) return;
         SFX.playClick();
+        this._binderTurnDir = dir;
         this.binderPage = next;
         this.renderCardsView(container);
       };
@@ -363,10 +431,10 @@
       this.bindSwipe(grid, { onLeft: () => turnPage(1), onRight: () => turnPage(-1), ignoreSelector: '.card-inspect-btn' });
 
       container.querySelectorAll('[data-scope]').forEach(b => {
-        b.addEventListener('click', () => { SFX.playClick(); this.binderScope = b.dataset.scope; this.binderPage = 0; this.renderCardsView(container); });
+        b.addEventListener('click', () => { SFX.playClick(); this.binderScope = b.dataset.scope; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
       });
       container.querySelectorAll('[data-rar]').forEach(b => {
-        b.addEventListener('click', () => { SFX.playClick(); this.binderRarity = b.dataset.rar; this.binderPage = 0; this.renderCardsView(container); });
+        b.addEventListener('click', () => { SFX.playClick(); this.binderRarity = b.dataset.rar; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
       });
       container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
@@ -385,6 +453,7 @@
         }
         if (nextDeck.length >= 6) {
           s.deck = nextDeck;
+          this._cascadeDeck = true;
           this.saveState();
           this.renderCardsView(container);
         }
@@ -397,6 +466,7 @@
       SFX.playClick();
       const n = this.inspectList.length;
       this.inspectIdx = (this.inspectIdx + dir + n) % n;
+      this._inspectDir = dir;
       this.openInspectModal(this.inspectList[this.inspectIdx], this.inspectList);
     }
 
@@ -492,9 +562,17 @@
         </div>
       `;
 
-      body.querySelector('#inspectCardStage').appendChild(
-        CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true })
-      );
+      const inspCardEl = CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true });
+      const inspDir = this._inspectDir;
+      const celebrate = this._inspectCelebrate;
+      this._inspectDir = 0;
+      this._inspectCelebrate = false;
+      if (celebrate) {
+        inspCardEl.classList.add('anim-card-ascend');
+      } else if (inspDir !== 0) {
+        inspCardEl.classList.add(inspDir > 0 ? 'anim-inspect-next' : 'anim-inspect-prev');
+      }
+      body.querySelector('#inspectCardStage').appendChild(inspCardEl);
 
       body.querySelector('#inspPrevBtn').addEventListener('click', () => this._stepInspect(-1));
       body.querySelector('#inspNextBtn').addEventListener('click', () => this._stepInspect(1));
@@ -510,6 +588,7 @@
           s.flair[card.id] = (s.flair[card.id] || 0) + 1;
           this.saveState();
           SFX.playRarityChime(5);
+          this._inspectCelebrate = true;
           this.openInspectModal(card, this.inspectList);
           this.renderCurrentTab();
         });
@@ -524,6 +603,7 @@
           this.saveState();
           this.updateHeaderHUD();
           SFX.playRarityChime(card.rarityTier);
+          this._inspectCelebrate = true;
           this.openInspectModal(card, this.inspectList);
           this.renderCurrentTab();
         });

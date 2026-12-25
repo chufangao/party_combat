@@ -2,7 +2,7 @@
    Pocket Arena — Card DOM Renderer
    Variants: 'grid' | 'slot' | 'hand' | 'inspect' | 'mini'
    Supports 3D tilt, foil shaders, Energy Cost Gems, Resonance
-   discount glow, FUSE badges, and animated Ability Box highlights.
+   discount glow, and animated Ability Box highlights.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -78,11 +78,10 @@
           spd: Math.round(entity.spd),
           shield: Math.round(entity.shield || 0),
           maxShield: Math.round(entity.maxShield || 0),
-          fuseRank: entity.fuseRank || 0,
         }
       : (() => {
           const s = CD.getScaledStats(card, flair);
-          return { ...s, maxHp: s.hp, shield: 0, maxShield: 0, fuseRank: 0 };
+          return { ...s, maxHp: s.hp, shield: 0, maxShield: 0 };
         })();
 
     const cp = CD.computeCardPower(card, flair);
@@ -163,7 +162,6 @@
         <div class="card-art-window">
           ${artSvg}
           ${flairHtml}
-          <span class="fuse-chip" data-role="fuse-chip" ${stats.fuseRank > 0 ? '' : 'hidden'}>✦×${stats.fuseRank}</span>
           <span class="shield-chip" data-role="shield-chip" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
           <span class="poison-chip" data-role="poison-chip" ${entity && entity.poisoned ? '' : 'hidden'}>PSN</span>
         </div>
@@ -303,12 +301,6 @@
     if (shieldChip) {
       shieldChip.hidden = sh <= 0;
       shieldChip.textContent = `⛨${sh}`;
-    }
-
-    const fuseChip = cardEl.querySelector('[data-role="fuse-chip"]');
-    if (fuseChip) {
-      fuseChip.hidden = !(entity.fuseRank > 0);
-      fuseChip.textContent = `✦×${entity.fuseRank}`;
     }
 
     const poisonChip = cardEl.querySelector('[data-role="poison-chip"]');

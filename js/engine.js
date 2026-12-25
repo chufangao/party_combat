@@ -2,7 +2,7 @@
    Pocket Arena — Slay the Spire × Pokémon Pocket Dice Engine
    Stats:   HP, ATK, DEF, SPD
    Deck:    10-card deck, Energy (3 + Fate d6), Resonance discounts,
-            On-Play Affinity effects, Fuse/Empower, Combo Surge!
+            On-Play Affinity effects, Combo Cast (full board), Combo Surge!
    RNG:     100% dice-based via rollDie(sides) & roll2d6().
    ================================================================= */
 (function (global) {
@@ -73,13 +73,13 @@
 
   // ---------- On-Play Affinity Combo Effects ----------
   const ON_PLAY_EFFECTS = {
-    martial:  { name: 'War Cry',     short: '+5 All ATK',       desc: 'Buffs all friendly board cards with +5 ATK.', tone: 'buff' },
-    arcane:   { name: 'Insight',     short: 'Draw +1',          desc: 'Immediately draw 1 extra card from your deck.', tone: 'magic' },
-    venom:    { name: 'Venom Mist',  short: 'Poison Foe',       desc: 'Poisons the opposite (or nearest) enemy (−10% HP/turn).', tone: 'poison' },
-    radiant:  { name: 'Sun Ward',    short: '+16 Ally Shield',  desc: 'Grants +16 Shield to your lowest-HP board ally.', tone: 'gold' },
-    infernal: { name: 'Ember Burst', short: '12 DMG +3 ATK',    desc: 'Deals 12 instant fire DMG to opposite foe & +3 self ATK.', tone: 'crit' },
-    colossal: { name: 'Bastion',     short: '+18/+10 Shield',   desc: 'Grants +18 Shield to self and +10 to adjacent allies.', tone: 'shield' },
-    draconic: { name: 'Sky Dive',    short: 'Free 60% Hit',     desc: 'Immediately strikes opposite/nearest foe for 60% ATK.', tone: 'crit' },
+    martial:  { name: 'War Cry',     short: '+5 All ATK',      desc: 'Buffs all friendly board cards with +5 ATK.', tone: 'buff' },
+    arcane:   { name: 'Insight',     short: 'Draw +1',         desc: 'Immediately draw 1 extra card from your deck.', tone: 'magic' },
+    venom:    { name: 'Venom Mist',  short: 'Poison Foe',      desc: 'Poisons the opposite (or nearest) enemy (−10% HP/turn).', tone: 'poison' },
+    radiant:  { name: 'Sun Ward',    short: '+18 ⛨ & +10 HP',  desc: 'Grants +18 Shield & heals +10 HP on your lowest-HP board ally.', tone: 'gold' },
+    infernal: { name: 'Ember Burst', short: '14 DMG +4 ATK',   desc: 'Deals 14 instant fire DMG to foe & +4 ATK (all allies on Combo Cast).', tone: 'crit' },
+    colossal: { name: 'Bastion',     short: '+18/+10 Shield',  desc: 'Deploy: +18 self & +10 adj. Shield. Combo Cast: +14 Shield to all allies.', tone: 'shield' },
+    draconic: { name: 'Sky Dive',    short: 'Free 65% Hit',    desc: 'Immediately strikes opposite/nearest foe for 65% ATK.', tone: 'crit' },
   };
 
   // ---------- Clean 2d6 Attack Roll Brackets ----------
@@ -131,7 +131,7 @@
     eclipse_drain: { id: 'eclipse_drain', name: 'Eclipse Drain', trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Drain 30%, +3 ATK.', fullText: 'After landing a hit, rolls 1d6. On 4–6, drains 30% DMG as HP and +3 ATK.', tone: 'crit' },
   };
 
-  // ---------- 4-Stat Board Entity (with Fuse & Shield) ----------
+  // ---------- 4-Stat Board Entity (with Shield & Statuses) ----------
   class Entity {
     constructor({
       name = 'Contender', hp = 100, atk = 34, def = 10, spd = 10,
@@ -161,7 +161,6 @@
       this.poisoned = false;
       this.guardReady = false;
       this.furyStacks = 0;
-      this.fuseRank = 0;
       this.tempAtkBuff = 0;
       this.baseStats = { hp: this.maxHp, atk: this.atk, def: this.def, spd: this.spd };
     }
@@ -180,18 +179,6 @@
       this.shield += amt;
       this.maxShield = Math.max(this.maxShield, this.shield, Math.round(this.maxHp * 0.25));
       return amt;
-    }
-
-    fuseWith(src) {
-      const atkRate = this.fuseRank < 3 ? 0.25 : 0.08;
-      const hpRate = this.fuseRank < 3 ? 0.22 : 0.08;
-      const atkGain = Math.max(3, Math.round(src.atk * atkRate));
-      const hpGain = Math.max(8, Math.round(src.maxHp * hpRate));
-      this.atk += atkGain;
-      this.maxHp += hpGain;
-      this.hp = Math.min(this.maxHp, this.hp + hpGain);
-      this.fuseRank += 1;
-      return { atkGain, hpGain, fuseRank: this.fuseRank };
     }
 
     clearTempBuffs() {
@@ -241,53 +228,99 @@
     };
   }
 
-  // ---------- Apply On-Play Affinity Combo Effect ----------
-  function applyOnPlayEffect({ actor, effectAffinity, actorSlotIdx, friendlySlots, enemySlots, drawFn }) {
+  // ---------- Apply On-Play Affinity Combo Effect (Deploy OR Combo Cast) ----------
+  function applyOnPlayEffect({ actor, effectAffinity, actorSlotIdx = 1, isSupportCast = false, friendlySlots = [], enemySlots = [], drawFn }) {
     const aff = effectAffinity || actor.affinity;
     const eff = ON_PLAY_EFFECTS[aff] || ON_PLAY_EFFECTS.martial;
-    const targetIdx = pickTargetSlot(actorSlotIdx, enemySlots);
+    const targetIdx = pickTargetSlot(actorSlotIdx >= 0 ? actorSlotIdx : 1, enemySlots);
     const foe = targetIdx >= 0 ? enemySlots[targetIdx] : null;
     let detail = eff.short;
     let instantHit = null;
+    const allySlotsHit = [];
+    let poisonedFoe = false;
+    let drawnCount = 0;
 
     if (aff === 'martial') {
-      friendlySlots.forEach(u => { if (u && u.hp > 0) u.tempAtkBuff += 5; });
+      friendlySlots.forEach((u, idx) => {
+        if (u && u.hp > 0) {
+          u.tempAtkBuff += 5;
+          allySlotsHit.push({ slotIdx: idx, kind: 'atk', amount: 5 });
+        }
+      });
       detail = '+5 ATK to all allies!';
     } else if (aff === 'arcane') {
-      const drawn = drawFn ? drawFn(1) : 0;
-      detail = drawn > 0 ? 'Drew +1 card!' : 'Deck empty (no draw).';
+      drawnCount = drawFn ? drawFn(1) : 0;
+      detail = drawnCount > 0 ? 'Drew +1 card!' : 'Deck empty (no draw).';
     } else if (aff === 'venom' && foe) {
       foe.poisoned = true;
+      poisonedFoe = true;
       detail = `Poisoned ${foe.name}!`;
     } else if (aff === 'radiant') {
-      let lowest = actor;
-      friendlySlots.forEach(u => {
-        if (u && u.hp > 0 && (u.hp / u.maxHp) < (lowest.hp / lowest.maxHp)) lowest = u;
+      let lowest = null;
+      let lowestIdx = -1;
+      friendlySlots.forEach((u, idx) => {
+        if (u && u.hp > 0 && (!lowest || (u.hp / u.maxHp) < (lowest.hp / lowest.maxHp))) {
+          lowest = u;
+          lowestIdx = idx;
+        }
       });
-      lowest.addShield(16);
-      detail = `+16 Shield → ${lowest.name}!`;
+      if (!lowest) { lowest = actor; lowestIdx = actorSlotIdx; }
+      if (lowest) {
+        lowest.addShield(18);
+        const healAmt = Math.min(lowest.maxHp - lowest.hp, 10);
+        if (healAmt > 0) lowest.hp += healAmt;
+        if (lowestIdx >= 0) {
+          allySlotsHit.push({ slotIdx: lowestIdx, kind: 'shield', amount: 18 });
+          if (healAmt > 0) allySlotsHit.push({ slotIdx: lowestIdx, kind: 'heal', amount: healAmt });
+        }
+        detail = healAmt > 0 ? `+18 ⛨ & +${healAmt} HP → ${lowest.name}!` : `+18 ⛨ → ${lowest.name}!`;
+      }
     } else if (aff === 'infernal') {
-      actor.tempAtkBuff += 3;
+      if (isSupportCast) {
+        friendlySlots.forEach((u, idx) => {
+          if (u && u.hp > 0) {
+            u.tempAtkBuff += 4;
+            allySlotsHit.push({ slotIdx: idx, kind: 'atk', amount: 4 });
+          }
+        });
+      } else {
+        actor.tempAtkBuff += 4;
+        if (actorSlotIdx >= 0) allySlotsHit.push({ slotIdx: actorSlotIdx, kind: 'atk', amount: 4 });
+      }
       if (foe) {
-        let dmg = 12;
+        let dmg = 14;
         if (foe.shield > 0) {
           const abs = Math.min(foe.shield, dmg);
           foe.shield -= abs; dmg -= abs;
         }
         foe.hp = Math.max(0, foe.hp - dmg);
-        instantHit = { targetSlotIdx: targetIdx, dmg: 12, isMagic: true };
-        detail = `12 Fire DMG → ${foe.name} (+3 ATK)!`;
+        instantHit = { targetSlotIdx: targetIdx, dmg: 14, isMagic: true };
+        detail = isSupportCast ? `14 Fire DMG → ${foe.name} (+4 All ATK)!` : `14 Fire DMG → ${foe.name} (+4 ATK)!`;
       } else {
-        detail = '+3 ATK!';
+        detail = isSupportCast ? '+4 ATK to all allies!' : '+4 ATK!';
       }
     } else if (aff === 'colossal') {
-      actor.addShield(18);
-      [actorSlotIdx - 1, actorSlotIdx + 1].forEach(idx => {
-        if (friendlySlots[idx] && friendlySlots[idx].hp > 0) friendlySlots[idx].addShield(10);
-      });
-      detail = '+18 Shield (+10 adj.)!';
+      if (isSupportCast) {
+        friendlySlots.forEach((u, idx) => {
+          if (u && u.hp > 0) {
+            u.addShield(14);
+            allySlotsHit.push({ slotIdx: idx, kind: 'shield', amount: 14 });
+          }
+        });
+        detail = '+14 Shield to all allies!';
+      } else {
+        actor.addShield(18);
+        if (actorSlotIdx >= 0) allySlotsHit.push({ slotIdx: actorSlotIdx, kind: 'shield', amount: 18 });
+        [actorSlotIdx - 1, actorSlotIdx + 1].forEach(idx => {
+          if (friendlySlots[idx] && friendlySlots[idx].hp > 0) {
+            friendlySlots[idx].addShield(10);
+            allySlotsHit.push({ slotIdx: idx, kind: 'shield', amount: 10 });
+          }
+        });
+        detail = '+18 Shield (+10 adj.)!';
+      }
     } else if (aff === 'draconic' && foe) {
-      const raw = Math.max(6, Math.round(actor.effectiveAtk * 0.65 - foe.def * 0.5));
+      const raw = Math.max(8, Math.round(actor.effectiveAtk * 0.65 - foe.def * 0.5));
       const weak = isSuperEffective(aff, foe.affinity) ? 1.5 : 1.0;
       let total = Math.round(raw * weak);
       let rem = total;
@@ -307,23 +340,33 @@
       detail,
       tone: eff.tone,
       instantHit,
+      allySlotsHit,
+      enemyTargetIdx: targetIdx,
+      poisonedFoe,
+      drawnCount,
+      isSupportCast,
     };
   }
 
   // ---------- Start / Deploy Abilities ----------
   function triggerDeployAbility(actor, foeSlots, side) {
     const ab = actor.ability;
-    const foes = foeSlots.filter(u => u && u.hp > 0);
+    const copyableEntries = [];
+    foeSlots.forEach((f, idx) => {
+      if (f && f.hp > 0 && f.baseAbilityId !== 'mirror_mask') {
+        copyableEntries.push({ unit: f, slotIdx: idx });
+      }
+    });
     if (ab.id === 'mirror_mask') {
       const die = rollDie(6);
-      const copyable = foes.filter(f => f.baseAbilityId !== 'mirror_mask');
-      if (die >= 3 && copyable.length > 0) {
-        const src = copyable[rollDie(copyable.length) - 1];
-        actor.activeAbilityId = src.baseAbilityId;
+      if (die >= 3 && copyableEntries.length > 0) {
+        const picked = copyableEntries[rollDie(copyableEntries.length) - 1];
+        actor.activeAbilityId = picked.unit.baseAbilityId;
         const copied = ABILITIES[actor.activeAbilityId];
         return {
           side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
           trigger: 'START', die, targetVal: 3, succeeded: true, tone: 'magic',
+          copiedFromSlotIdx: picked.slotIdx,
           summary: `d6=${die} (need 3+) → Copied ${copied.name}!`,
           toast: `Copied ${copied.name}`,
         };
@@ -331,6 +374,7 @@
       return {
         side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
         trigger: 'START', die, targetVal: 3, succeeded: false, tone: 'muted',
+        copiedFromSlotIdx: -1,
         summary: `d6=${die} (need 3+) → Missed.`,
         toast: `Missed (d6=${die})`,
       };

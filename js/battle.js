@@ -29,9 +29,11 @@
       this.selectedClassicId = CD.CLASSIC_MATCHUPS[0].id;
       this.speedIdx = 0;
       this.autoPlay = false;
+      this.battleStarted = false;
+      this._autoLoopRunning = false;
       this.logOpen = false;
       this.sessionId = 0;
-      this.phase = 'idle'; // 'enemy' | 'player' | 'clash' | 'ended'
+      this.phase = 'idle'; // 'ready' | 'enemy' | 'player' | 'clash' | 'ended'
 
       // Symmetric 10-card duel state
       this.enemySlots = [null, null, null];
@@ -95,6 +97,9 @@
     abort() {
       this.sessionId++;
       this.phase = 'idle';
+      this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.activeArrow = null;
       this.vfxSlashes = [];
@@ -107,7 +112,12 @@
       this.activeTurnKey = null;
       if (this.vfxRaf) { cancelAnimationFrame(this.vfxRaf); this.vfxRaf = null; }
       if (this.container) {
-        this.container.querySelectorAll('.flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
+        const mat = this.container.querySelector('#playmat');
+        if (mat) {
+          delete mat.dataset.phase;
+          delete mat.dataset.controlMode;
+        }
+        this.container.querySelectorAll('.battle-ready-overlay, .flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
         this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot').forEach(el => {
           el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot');
         });
@@ -185,10 +195,11 @@
             </div>
 
             <div class="battle-controls">
-              <button class="btn btn-sm ${this.autoPlay ? 'btn-gold' : 'btn-ghost'}" id="autoToggleBtn" type="button">${this.autoPlay ? 'Auto: ON' : 'Auto'}</button>
+              <span class="battle-mode-pill" id="battleModePill" data-state="ready">READY · MANUAL</span>
+              <button class="btn btn-sm btn-ghost" id="autoToggleBtn" type="button" disabled title="Start battle first to manually enable Auto mode">Auto: OFF</button>
               <button class="btn btn-ghost btn-sm" id="battleSpeedBtn">${SPEEDS[this.speedIdx].label}</button>
               <button class="btn btn-ghost btn-sm" id="battleLogToggle">${this.logOpen ? 'Hide Log' : 'Log'}</button>
-              <button class="btn btn-ghost btn-sm" id="battleRestartBtn" type="button">↻</button>
+              <button class="btn btn-ghost btn-sm" id="battleRestartBtn" type="button" title="Reset duel to Ready screen">↻</button>
             </div>
           </div>
 
@@ -289,12 +300,15 @@
       });
 
       container.querySelector('#autoToggleBtn').addEventListener('click', () => {
+        if (!this.battleStarted || (this.phase !== 'player' && this.phase !== 'enemy' && this.phase !== 'clash')) return;
         SFX.playClick();
         this.autoPlay = !this.autoPlay;
-        const b = container.querySelector('#autoToggleBtn');
-        b.textContent = this.autoPlay ? 'Auto: ON' : 'Auto';
-        b.className = `btn btn-sm ${this.autoPlay ? 'btn-gold' : 'btn-ghost'}`;
-        if (this.autoPlay && this.phase === 'player') this._runAutoPlayerTurn();
+        this._syncModeHUD();
+        const pill = container.querySelector('#battleModePill');
+        if (pill) this._pulseEl(pill, 'anim-chip-pop', 300);
+        if (this.autoPlay && this.phase === 'player' && !this._autoLoopRunning) {
+          this._runAutoPlayerTurn();
+        }
       });
 
       container.querySelector('#battleSpeedBtn').addEventListener('click', () => {
@@ -317,17 +331,17 @@
 
       container.querySelector('#battleRestartBtn').addEventListener('click', () => {
         SFX.playClick();
-        this.startNewEncounter();
+        this.prepareEncounter();
       });
 
       container.querySelector('#clashBtn').addEventListener('click', () => {
-        if (this.phase !== 'player' || this.actionBusy) return;
+        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
         SFX.playClick();
         this.resolveClashPhase();
       });
 
       this._resizeCanvas();
-      this.startNewEncounter();
+      this.prepareEncounter();
     }
 
     _resizeCanvas() {
@@ -358,11 +372,107 @@
       return this._buildDeckCards(ids);
     }
 
-    async startNewEncounter() {
+    _getDominantArchetype(cards) {
+      const counts = {};
+      (cards || []).forEach(c => {
+        const k = (c && c.archetype) || 'tempo';
+        counts[k] = (counts[k] || 0) + 1;
+      });
+      let bestKey = 'tempo';
+      let bestN = -1;
+      Object.entries(counts).forEach(([k, n]) => {
+        if (n > bestN) { bestN = n; bestKey = k; }
+      });
+      return CE.ARCHETYPES[bestKey] || CE.ARCHETYPES.tempo;
+    }
+
+    _syncModeHUD() {
+      if (!this.container) return;
+      const autoBtn = this.container.querySelector('#autoToggleBtn');
+      const pill = this.container.querySelector('#battleModePill');
+      const mat = this.container.querySelector('#playmat');
+      const clashBtn = this.container.querySelector('#clashBtn');
+      const isActivePhase = this.phase === 'enemy' || this.phase === 'player' || this.phase === 'clash';
+      const autoUnlocked = this.battleStarted && isActivePhase;
+
+      if (autoBtn) {
+        autoBtn.disabled = !autoUnlocked;
+        autoBtn.textContent = (autoUnlocked && this.autoPlay) ? 'Auto: ON' : 'Auto: OFF';
+        autoBtn.className = `btn btn-sm ${(autoUnlocked && this.autoPlay) ? 'btn-gold' : 'btn-ghost'}`;
+        autoBtn.title = !autoUnlocked
+          ? 'Start battle first to manually enable Auto mode'
+          : (this.autoPlay ? 'Switch back to Manual control' : 'Manually enable Auto battle AI');
+      }
+
+      let state = 'ready';
+      let label = 'READY · MANUAL';
+      if (this.phase === 'ended') {
+        state = 'ended';
+        label = 'DUEL COMPLETE';
+      } else if (this.phase === 'ready' || (!this.battleStarted && this.phase === 'idle')) {
+        state = 'ready';
+        label = 'READY · MANUAL';
+      } else if (!this.battleStarted) {
+        state = 'enemy';
+        label = 'STARTING…';
+      } else if (this.autoPlay) {
+        state = 'auto';
+        label = this.phase === 'clash' ? 'AUTO · CLASH' : this.phase === 'enemy' ? 'AUTO · FOE TURN' : 'AUTO · PLAYING';
+      } else if (this.phase === 'clash') {
+        state = 'clash';
+        label = '⚔ BATTLE CLASH';
+      } else if (this.phase === 'enemy') {
+        state = 'enemy';
+        label = 'MANUAL · FOE TURN';
+      } else if (this.phase === 'player') {
+        state = 'player';
+        label = 'MANUAL · YOUR TURN';
+      }
+
+      if (pill) {
+        pill.dataset.state = state;
+        pill.textContent = label;
+      }
+
+      if (mat) {
+        mat.dataset.phase = this.phase === 'idle' ? 'ready' : this.phase;
+        mat.dataset.controlMode = (autoUnlocked && this.autoPlay) ? 'auto' : 'manual';
+      }
+
+      if (clashBtn) {
+        if (this.phase === 'ended') {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Ended';
+        } else if (this.phase === 'ready' || this.phase === 'idle') {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Ready';
+        } else if (!this.battleStarted) {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Starting…';
+        } else if (this.phase === 'clash') {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Clashing…';
+        } else if (this.phase === 'enemy') {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Foe Turn…';
+        } else if (this.autoPlay) {
+          clashBtn.disabled = true;
+          clashBtn.textContent = 'Auto Playing…';
+        } else {
+          clashBtn.disabled = this.actionBusy;
+          clashBtn.textContent = 'Clash! ⚔';
+        }
+      }
+    }
+
+    prepareEncounter() {
       this.abort();
-      const sid = this.sessionId;
       const meta = this._getCurrentMeta();
       this.meta = meta;
+      this.phase = 'ready';
+      this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.roundNum = 1;
       this.playerSlots = [null, null, null];
       this.enemySlots = [null, null, null];
@@ -372,6 +482,8 @@
       this.discardPile = [];
       this.pinnedHandKey = null;
       this.pitchUsedTurn = false;
+      this.energy = 3;
+      this.maxEnergy = 3;
       this.bonusEnergyNextTurn = 0;
       this.stormCount = 0;
       this.playerPrizes = 0;
@@ -379,6 +491,7 @@
       this.enemyDrawPile = this._buildDeckCards(meta.enemyDeckIds || CD.STARTER_DECK_IDS);
       this.enemyHand = [];
       this.enemyDiscardPile = [];
+      this.enemyEnergy = 3;
       this.enemyBonusEnergyNextTurn = 0;
       this.enemyStormCount = 0;
       this.enemyPrizes = 0;
@@ -391,12 +504,69 @@
       const logBody = this.container.querySelector('#battleLogBody');
       if (logBody) logBody.innerHTML = '';
 
-      this._log(`═══ 10v10 DUEL: ${meta.title} (${meta.deckLabel}) ═══`, 'heading');
+      this._setCallout('READY', '10v10 Deck Duel', 'Press Start Battle to begin!', '');
       this._renderBoardAndHand();
-      this._showPhaseBanner('10v10 DUEL!', `${meta.deckLabel} · First to 3★ KOs`, 'wave', 720, sid);
-      if (!(await this._sleep(420, sid))) return;
+
+      const mat = this.container.querySelector('#playmat');
+      if (!mat) return;
+      const existing = mat.querySelector('.battle-ready-overlay');
+      if (existing) existing.remove();
+
+      const playerArch = this._getDominantArchetype(this.drawPile);
+      const foeArch = CE.ARCHETYPES[meta.archetype] || CE.ARCHETYPES.tempo;
+      const modeBadge = this.mode === 'classic' ? 'SHOWCASE 10v10' : 'CAMPAIGN 10v10';
+
+      const overlay = document.createElement('div');
+      overlay.className = 'battle-ready-overlay';
+      overlay.innerHTML = `
+        <div class="ready-card">
+          <span class="ready-mode-badge">${modeBadge}</span>
+          <h2 class="ready-title">${meta.title}</h2>
+          <div class="ready-matchup">
+            <span class="ready-arch-chip"><span>${playerArch.icon}</span> Your ${playerArch.shortLabel} Deck</span>
+            <span class="ready-vs">VS</span>
+            <span class="ready-arch-chip is-foe"><span>${foeArch.icon}</span> ${meta.deckLabel}</span>
+          </div>
+          <p class="ready-subcopy">Manual Battle Mode · Auto unlocks after battle animation starts</p>
+          <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
+        </div>
+      `;
+      mat.appendChild(overlay);
+      overlay.querySelector('#startBattleBtn').addEventListener('click', () => {
+        SFX.playClick();
+        this.startBattle();
+      });
+    }
+
+    async startBattle() {
+      if (this.phase !== 'ready') return;
+      const sid = this.sessionId;
+      const mat = this.container && this.container.querySelector('#playmat');
+      if (mat) {
+        const overlay = mat.querySelector('.battle-ready-overlay');
+        if (overlay) overlay.remove();
+      }
+
+      this.phase = 'enemy';
+      this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
+      this._syncModeHUD();
+
+      this._log(`═══ 10v10 DUEL: ${this.meta.title} (${this.meta.deckLabel}) ═══`, 'heading');
+      this._showPhaseBanner('⚔ BATTLE START!', `${this.meta.deckLabel} · First to 3★ KOs`, 'wave', 680, sid);
+      if (!(await this._sleep(220, sid))) return;
+
+      this.battleStarted = true;
+      this._syncModeHUD();
+      const autoBtn = this.container && this.container.querySelector('#autoToggleBtn');
+      if (autoBtn) this._pulseEl(autoBtn, 'anim-chip-pop', 420);
 
       await this._beginRound(sid);
+    }
+
+    startNewEncounter() {
+      this.prepareEncounter();
     }
 
     async _beginRound(sid) {
@@ -705,32 +875,38 @@
     }
 
     async _runAutoPlayerTurn() {
+      if (this._autoLoopRunning || !this.battleStarted || !this.autoPlay) return;
       const sid = this.sessionId;
-      await this._sleep(260, sid);
-      while (sid === this.sessionId && this.phase === 'player' && this.autoPlay) {
-        if (this.actionBusy) { await this._sleep(70, sid); continue; }
-        const dec = CE.decideEnemyTurn({
-          hand: this.hand,
-          energy: this.energy,
-          friendlySlots: this.playerSlots,
-          enemySlots: this.enemySlots,
-          aiLevel: 2,
-          stormCount: this.stormCount,
-          pitchUsed: this.pitchUsedTurn,
-        });
-        if (dec.action === 'pitch') {
-          await this._pitchHandCard(dec.handIdx);
-          await this._sleep(160, sid);
-        } else if (dec.action === 'play') {
-          await this._playHandCardToSlot(dec.handIdx, dec.slotIdx, { forceComboCast: dec.forceComboCast });
-          await this._sleep(190, sid);
-        } else {
-          break;
+      this._autoLoopRunning = true;
+      try {
+        await this._sleep(260, sid);
+        while (sid === this.sessionId && this.phase === 'player' && this.autoPlay && this.battleStarted) {
+          if (this.actionBusy) { await this._sleep(70, sid); continue; }
+          const dec = CE.decideEnemyTurn({
+            hand: this.hand,
+            energy: this.energy,
+            friendlySlots: this.playerSlots,
+            enemySlots: this.enemySlots,
+            aiLevel: 2,
+            stormCount: this.stormCount,
+            pitchUsed: this.pitchUsedTurn,
+          });
+          if (dec.action === 'pitch') {
+            await this._pitchHandCard(dec.handIdx);
+            await this._sleep(160, sid);
+          } else if (dec.action === 'play') {
+            await this._playHandCardToSlot(dec.handIdx, dec.slotIdx, { forceComboCast: dec.forceComboCast });
+            await this._sleep(190, sid);
+          } else {
+            break;
+          }
         }
-      }
-      if (sid === this.sessionId && this.phase === 'player' && this.autoPlay) {
-        await this._sleep(180, sid);
-        this.resolveClashPhase();
+        if (sid === this.sessionId && this.phase === 'player' && this.autoPlay && this.battleStarted) {
+          await this._sleep(180, sid);
+          this.resolveClashPhase();
+        }
+      } finally {
+        if (sid === this.sessionId) this._autoLoopRunning = false;
       }
     }
 
@@ -792,8 +968,7 @@
         this._setCallout('PITCHED!', `${card.name} → +1⚡ & +${dr.drawn} Draw`, 'Keep chaining or hit Clash! ⚔', 'init');
       } finally {
         this.actionBusy = false;
-        const cb = this.container && this.container.querySelector('#clashBtn');
-        if (cb) cb.disabled = (this.phase !== 'player');
+        this._syncModeHUD();
       }
     }
 
@@ -980,8 +1155,7 @@
       } finally {
         if (stageEl) { stageEl.remove(); stageEl = null; }
         this.actionBusy = false;
-        const cb = this.container && this.container.querySelector('#clashBtn');
-        if (cb) cb.disabled = (this.phase !== 'player');
+        this._syncModeHUD();
       }
     }
 
@@ -1433,11 +1607,7 @@
         });
       }
 
-      const clashBtn = this.container.querySelector('#clashBtn');
-      if (clashBtn) {
-        clashBtn.disabled = this.phase !== 'player' || this.actionBusy;
-        clashBtn.textContent = this.phase === 'clash' ? 'Clashing…' : this.phase === 'enemy' ? 'Foe Turn…' : 'Clash! ⚔';
-      }
+      this._syncModeHUD();
     }
 
     _attachHandDrag(cardEl, idx, card, playable) {
@@ -1635,8 +1805,7 @@
       if (this.actionBusy || this.phase !== 'player') return;
       const sid = this.sessionId;
       this.phase = 'clash';
-      const cb = this.container.querySelector('#clashBtn');
-      if (cb) { cb.disabled = true; cb.textContent = 'Clashing…'; }
+      this._syncModeHUD();
 
       // Sweep unpinned player hand cards to Discard before combat!
       await this._flushUnpinnedPlayerHand(sid);
@@ -1896,6 +2065,9 @@
     _finishEncounter(playerVictory, sid) {
       if (sid !== this.sessionId) return;
       this.phase = 'ended';
+      this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.activeArrow = null;
       this.turnOrderMap = {};
@@ -1969,7 +2141,11 @@
           <button class="btn btn-gold" id="resPacksBtn">Open Packs</button>
         </div>
       `;
-      banner.querySelector('#resRematchBtn').addEventListener('click', () => this.startNewEncounter());
+      banner.querySelector('#resRematchBtn').addEventListener('click', () => {
+        SFX.playClick();
+        this.prepareEncounter();
+        this.startBattle();
+      });
       banner.querySelector('#resPacksBtn').addEventListener('click', () => this.app.switchTab('packs'));
     }
 

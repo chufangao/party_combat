@@ -210,6 +210,7 @@
         p.hidden = p.id !== `view-${tab}`;
       });
       this.renderCurrentTab();
+      window.scrollTo(0, 0);
     }
 
     renderCurrentTab() {

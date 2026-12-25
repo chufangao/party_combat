@@ -337,7 +337,7 @@
         }));
         const cap = document.createElement('span');
         cap.className = 'summary-card-cap';
-        cap.textContent = it.isNew ? 'NEW' : `+${it.dustEarned} Dust`;
+        cap.textContent = it.isNew ? 'In Binder' : `+${it.dustEarned} Dust`;
         slot.appendChild(cap);
         grid.appendChild(slot);
       });

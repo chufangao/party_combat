@@ -4032,4 +4032,409 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   100% { opacity: 0; transform: scale(1.24); }
 }
 
+/* =================================================================
+   10v10 DECK DUEL, 4-SLOT KIT RACK, HAND ECONOMY & SKILL GRADE
+   ================================================================= */
+
+/* Compact Opponent Deck Strip + Prize Stars */
+.enemy-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 4px;
+  position: relative;
+  z-index: 12;
+}
+.pile-badge.is-enemy-pile {
+  width: 44px;
+  height: 46px;
+  border-color: #5B1E28;
+  background: #F4E8E6;
+}
+.pile-badge.is-enemy-pile strong { font-size: 13.5px; color: #5B1E28; }
+.flying-card-back-inner.is-enemy-back {
+  background: linear-gradient(150deg, #8E2430 0%, #3E0F16 100%);
+  border-color: #E0BA62;
+}
+.enemy-hand-fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 56px;
+  min-height: 36px;
+}
+.mini-enemy-back {
+  width: 24px;
+  height: 34px;
+  border-radius: 4px;
+  background: linear-gradient(150deg, #8E2430 0%, #3E0F16 100%);
+  border: 1.5px solid #D9AE42;
+  box-shadow: 0 2px 5px rgba(28, 25, 20, 0.25);
+  display: inline-block;
+  margin-left: -8px;
+  transition: transform 0.2s ease;
+}
+.mini-enemy-back:first-child { margin-left: 0; }
+
+.prize-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: #1C1B18;
+  color: #FBF4DE;
+  border: 1.5px solid #D9AE42;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(28, 25, 20, 0.2);
+}
+.prize-score-pill .prize-stars {
+  color: #F5CE62;
+  letter-spacing: 0.06em;
+}
+.prize-score-pill .ps-side.is-foe .prize-stars { color: #FF9C8E; }
+.prize-score-pill .ps-div { opacity: 0.4; }
+
+/* Pitch Badge & Discard Drop Zone */
+.pitch-chip {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #F5EBD4;
+  color: #5C4310;
+  border: 1px solid #C8A75B;
+  white-space: nowrap;
+}
+.pitch-chip.is-used { opacity: 0.42; text-decoration: line-through; }
+
+.pitch-drop-lbl {
+  display: none;
+  font-style: normal;
+  font-size: 7.5px;
+  font-weight: 900;
+  color: var(--vermilion);
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+.pile-badge.is-pitch-ready {
+  border-color: #D9AE42;
+  border-style: dashed;
+  background: #FFF6DC;
+  animation: slotBeacon 0.9s ease-in-out infinite;
+}
+.pile-badge.is-pitch-ready .pitch-drop-lbl { display: block; }
+.pile-badge.is-pitch-hot {
+  border-color: var(--vermilion);
+  border-style: solid;
+  background: #FDE7E3;
+  transform: scale(1.12);
+}
+
+/* Numeric Status Stack inside Slot Card Art Window */
+.art-status-stack {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  right: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  justify-content: flex-start;
+  pointer-events: none;
+  z-index: 6;
+}
+.art-status-stack .shield-chip,
+.art-status-stack .poison-chip,
+.art-status-stack .burn-chip,
+.art-status-stack .vuln-chip {
+  position: static !important;
+  inset: auto !important;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 99px;
+  line-height: 1.15;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.art-status-stack .burn-chip {
+  background: #B8441E;
+  color: #FFF6E0;
+  border: 1px solid #1C1B18;
+}
+.art-status-stack .vuln-chip {
+  background: #C43E2F;
+  color: #FFFFFF;
+  border: 1px solid #FFF2B2;
+  letter-spacing: 0.03em;
+}
+
+/* Generalized 4-Slot Kit Pips */
+.kit-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+.kit-pip {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-muted);
+  background: transparent;
+}
+.kit-pip.is-filled {
+  background: var(--arch-color, #1C1B18);
+  border-color: #1C1B18;
+}
+
+/* Grid & Inspect 4-Slot Kit Rack */
+.kit-rack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  margin: 2px 0;
+  min-height: 0;
+}
+.kit-slot-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 4px;
+  align-items: center;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: rgba(251, 249, 244, 0.88);
+  border: 1px solid rgba(28, 27, 24, 0.16);
+  border-left: 3px solid var(--arch-color, var(--ink));
+  font-size: 7.4px;
+  line-height: 1.12;
+}
+.kit-slot-row.kind-ult {
+  background: linear-gradient(135deg, #FFF7DF 0%, #F5E6B8 100%);
+  border-color: #C8952A;
+  border-left-color: #9E680A;
+}
+.ks-kind {
+  grid-row: 1 / 3;
+  font-family: var(--font-mono);
+  font-size: 6.2px;
+  font-weight: 800;
+  text-align: center;
+  padding: 1.5px 2px;
+  border-radius: 4px;
+  background: #1C1B18;
+  color: #FBF4DE;
+  letter-spacing: 0.03em;
+}
+.kit-slot-row.kind-atk .ks-kind     { background: #5A5248; }
+.kit-slot-row.kind-play .ks-kind    { background: #2B5B9E; }
+.kit-slot-row.kind-trigger .ks-kind { background: #2E7A56; }
+.kit-slot-row.kind-ult .ks-kind     { background: #9E680A; color: #FFF8DC; }
+.ks-name {
+  font-family: var(--font-display);
+  font-size: 7.6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ks-short {
+  font-family: var(--font-mono);
+  font-size: 6.4px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-arch-tag {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Slot Card Compact Kit Chip Strip */
+.slot-kit-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 1px;
+}
+.slot-kit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px;
+  border-radius: 5px;
+  background: rgba(251, 249, 244, 0.90);
+  border: 1px solid rgba(28, 27, 24, 0.2);
+  font-family: var(--font-mono);
+  font-size: 6.2px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.slot-kit-chip.kind-ult {
+  background: #FFF3CC;
+  border-color: #C8952A;
+  color: #5C4310;
+}
+.slot-kit-chip .sk-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-kit-chip.is-ability-firing {
+  background: #F5CE62 !important;
+  border-color: var(--ink) !important;
+  color: var(--ink) !important;
+  transform: scale(1.1);
+  box-shadow: 0 0 8px rgba(217, 174, 66, 0.8);
+}
+
+/* Hand Card Retain Pin Button */
+.hand-pin-btn {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  z-index: 25;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 10px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.58;
+  transition: opacity 0.14s, transform 0.14s, background 0.14s;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+.hand-pin-btn:hover,
+.hand-pin-btn.is-active {
+  opacity: 1;
+  background: #F5CE62;
+  border-color: var(--ink);
+  transform: scale(1.12);
+}
+.variant-hand.is-pinned .card-surface {
+  box-shadow: 0 0 0 2.5px #2B5B9E, 0 8px 18px rgba(43, 91, 158, 0.28);
+}
+
+/* Cards Tab Archetype Filter & Deck Pills */
+.arch-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.chip-btn.arch-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+.deck-thumb-pill .dt-arch { font-size: 10px; }
+
+/* Inspector 4-Slot Kit Grid */
+.inspect-kit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.inspect-ability-card.is-empty-kit-slot {
+  opacity: 0.52;
+  border-style: dashed;
+  background: var(--bg-linen);
+}
+
+/* Post-Battle Skill Grade Badge */
+.res-head-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.skill-grade-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  flex-shrink: 0;
+}
+.skill-grade-badge.grade-s { background: linear-gradient(135deg, #F5CE62 0%, #D99B26 100%); color: #1C1B18; }
+.skill-grade-badge.grade-a { background: #2E7A56; color: #FBF9F4; }
+.skill-grade-badge.grade-b { background: #2B5B9E; color: #FBF9F4; }
+.skill-grade-badge.grade-c { background: #8A8370; color: #FBF9F4; }
+.res-reward-sub { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+
+/* Mobile (390×844) Zero-Overflow Sizing */
+@media (max-width: 640px) {
+  .enemy-dock { padding: 2px 2px 3px; gap: 4px; }
+  .pile-badge.is-enemy-pile { width: 34px; height: 38px; }
+  .pile-badge.is-enemy-pile strong { font-size: 11.5px; }
+  .mini-enemy-back { width: 17px; height: 24px; margin-left: -6px; }
+  .prize-score-pill { padding: 3px 8px; font-size: 9px; gap: 4px; }
+  .pitch-chip { font-size: 8.2px; padding: 1px 5px; }
+  .art-status-stack .shield-chip,
+  .art-status-stack .poison-chip,
+  .art-status-stack .burn-chip,
+  .art-status-stack .vuln-chip { font-size: 6.8px; padding: 0.5px 3px; }
+  .slot-kit-chip { font-size: 5.5px; padding: 0.5px 2px; }
+  .kit-slot-row { font-size: 6.4px; padding: 1.5px 3px; grid-template-columns: 23px minmax(0, 1fr); }
+  .ks-name { font-size: 6.5px; }
+  .ks-short { font-size: 5.7px; }
+  .inspect-kit-grid { grid-template-columns: 1fr; }
+  .hand-pin-btn { width: 17px; height: 17px; font-size: 8.5px; top: -6px; right: -3px; }
+  .arch-filter-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 3px; }
+  .chip-btn.arch-chip { flex-shrink: 0; font-size: 10px; padding: 3px 8px; }
+  .skill-grade-badge { width: 40px; height: 40px; font-size: 22px; }
+}
+
+/* Desktop (1280×720) Fit Polish: Entire 10v10 Playmat + Hand Above Dock */
+@media (min-width: 641px) {
+  .sts-battle-view .battle-toolbar-min { margin-bottom: 4px; }
+  .sts-playmat { gap: 2px !important; padding: 5px 14px 6px !important; }
+  .enemy-dock { padding: 0 6px 2px; min-height: 36px; position: relative; }
+  .prize-score-pill {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .pile-badge.is-enemy-pile { width: 40px; height: 38px; }
+  .enemy-hand-fan { min-height: 28px; margin-right: auto; margin-left: 14px; }
+  .mini-enemy-back { width: 20px; height: 28px; }
+  .board-slot { min-height: 122px !important; }
+  .variant-slot { width: 112px !important; }
+  .sts-center-bar { padding: 3px 10px; }
+  .sts-playmat .dice-key-bar { padding: 1.5px 10px; }
+  .hand-dock { padding: 0 6px; }
+  .hand-fan { min-height: 108px !important; padding: 2px 4px 0 !important; }
+  .variant-hand { width: 88px !important; }
+  .variant-hand:hover:not(.is-unplayable) {
+    transform: translateY(-6px) scale(1.04) rotate(0deg) !important;
+  }
+  .hand-pin-btn {
+    width: 22px;
+    height: 22px;
+    top: -6px;
+    right: -4px;
+  }
+}
+
+
+
 

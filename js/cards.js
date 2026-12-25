@@ -209,22 +209,120 @@
     ['Crimson Sovereign 👑', 'eclipse', 6, 'infernal', 'benizuri', 'abyss', [122,47,12,13], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Where lacquer shadow swallows daylight, every die lands six.'],
   ];
 
-  const CARD_CATALOG = [
-    ...CORE_26.map((c, idx) => ({
-      ...c,
+  // Deterministic archetype + 2–4 slot kit assignment for all 156 cards
+  const ARCHETYPE_KITS = {
+    venom: {
+      atk:     ['atk_venom', 'atk_plague_bolt'],
+      play:    ['play_fumes', 'play_catalyst'],
+      trigger: ['trg_toxic_aura', 'trg_overheal', 'trg_counter'],
+      ult:     'ult_plague_burst',
+    },
+    bastion: {
+      atk:     ['atk_shield_slam', 'atk_strike'],
+      play:    ['play_fortify', 'play_entrench'],
+      trigger: ['trg_barricade', 'trg_thorns', 'trg_counter'],
+      ult:     'ult_fortress_slam',
+    },
+    storm: {
+      atk:     ['atk_arcane', 'atk_starfall'],
+      play:    ['play_spark_draw', 'play_overcharge'],
+      trigger: ['trg_storm_zap', 'trg_mirror', 'trg_loaded_dice'],
+      ult:     'ult_infinite_storm',
+    },
+    tempo: {
+      atk:     ['atk_twin', 'atk_flurry', 'atk_execute', 'atk_draco'],
+      play:    ['play_war_cry', 'play_mark', 'play_sky_dive'],
+      trigger: ['trg_loaded_dice', 'trg_windstep', 'trg_fury'],
+      ult:     'ult_crit_blender',
+    },
+    inferno: {
+      atk:     ['atk_ember', 'atk_hellfire'],
+      play:    ['play_ignite', 'play_combust'],
+      trigger: ['trg_wildfire', 'trg_fury', 'trg_loaded_dice'],
+      ult:     'ult_supernova',
+    },
+    eclipse: {
+      atk:     ['atk_siphon', 'atk_radiant'],
+      play:    ['play_sanctuary', 'play_blood_ritual'],
+      trigger: ['trg_overheal', 'trg_fury', 'trg_counter'],
+      ult:     'ult_soul_harvest',
+    },
+  };
+
+  function _pickArchetype(c, idx) {
+    if (c.abilityId === 'venom_fang' || c.affinity === 'venom') return 'venom';
+    if (c.abilityId === 'titan_shell' || c.abilityId === 'iron_guard' || c.affinity === 'colossal') return 'bastion';
+    if (c.abilityId === 'mirror_mask' || c.affinity === 'arcane') return 'storm';
+    if (c.abilityId === 'eclipse_drain' || (c.affinity === 'radiant' && (c.abilityId === 'mend' || c.abilityId === 'divine_aegis'))) return 'eclipse';
+    if (c.affinity === 'infernal') return 'inferno';
+    if (c.affinity === 'draconic') return (idx % 3 === 0) ? 'inferno' : 'tempo';
+    return 'tempo';
+  }
+
+  function _buildCardArchetypeAndKit(raw, idx) {
+    const archetype = _pickArchetype(raw, idx);
+    const pool = ARCHETYPE_KITS[archetype];
+    const hash = idx + raw.name.length * 3;
+    const atkSlot = pool.atk[hash % pool.atk.length];
+    const playSlot = pool.play[(idx + (raw.rarityTier % 2)) % pool.play.length];
+    const kit = [atkSlot, playSlot];
+
+    // Tier 2–3 unlock Slot 3 (TRIGGER), Tier 4–6 unlock Slot 4 (ULT)
+    if (raw.rarityTier >= 2) {
+      let trgSlot = pool.trigger[hash % pool.trigger.length];
+      if (raw.abilityId === 'mirror_mask') trgSlot = 'trg_mirror';
+      else if (raw.abilityId === 'windstep') trgSlot = 'trg_windstep';
+      else if (raw.abilityId === 'counter_ward') trgSlot = 'trg_counter';
+      else if (raw.abilityId === 'titan_shell') trgSlot = 'trg_barricade';
+      else if (raw.abilityId === 'battle_fury') trgSlot = 'trg_fury';
+      else if (raw.abilityId === 'mend') trgSlot = 'trg_overheal';
+      kit.push(trgSlot);
+    }
+    if (raw.rarityTier >= 4) {
+      kit.push(pool.ult);
+    }
+    return { archetype, kit };
+  }
+
+  // Hand-tuned showcase kits on key starter & boss cards so combos shine immediately!
+  const SIGNATURE_KITS = {
+    c_001: { archetype: 'venom',   kit: ['atk_venom', 'play_fumes'] },
+    c_005: { archetype: 'venom',   kit: ['atk_plague_bolt', 'play_catalyst'] },
+    c_003: { archetype: 'bastion', kit: ['atk_shield_slam', 'play_fortify'] },
+    c_033: { archetype: 'bastion', kit: ['atk_shield_slam', 'play_entrench'] },
+    c_004: { archetype: 'storm',   kit: ['atk_arcane', 'play_spark_draw'] },
+    c_032: { archetype: 'storm',   kit: ['atk_arcane', 'play_overcharge'] },
+    c_002: { archetype: 'tempo',   kit: ['atk_twin', 'play_war_cry'] },
+    c_006: { archetype: 'tempo',   kit: ['atk_flurry', 'play_mark'] },
+    c_027: { archetype: 'tempo',   kit: ['atk_twin', 'play_sky_dive'] },
+    c_029: { archetype: 'eclipse', kit: ['atk_siphon', 'play_sanctuary'] },
+    c_030: { archetype: 'inferno', kit: ['atk_ember', 'play_ignite'] },
+    c_036: { archetype: 'inferno', kit: ['atk_ember', 'play_combust'] },
+  };
+
+  function _finalizeCard(base, idx) {
+    const sig = SIGNATURE_KITS[base.id];
+    const built = sig || _buildCardArchetypeAndKit(base, idx);
+    return {
+      ...base,
       setNum: `${String(idx + 1).padStart(3, '0')}/156`,
-    })),
+      archetype: built.archetype,
+      kit: built.kit,
+    };
+  }
+
+  const CARD_CATALOG = [
+    ...CORE_26.map((c, idx) => _finalizeCard(c, idx)),
     ...EXPANSION_SPECS.map((sp, idx) => {
       const n = 27 + idx;
       const [name, artKey, rarityTier, affinity, plate, packTag, st, moves, abilityId, flavor] = sp;
-      return {
+      return _finalizeCard({
         id: `c_${String(n).padStart(3, '0')}`,
-        setNum: `${String(n).padStart(3, '0')}/156`,
         name, artKey, rarityTier, affinity, plate,
         packTags: [packTag],
         stats: { hp: st[0], atk: st[1], def: st[2], spd: st[3] },
         moves, abilityId, flavor,
-      };
+      }, 26 + idx);
     }),
   ];
 
@@ -245,12 +343,16 @@
 
   function computeCardPower(card, flair = 0) {
     const s = getScaledStats(card, flair);
-    const abilityValue = ({
-      iron_guard: 18, battle_fury: 20, mend: 18, venom_fang: 18,
-      windstep: 22, mirror_mask: 22, counter_ward: 22,
-      titan_shell: 28, dragon_breath: 26, divine_aegis: 34, eclipse_drain: 34,
-    })[card.abilityId] || 18;
-    return Math.round(s.hp * 0.9 + s.atk * 2.5 + s.def * 2.1 + s.spd * 1.4 + abilityValue);
+    const kit = card.kit || [];
+    const slotValue = kit.reduce((sum, id) => {
+      const sl = CE.KIT_SLOTS[id];
+      if (!sl) return sum;
+      if (sl.kind === 'ULT') return sum + 36;
+      if (sl.kind === 'TRIGGER') return sum + 20;
+      if (sl.kind === 'PLAY') return sum + 12;
+      return sum + 8;
+    }, 0);
+    return Math.round(s.hp * 0.9 + s.atk * 2.5 + s.def * 2.1 + s.spd * 1.4 + slotValue);
   }
 
   function cardToEntity(card, flair = 0) {
@@ -260,11 +362,11 @@
       cardId: card.id,
       rarityTier: card.rarityTier,
       affinity: card.affinity,
+      archetype: card.archetype || 'tempo',
       artKey: card.artKey,
       plate: card.plate || 'std',
       hp: s.hp, atk: s.atk, def: s.def, spd: s.spd,
-      moves: card.moves.slice(),
-      abilityId: card.abilityId,
+      kit: (card.kit || ['atk_strike', 'play_war_cry']).slice(),
     });
   }
 
@@ -358,99 +460,106 @@
     };
   }
 
+  // Helper to assemble clean 10-card archetype decks from catalog cards
+  function _pickDeckIds(archetype, minTier, maxTier, extras = []) {
+    const primary = CARD_CATALOG
+      .filter(c => c.archetype === archetype && c.rarityTier >= minTier && c.rarityTier <= maxTier)
+      .sort((a, b) => b.rarityTier - a.rarityTier || a.id.localeCompare(b.id))
+      .map(c => c.id);
+    const picked = [...extras];
+    for (const id of primary) {
+      if (picked.length >= 10) break;
+      if (!picked.includes(id)) picked.push(id);
+    }
+    if (picked.length < 10) {
+      const fallback = CARD_CATALOG
+        .filter(c => c.rarityTier >= minTier && c.rarityTier <= maxTier && !picked.includes(c.id))
+        .sort((a, b) => b.rarityTier - a.rarityTier);
+      for (const c of fallback) {
+        if (picked.length >= 10) break;
+        picked.push(c.id);
+      }
+    }
+    return picked.slice(0, 10);
+  }
+
+  // ---------- 7 Campaign Stages — Every Fight Is a Symmetric 10v10 Deck Duel! ----------
   const CAMPAIGN_STAGES = [
     {
-      id: 'st_1', num: 1, title: 'Mossy Courtyard', subtitle: 'Starter Trial',
-      waves: [['c_001', null, 'c_002']],
-      enemyIds: ['c_001', 'c_002'], rewardDust: 80, rewardPacks: 1,
+      id: 'st_1', num: 1, title: 'Courtyard Apprentice', subtitle: '10-Card Tempo Duel',
+      archetype: 'tempo', deckLabel: 'Apprentice Tempo', aiLevel: 1,
+      enemyDeckIds: ['c_002', 'c_006', 'c_027', 'c_028', 'c_036', 'c_040', 'c_044', 'c_046', 'c_001', 'c_004'],
+      rewardDust: 80, rewardPacks: 1,
     },
     {
-      id: 'st_2', num: 2, title: 'Alchemist’s Bridge', subtitle: 'Venom & Steel',
-      waves: [['c_005', 'c_003', 'c_004']],
-      enemyIds: ['c_005', 'c_003', 'c_004'], rewardDust: 110, rewardPacks: 1,
+      id: 'st_2', num: 2, title: 'Plague Alchemist', subtitle: '10-Card Venom Catalyst',
+      archetype: 'venom', deckLabel: 'Venom Catalyst', aiLevel: 1,
+      enemyDeckIds: ['c_001', 'c_005', 'c_010', 'c_031', 'c_032', 'c_039', 'c_043', 'c_047', 'c_064', 'c_074'],
+      rewardDust: 110, rewardPacks: 1,
     },
     {
-      id: 'st_3', num: 3, title: 'Lantern Duelists', subtitle: '2-Wave Vanguard',
-      waves: [['c_007', null, 'c_012'], ['c_008', 'c_009', 'c_010']],
-      enemyIds: ['c_007', 'c_008', 'c_012'], rewardDust: 150, rewardPacks: 1,
+      id: 'st_3', num: 3, title: 'Iron Bridge Warden', subtitle: '10-Card Fortress Slam',
+      archetype: 'bastion', deckLabel: 'Fortress Barricade', aiLevel: 2,
+      enemyDeckIds: ['c_003', 'c_009', 'c_033', 'c_041', 'c_052', 'c_062', 'c_076', 'c_086', 'c_090', 'c_008'],
+      rewardDust: 150, rewardPacks: 1,
     },
     {
-      id: 'st_4', num: 4, title: 'Ink & Shadow Shrine', subtitle: 'Rare Champions',
-      waves: [['c_013', 'c_014', 'c_015'], [null, 'c_016', 'c_017']],
-      enemyIds: ['c_013', 'c_014', 'c_015'], rewardDust: 200, rewardPacks: 2,
+      id: 'st_4', num: 4, title: 'Lantern Stormcaller', subtitle: '10-Card Arcane Storm',
+      archetype: 'storm', deckLabel: 'Storm Draw Engine', aiLevel: 2,
+      enemyDeckIds: ['c_004', 'c_008', 'c_012', 'c_014', 'c_015', 'c_081', 'c_087', 'c_091', 'c_117', 'c_032'],
+      rewardDust: 200, rewardPacks: 2,
     },
     {
-      id: 'st_5', num: 5, title: 'Dawn vs Abyss Gate', subtitle: 'Angel & Demon EX',
-      waves: [['c_016', 'c_020', 'c_017'], ['c_021', 'c_020', null]],
-      enemyIds: ['c_016', 'c_017', 'c_020'], rewardDust: 260, rewardPacks: 2,
+      id: 'st_5', num: 5, title: 'Crimson Warlord', subtitle: '10-Card Burn Detonate',
+      archetype: 'inferno', deckLabel: 'Inferno Supernova', aiLevel: 2,
+      enemyDeckIds: _pickDeckIds('inferno', 2, 4, ['c_017', 'c_021', 'c_126']),
+      rewardDust: 260, rewardPacks: 2,
     },
     {
-      id: 'st_6', num: 6, title: 'Caldera Summit', subtitle: 'Titan & Wyrm EX',
-      waves: [['c_018', 'c_022', 'c_019']],
-      enemyIds: ['c_018', 'c_019', 'c_022'], rewardDust: 340, rewardPacks: 2,
+      id: 'st_6', num: 6, title: 'Eclipse Vanguard', subtitle: '10-Card Immortal Drain',
+      archetype: 'eclipse', deckLabel: 'Immortal Drain ★', aiLevel: 3,
+      enemyDeckIds: _pickDeckIds('eclipse', 3, 5, ['c_020', 'c_021', 'c_025']),
+      rewardDust: 340, rewardPacks: 2,
     },
     {
-      id: 'st_7', num: 7, title: 'The Crown Pavilion', subtitle: 'Grand Finale',
-      waves: [['c_023', 'c_025', 'c_024'], ['c_149', 'c_026', 'c_150']],
-      enemyIds: ['c_023', 'c_024', 'c_025'], rewardDust: 550, rewardPacks: 3,
+      id: 'st_7', num: 7, title: 'Grand Pantheon Master', subtitle: '10-Card 4-Slot Legends',
+      archetype: 'tempo', deckLabel: 'Crown Pantheon 👑', aiLevel: 3,
+      enemyDeckIds: ['c_022', 'c_023', 'c_024', 'c_025', 'c_026', 'c_149', 'c_150', 'c_151', 'c_152', 'c_154'],
+      rewardDust: 550, rewardPacks: 3,
     },
   ];
 
-  function _classic(name, artKey, affinity, rarityTier, hp, atk, def, spd, moves, abilityId) {
-    return new CE.Entity({ name, artKey, affinity, rarityTier, hp, atk, def, spd, moves, abilityId });
-  }
+  // ---------- 4 Iconic Showcase 10-Card Archetype Decks ----------
   const CLASSIC_MATCHUPS = [
     {
-      id: 'zombies_horde', title: 'Zombie Horde Wave', subtitle: 'Classic 3-Lane Endurance',
-      buildWaves: () => [
-        [
-          _classic('Zombie', 'zombie', 'venom', 1, 68, 28, 5, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang'),
-          _classic('Marsh Ghoul', 'zombie', 'venom', 1, 74, 28, 6, 5, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
-          _classic('Zombie', 'zombie', 'venom', 1, 68, 28, 5, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang'),
-        ],
-        [
-          _classic('Crypt Sovereign', 'zombie', 'venom', 3, 128, 36, 9, 7, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
-          _classic('Plague Baron', 'necromancer', 'venom', 3, 120, 38, 8, 8, ['Venom Dart', 'Plague Flask'], 'mend'),
-          _classic('Barrow Guard', 'zombie', 'venom', 2, 106, 33, 8, 6, ['Quick Strike', 'Plague Flask'], 'iron_guard'),
-        ],
-      ],
+      id: 'venom_catalyst_duel', title: '999 Poison Catalyst', subtitle: '10-Card Venom Engine (AI L3)',
+      archetype: 'venom', deckLabel: '999 Poison Catalyst', aiLevel: 3,
+      enemyDeckIds: _pickDeckIds('venom', 1, 5, ['c_005', 'c_001', 'c_127', 'c_110']),
     },
     {
-      id: 'dawn_vs_abyss', title: 'Dawn vs Abyss', subtitle: 'Radiant / Infernal 1.5× Clash',
-      buildWaves: () => [
-        [
-          _classic('Seraphic Angel', 'angel', 'radiant', 4, 150, 44, 12, 12, ['Radiant Spark', 'Holy Lance'], 'divine_aegis'),
-          _classic('Abyssal Demon', 'demon', 'infernal', 4, 156, 46, 11, 12, ['Ember Claw', 'Hellfire Slam'], 'eclipse_drain'),
-          _classic('Crimson Oni', 'oni', 'infernal', 4, 148, 45, 11, 10, ['Ember Claw', 'Hellfire Slam'], 'battle_fury'),
-        ],
-      ],
+      id: 'fortress_slam_clash', title: '200 Shield Barricade', subtitle: '10-Card Fortress Slam (AI L3)',
+      archetype: 'bastion', deckLabel: 'Fortress Slam', aiLevel: 3,
+      enemyDeckIds: _pickDeckIds('bastion', 2, 5, ['c_018', 'c_023', 'c_131', 'c_009']),
     },
     {
-      id: 'titan_dragon', title: 'Titan & Dragon Trio', subtitle: 'Colossal / Draconic 1.5× Clash',
-      buildWaves: () => [
-        [
-          _classic('Colossus Titan', 'titan', 'colossal', 5, 196, 46, 15, 9, ['Stone Fist', 'Titan Crash'], 'titan_shell'),
-          _classic('Sovereign Dragon', 'dragon', 'draconic', 5, 178, 52, 12, 14, ['Jade Fang', 'Draco Tempest'], 'dragon_breath'),
-          _classic('Tidecall Serpent', 'serpent', 'draconic', 5, 168, 48, 12, 13, ['Jade Fang', 'Draco Tempest'], 'windstep'),
-        ],
-      ],
+      id: 'infinite_storm_mirror', title: 'Arcane Storm Engine', subtitle: '10-Card Draw Storm (AI L3)',
+      archetype: 'storm', deckLabel: 'Infinite Storm', aiLevel: 3,
+      enemyDeckIds: _pickDeckIds('storm', 2, 6, ['c_024', 'c_014', 'c_155', 'c_004']),
     },
     {
-      id: 'demigod_boss', title: 'Ascendant Demigod Boss', subtitle: 'Raid Boss + Twin Guards',
-      buildWaves: () => [
-        [
-          _classic('Sunbound Guard', 'paladin', 'radiant', 4, 145, 40, 14, 9, ['Shield Bash', 'Holy Lance'], 'iron_guard'),
-          _classic('Ascendant Demigod', 'demigod', 'radiant', 6, 290, 52, 15, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis'),
-          _classic('Sky Valkyrie', 'valkyrie', 'radiant', 4, 140, 42, 12, 12, ['Radiant Spark', 'Holy Lance'], 'mend'),
-        ],
-      ],
+      id: 'crown_pantheon_duel', title: 'Crown 4-Slot Legends', subtitle: '10-Card Pantheon Boss (AI L3)',
+      archetype: 'eclipse', deckLabel: 'Crown Legends 👑', aiLevel: 3,
+      enemyDeckIds: ['c_025', 'c_026', 'c_151', 'c_152', 'c_153', 'c_154', 'c_155', 'c_156', 'c_022', 'c_023'],
     },
   ];
 
-  // 10-card starter deck with Martial, Arcane, Venom, Colossal & Radiant synergy combos
+  // 10-card starter deck featuring Poison+Catalyst, Shield+Body Slam, Draw+Storm, Flurry+War Cry & Burn+Combust!
   const STARTER_DECK_IDS = [
-    'c_002', 'c_003', 'c_004', 'c_005', 'c_006',
-    'c_027', 'c_029', 'c_032', 'c_036', 'c_038',
+    'c_001', 'c_005', // Venom + Catalyst
+    'c_003', 'c_033', // Bastion Fortify + Body Slam/Entrench
+    'c_004', 'c_032', // Storm Draw + Mana Surge
+    'c_002', 'c_006', // Tempo Twin Slash + Flurry/Mark
+    'c_029', 'c_036', // Eclipse Sanctuary + Inferno Combust
   ];
   const STARTER_CARD_IDS = STARTER_DECK_IDS.slice();
 
@@ -472,3 +581,4 @@
     openBoosterPack,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+

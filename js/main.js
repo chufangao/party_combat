@@ -45,6 +45,7 @@
       this.battle = new global.BattleController(this);
       this.binderScope = 'all';
       this.binderRarity = 'all';
+      this.binderArchetype = 'all';
       this.binderPage = 0;
       this.inspectList = [];
       this.inspectIdx = 0;
@@ -232,6 +233,7 @@
       return CD.CARD_CATALOG.filter(c => {
         if (this.binderScope === 'owned' && !(s.collection[c.id] > 0)) return false;
         if (this.binderRarity !== 'all' && String(c.rarityTier) !== this.binderRarity) return false;
+        if (this.binderArchetype !== 'all' && c.archetype !== this.binderArchetype) return false;
         return true;
       });
     }
@@ -271,15 +273,15 @@
       const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
       const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
 
-      // Compute affinity synergy breakdown
-      const affCounts = {};
-      deckCards.forEach(c => { affCounts[c.affinity] = (affCounts[c.affinity] || 0) + 1; });
-      const synergyHtml = Object.entries(affCounts)
+      // Compute archetype synergy breakdown (hot at 4+!)
+      const archCounts = {};
+      deckCards.forEach(c => { archCounts[c.archetype] = (archCounts[c.archetype] || 0) + 1; });
+      const synergyHtml = Object.entries(archCounts)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 4)
         .map(([k, n]) => {
-          const a = CD.AFFINITIES[k];
-          return `<span class="syn-chip ${n >= 3 ? 'is-hot' : ''}" style="background:${a.soft}; color:${a.color}">${Art.renderAffinityIconSVG(k, 11)} ${n}</span>`;
+          const a = CE.ARCHETYPES[k] || CE.ARCHETYPES.tempo;
+          return `<span class="syn-chip ${n >= 4 ? 'is-hot' : ''}" style="background:${a.soft}; color:${a.color}" title="${a.label}: ${a.pitch}">${a.icon} ${a.shortLabel} ${n}</span>`;
         }).join('');
 
       const list = this._filteredCards();
@@ -291,6 +293,11 @@
         { k: 'all', l: 'All' }, { k: '1', l: '◊' }, { k: '2', l: '◊◊' },
         { k: '3', l: '◊◊◊' }, { k: '4', l: 'EX' }, { k: '5', l: '★' }, { k: '6', l: '👑' },
       ].map(r => `<button class="chip-btn ${this.binderRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
+
+      const archChips = [
+        { k: 'all', l: 'All Decks' },
+        ...CE.ARCHETYPE_LIST.map(a => ({ k: a.key, l: `${a.icon} ${a.shortLabel}` })),
+      ].map(a => `<button class="chip-btn arch-chip ${this.binderArchetype === a.k ? 'is-active' : ''}" data-arch="${a.k}" type="button">${a.l}</button>`).join('');
 
       container.innerHTML = `
         <section class="cards-unified-view">
@@ -321,9 +328,10 @@
               <button class="pager-btn" id="pageNextBtn" type="button" ${this.binderPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
             </div>
           </div>
+          <div class="chip-row arch-filter-row">${archChips}</div>
 
           <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
-          <p class="binder-swipe-tip">Tap owned card to add/remove (max 10, up to 2× dupes) · Tap <strong>i</strong> to inspect · Swipe to turn page</p>
+          <p class="binder-swipe-tip">Tap owned card to add/remove (max 10, up to 2× dupes) · Build <strong>4+ same archetype</strong> for hype combos · Tap <strong>i</strong> for all 4 slots</p>
         </section>
       `;
 
@@ -347,10 +355,10 @@
         } else if (i === justAdded) {
           chip.classList.add('anim-pill-land');
         }
-        const aff = CD.AFFINITIES[card.affinity];
-        chip.style.borderColor = aff.color;
-        chip.title = `Remove ${card.name} from deck`;
-        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card.rarityTier)}</span><span class="dt-name">${card.name}</span><span class="dt-x">×</span>`;
+        const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
+        chip.style.borderColor = arch.color;
+        chip.title = `Remove ${card.name} (${arch.label}) from deck`;
+        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card.rarityTier)}</span><span class="dt-arch">${arch.icon}</span><span class="dt-name">${card.name}</span><span class="dt-x">×</span>`;
         chip.addEventListener('click', () => {
           if (s.deck.length <= 6 || chip.dataset.removing) return;
           chip.dataset.removing = '1';
@@ -436,18 +444,34 @@
       container.querySelectorAll('[data-rar]').forEach(b => {
         b.addEventListener('click', () => { SFX.playClick(); this.binderRarity = b.dataset.rar; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
       });
+      container.querySelectorAll('[data-arch]').forEach(b => {
+        b.addEventListener('click', () => { SFX.playClick(); this.binderArchetype = b.dataset.arch; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
+      });
       container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
-        const sorted = CD.CARD_CATALOG
+        const owned = CD.CARD_CATALOG
           .filter(c => (s.collection[c.id] || 0) > 0)
           .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0));
+        // Score each archetype by top 6 owned cards so Auto-Build builds a coherent combo engine!
+        const archFocus = this.binderArchetype !== 'all' ? this.binderArchetype : (() => {
+          let bestArch = 'tempo', bestScore = -1;
+          CE.ARCHETYPE_LIST.forEach(a => {
+            const top = owned.filter(c => c.archetype === a.key).slice(0, 6);
+            const sc = top.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
+            if (top.length >= 3 && sc > bestScore) { bestScore = sc; bestArch = a.key; }
+          });
+          return bestArch;
+        })();
+        const prioritized = [
+          ...owned.filter(c => c.archetype === archFocus),
+          ...owned.filter(c => c.archetype !== archFocus),
+        ];
         const nextDeck = [];
-        for (const c of sorted) {
+        for (const c of prioritized) {
           if (nextDeck.length >= 10) break;
           nextDeck.push(c.id);
         }
-        // Fill remaining slots with 2nd copies if owned < 10 unique
-        for (const c of sorted) {
+        for (const c of prioritized) {
           if (nextDeck.length >= 10) break;
           if ((s.collection[c.id] || 0) >= 2) nextDeck.push(c.id);
         }
@@ -484,12 +508,34 @@
       const owned = count > 0;
       const rar = CD.RARITIES[card.rarityTier];
       const aff = CD.AFFINITIES[card.affinity];
+      const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
       const stats = CD.getScaledStats(card, flair);
       const cp = CD.computeCardPower(card, flair);
-      const ab = CE.ABILITIES[card.abilityId] || CE.ABILITIES.iron_guard;
-      const onPlay = CE.ON_PLAY_EFFECTS[card.affinity] || CE.ON_PLAY_EFFECTS.martial;
+      const kitIds = card.kit || ['atk_strike', 'play_war_cry'];
       const baseCost = CE.getBaseCost(card.rarityTier);
       const canFlair = owned && count >= 2 && flair < 3;
+
+      const slotCardsHtml = [0, 1, 2, 3].map(slotIdx => {
+        const slId = kitIds[slotIdx];
+        const sl = slId ? CE.KIT_SLOTS[slId] : null;
+        if (!sl) {
+          const req = slotIdx === 2 ? 'Uncommon (◊◊)+' : 'Double Rare (EX)+';
+          return `<div class="inspect-ability-card is-empty-kit-slot">
+            <div class="ability-head">
+              <span class="ability-trigger">SLOT ${slotIdx + 1}</span>
+              <strong>Empty Slot</strong>
+            </div>
+            <p>Unlocked on ${req} cards.</p>
+          </div>`;
+        }
+        return `<div class="inspect-ability-card tone-${sl.tone}">
+          <div class="ability-head">
+            <span class="ability-trigger">SLOT ${slotIdx + 1} · ${sl.kind}</span>
+            <strong>${sl.icon} ${sl.name}</strong>
+          </div>
+          <p>${sl.full}</p>
+        </div>`;
+      }).join('');
 
       body.innerHTML = `
         <div class="inspect-layout" id="inspectSwipeRoot">
@@ -497,8 +543,9 @@
           <div class="inspect-details">
             <div class="inspect-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
+              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${arch.icon} ${arch.label}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 13)} ${aff.label}</span>
-              <span class="cost-badge-inline" title="Base Energy Cost (Resonance: −1E when matching affinity is on board)">⚡${baseCost}E</span>
+              <span class="cost-badge-inline" title="Base Energy Cost (Match Affinity: −1E)">⚡${baseCost}E</span>
               <span class="set-pill">${card.setNum}</span>
             </div>
             <h2 class="inspect-title">${card.name}</h2>
@@ -513,40 +560,8 @@
             </div>
 
             <div class="inspect-section">
-              <h4>On-Play Combo · ${aff.label}</h4>
-              <div class="inspect-ability-card tone-${onPlay.tone}">
-                <div class="ability-head">
-                  <span class="ability-trigger">ON PLAY</span>
-                  <strong>${onPlay.name}</strong>
-                  <span class="ability-die-req">${baseCost > 1 ? `−1E w/ ${aff.label}` : '1E Base'}</span>
-                </div>
-                <p>${onPlay.desc}</p>
-              </div>
-            </div>
-
-            <div class="inspect-section">
-              <h4>Ability</h4>
-              <div class="inspect-ability-card tone-${ab.tone}">
-                <div class="ability-head">
-                  <span class="ability-trigger">${ab.trigger}</span>
-                  <strong>${ab.name}</strong>
-                  <span class="ability-die-req">${ab.diceRule}</span>
-                </div>
-                <p>${ab.fullText}</p>
-              </div>
-            </div>
-
-            <div class="inspect-section">
-              <h4>Moves (1d6)</h4>
-              <ul class="inspect-moves">
-                ${card.moves.map((mName, idx) => {
-                  const def = CE.MOVES[mName] || { name: mName, mult: 1, shortDesc: '' };
-                  return `<li>
-                    <span><span class="move-die-tag ${idx === 1 ? 'is-sig' : ''}">${idx === 0 ? '1–3' : '4–6'}</span> <strong>${def.name}</strong></span>
-                    <span class="mono">~${Math.round(stats.atk * def.mult)} · ${def.shortDesc}</span>
-                  </li>`;
-                }).join('')}
-              </ul>
+              <h4>4-Slot Kit (${kitIds.length}/4 Filled) · ${arch.pitch}</h4>
+              <div class="inspect-kit-grid">${slotCardsHtml}</div>
             </div>
 
             <div class="inspect-actions">

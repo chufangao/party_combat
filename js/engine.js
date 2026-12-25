@@ -1,9 +1,11 @@
 /* =================================================================
-   Pocket Arena — Slay the Spire × Pokémon Pocket Dice Engine
-   Stats:   HP, ATK, DEF, SPD
-   Deck:    10-card deck, Energy (3 + Fate d6), Resonance discounts,
-            On-Play Affinity effects, Combo Cast (full board), Combo Surge!
-   RNG:     100% dice-based via rollDie(sides) & roll2d6().
+   Pocket Arena — 10v10 Deck Duel & Generalized 4-Slot Kit Engine
+   Archetypes: Venom Catalyst · Fortress Slam · Arcane Storm
+               Crit Blender · Burn Detonate · Immortal Drain
+   Card Kits:  Up to 4 generalized slots (1 ATK + PLAY + TRIGGER + ULT)
+   Economy:    10-card deck vs 10-card deck, Hand Flush, Pitch 1×/turn,
+               Pin/Retain 1 card, First to 3★ KOs!
+   RNG:        100% dice-based via rollDie(sides) & roll2d6().
    ================================================================= */
 (function (global) {
   'use strict';
@@ -51,6 +53,17 @@
     return WEAKNESS_MAP[defAffinity] === atkAffinity;
   }
 
+  // ---------- 6 YouTube-Thumbnail-Hype Archetypes ----------
+  const ARCHETYPES = {
+    venom:   { key: 'venom',   label: 'Venom Catalyst', shortLabel: 'Venom',   icon: '☠',  color: '#2E7A56', soft: '#DCECE4', pitch: 'Stack Poison → ×2 Catalyst → Plague Detonate' },
+    bastion: { key: 'bastion', label: 'Fortress Slam',  shortLabel: 'Bastion', icon: '⛨',  color: '#2B5B9E', soft: '#DDE6F2', pitch: 'Barricade Shield → ×2 Entrench → Body Slam' },
+    storm:   { key: 'storm',   label: 'Arcane Storm',   shortLabel: 'Storm',   icon: '⚡',  color: '#6E427A', soft: '#ECE2F2', pitch: 'Draw +2 & Mana Surge → Storm Conduit → Overdrive' },
+    tempo:   { key: 'tempo',   label: 'Crit Blender',   shortLabel: 'Tempo',   icon: '⚔',  color: '#C43E2F', soft: '#F4DFDC', pitch: 'Multi-Hit Flurry + Mark + Loaded Dice → Blade Tempest' },
+    inferno: { key: 'inferno', label: 'Burn Detonate',  shortLabel: 'Inferno', icon: '🔥', color: '#B8441E', soft: '#F6E2D8', pitch: 'Stack Burn + Berserk Fury → Combust Supernova' },
+    eclipse: { key: 'eclipse', label: 'Immortal Drain', shortLabel: 'Eclipse', icon: '🩸', color: '#8E2430', soft: '#F0DADF', pitch: 'Soul Siphon + Overheal→Shield → Eclipse Harvest' },
+  };
+  const ARCHETYPE_LIST = Object.values(ARCHETYPES);
+
   // ---------- Energy Costs & Resonance Discount ----------
   function getBaseCost(rarityTier) {
     if (rarityTier <= 1) return 1;
@@ -71,17 +84,6 @@
     return { die, bonus, total: 3 + bonus };
   }
 
-  // ---------- On-Play Affinity Combo Effects ----------
-  const ON_PLAY_EFFECTS = {
-    martial:  { name: 'War Cry',     short: '+5 All ATK',      desc: 'Buffs all friendly board cards with +5 ATK.', tone: 'buff' },
-    arcane:   { name: 'Insight',     short: 'Draw +1',         desc: 'Immediately draw 1 extra card from your deck.', tone: 'magic' },
-    venom:    { name: 'Venom Mist',  short: 'Poison Foe',      desc: 'Poisons the opposite (or nearest) enemy (−10% HP/turn).', tone: 'poison' },
-    radiant:  { name: 'Sun Ward',    short: '+18 ⛨ & +10 HP',  desc: 'Grants +18 Shield & heals +10 HP on your lowest-HP board ally.', tone: 'gold' },
-    infernal: { name: 'Ember Burst', short: '14 DMG +4 ATK',   desc: 'Deals 14 instant fire DMG to foe & +4 ATK (all allies on Combo Cast).', tone: 'crit' },
-    colossal: { name: 'Bastion',     short: '+18/+10 Shield',  desc: 'Deploy: +18 self & +10 adj. Shield. Combo Cast: +14 Shield to all allies.', tone: 'shield' },
-    draconic: { name: 'Sky Dive',    short: 'Free 65% Hit',    desc: 'Immediately strikes opposite/nearest foe for 65% ATK.', tone: 'crit' },
-  };
-
   // ---------- Clean 2d6 Attack Roll Brackets ----------
   function eval2d6(total, highCrit = false) {
     const critMin = highCrit ? 10 : 11;
@@ -92,53 +94,71 @@
     return                       { mult: 1.50, label: 'CRITICAL', tone: 'crit',   isCrit: true,  isFumble: false };
   }
 
-  // ---------- Move Catalog (1–3 Basic, 4–6 Signature) ----------
-  const MOVES = {
-    'Quick Strike':   { name: 'Quick Strike',   mult: 1.00, isMagic: false, effect: 'none',      shortDesc: 'Steady physical blow.' },
-    'Arcane Bolt':    { name: 'Arcane Bolt',    mult: 1.00, isMagic: true,  effect: 'none',      shortDesc: 'Steady arcane pulse.' },
-    'Shield Bash':    { name: 'Shield Bash',    mult: 0.90, isMagic: false, effect: 'guard',     shortDesc: 'Next hit taken −20%.' },
-    'Venom Dart':     { name: 'Venom Dart',     mult: 0.85, isMagic: false, effect: 'poison',    shortDesc: '1d6 (4+): Poison foe.' },
-    'Radiant Spark':  { name: 'Radiant Spark',  mult: 1.00, isMagic: true,  effect: 'none',      shortDesc: 'Crisp beam of dawn.' },
-    'Ember Claw':     { name: 'Ember Claw',     mult: 1.05, isMagic: false, effect: 'none',      shortDesc: 'Scorching slash.' },
-    'Stone Fist':     { name: 'Stone Fist',     mult: 1.00, isMagic: false, effect: 'none',      shortDesc: 'Heavy granite punch.' },
-    'Jade Fang':      { name: 'Jade Fang',      mult: 1.00, isMagic: true,  effect: 'none',      shortDesc: 'Swift draconic bite.' },
+  // ---------- Generalized 4-Slot Kit Module Library ----------
+  // Each card carries 2 (T1), 3 (T2–3), or 4 (T4–6) generalized slots.
+  // Slot 0 is ALWAYS an ATK slot (takes 1 slot).
+  const KIT_SLOTS = {
+    // ===== ATK SLOTS (Slot 1 — every attack takes 1 slot) =====
+    atk_strike:      { id: 'atk_strike',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Quick Strike',   short: '1× 100% ATK',                 full: 'Reliable single physical strike for 100% ATK.',                          tone: 'atk',    mult: 1.00, hits: 1, isMagic: false },
+    atk_twin:        { id: 'atk_twin',        kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Twin Slash',     short: '2× 62% ATK',                  full: 'Strikes TWICE for 62% ATK each — scales massively with flat ATK buffs!', tone: 'atk',    mult: 0.62, hits: 2, isMagic: false },
+    atk_flurry:      { id: 'atk_flurry',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Blade Flurry',   short: '3× 48% ATK',                  full: 'Unleashes 3 rapid hits for 48% ATK each — shreds shields & triggers!',   tone: 'crit',   mult: 0.48, hits: 3, isMagic: false },
+    atk_execute:     { id: 'atk_execute',     kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Reaper’s Edge',  short: '102% (×1.6 <50% HP)',         full: 'Deals 102% ATK, jumping to ×1.6 damage if target is below 50% HP.',      tone: 'crit',   mult: 1.02, hits: 1, isMagic: false, executeMult: 1.60 },
+    atk_venom:       { id: 'atk_venom',       kind: 'ATK', archetype: 'venom',   icon: '☠',  name: 'Venom Fang',     short: '84% +4 Poison',               full: 'Physical bite dealing 84% ATK and stacking +4 Poison on target.',        tone: 'poison', mult: 0.84, hits: 1, isMagic: false, poisonAdd: 4 },
+    atk_plague_bolt: { id: 'atk_plague_bolt', kind: 'ATK', archetype: 'venom',   icon: '☠',  name: 'Plague Bolt',    short: '85% +3/+2 PSN splash',        full: 'Arcane toxin bolt: +3 Poison on target and +2 Poison to adjacent foes.', tone: 'poison', mult: 0.85, hits: 1, isMagic: true,  poisonAdd: 3, poisonSplash: 2 },
+    atk_shield_slam: { id: 'atk_shield_slam', kind: 'ATK', archetype: 'bastion', icon: '⛨',  name: 'Body Slam',      short: '72% + 100% Shield DMG',       full: 'Slams with your defense: adds 100% of current Shield as bonus damage!',  tone: 'shield', mult: 0.72, hits: 1, isMagic: false, shieldSlamPct: 1.0 },
+    atk_ember:       { id: 'atk_ember',       kind: 'ATK', archetype: 'inferno', icon: '🔥', name: 'Ember Claw',     short: '94% +3 Burn',                 full: 'Scorching slash dealing 94% ATK and stacking +3 Burn on target.',        tone: 'crit',   mult: 0.94, hits: 1, isMagic: false, burnAdd: 3 },
+    atk_hellfire:    { id: 'atk_hellfire',    kind: 'ATK', archetype: 'inferno', icon: '🔥', name: 'Inferno Cleave', short: '110% +4 Burn +40% splash',    full: 'Blazing cleave: +4 Burn and 40% splash damage to adjacent foes.',        tone: 'crit',   mult: 1.10, hits: 1, isMagic: false, burnAdd: 4, splashPct: 0.40 },
+    atk_arcane:      { id: 'atk_arcane',      kind: 'ATK', archetype: 'storm',   icon: '⚡', name: 'Arcane Bolt',    short: '92% +5/Storm',                full: 'Magic pulse dealing 92% ATK plus +5 DMG per card played this turn.',     tone: 'magic',  mult: 0.92, hits: 1, isMagic: true,  stormDmgPer: 5 },
+    atk_starfall:    { id: 'atk_starfall',    kind: 'ATK', archetype: 'storm',   icon: '⚡', name: 'Starfall Storm', short: '102% +8/Storm (Crit 10+)',    full: 'Magic storm bolt: +8 DMG per Storm count, crits on 2d6 10–12!',          tone: 'magic',  mult: 1.02, hits: 1, isMagic: true,  stormDmgPer: 8, highCrit: true },
+    atk_siphon:      { id: 'atk_siphon',      kind: 'ATK', archetype: 'eclipse', icon: '🩸', name: 'Soul Siphon',    short: '95% · Drain 45%',             full: 'Strikes for 95% ATK and heals 45% of damage dealt (Overheal→Shield).',   tone: 'heal',   mult: 0.95, hits: 1, isMagic: false, drainPct: 0.45 },
+    atk_radiant:     { id: 'atk_radiant',     kind: 'ATK', archetype: 'eclipse', icon: '🩸', name: 'Holy Lance',     short: '98% · Heal lowest 30%',       full: 'Radiant beam healing your lowest-HP ally for 30% of damage dealt.',      tone: 'gold',   mult: 0.98, hits: 1, isMagic: true,  healLowestPct: 0.30 },
+    atk_draco:       { id: 'atk_draco',       kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Draco Tempest',  short: '112% · Crit 10–12',           full: 'Jade lightning strike for 112% ATK; crits on 2d6 10–12!',                tone: 'crit',   mult: 1.12, hits: 1, isMagic: true,  highCrit: true },
 
-    'Heavy Cleave':   { name: 'Heavy Cleave',   mult: 1.32, isMagic: false, effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
-    'Siphon Strike':  { name: 'Siphon Strike',  mult: 1.12, isMagic: false, effect: 'lifesteal', shortDesc: 'Heals 30% of DMG dealt.' },
-    'Starfall Blast': { name: 'Starfall Blast', mult: 1.28, isMagic: true,  effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
-    'Plague Flask':   { name: 'Plague Flask',   mult: 1.05, isMagic: true,  effect: 'poison',    shortDesc: '1d6 (4+): Poison foe.' },
-    'Reckless Rush':  { name: 'Reckless Rush',  mult: 1.42, isMagic: false, effect: 'recoil',    shortDesc: 'Huge blow; −10% recoil.' },
-    'Holy Lance':     { name: 'Holy Lance',     mult: 1.24, isMagic: true,  effect: 'lifesteal', shortDesc: 'Heals 30% of DMG dealt.' },
-    'Hellfire Slam':  { name: 'Hellfire Slam',  mult: 1.38, isMagic: false, effect: 'recoil',    shortDesc: 'Fierce slam; −10% recoil.' },
-    'Titan Crash':    { name: 'Titan Crash',    mult: 1.35, isMagic: false, effect: 'guard',     shortDesc: 'Crushing hit; −20% next.' },
-    'Draco Tempest':  { name: 'Draco Tempest',  mult: 1.36, isMagic: true,  effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
-    'Crown Judgment': { name: 'Crown Judgment', mult: 1.38, isMagic: true,  effect: 'lifesteal', shortDesc: 'Heals 30% of DMG dealt.' },
-    'Eclipse Ruin':   { name: 'Eclipse Ruin',   mult: 1.40, isMagic: true,  effect: 'highCrit',  shortDesc: 'Crits on 10–12 (2d6).' },
+    // ===== PLAY SLOTS (Trigger on Deploy AND Combo Cast!) =====
+    play_catalyst:     { id: 'play_catalyst',     kind: 'PLAY', archetype: 'venom',   icon: '☠',  name: 'Catalyst',       short: '×2 Foe Poison (or +3)',   full: 'DOUBLES target enemy’s Poison (cap +80). If 0 Poison, applies +3 Poison.',  tone: 'poison' },
+    play_fumes:        { id: 'play_fumes',        kind: 'PLAY', archetype: 'venom',   icon: '☠',  name: 'Noxious Fumes',  short: '+4 Poison ALL foes',      full: 'Spreads +4 Poison stacks to every living enemy card on the board.',          tone: 'poison' },
+    play_fortify:      { id: 'play_fortify',      kind: 'PLAY', archetype: 'bastion', icon: '⛨',  name: 'Fortify Wall',   short: '+22 ⛨ (+10 adj.)',        full: 'Deploy: +22 Shield self & +10 adj. Combo Cast: +16 Shield to ALL allies.',   tone: 'shield' },
+    play_entrench:     { id: 'play_entrench',     kind: 'PLAY', archetype: 'bastion', icon: '⛨',  name: 'Entrench',       short: '×2 Top Ally ⛨ (or +24)',  full: 'DOUBLES your highest-Shield ally’s Shield (cap +100), or grants +24 ⛨.',     tone: 'shield' },
+    play_spark_draw:   { id: 'play_spark_draw',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', name: 'Arcane Insight', short: 'Draw +2 Cards',           full: 'Draws 2 extra cards immediately — powers massive Storm chains!',             tone: 'magic' },
+    play_overcharge:   { id: 'play_overcharge',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', name: 'Mana Surge',     short: '+1⚡ & Draw +1',           full: 'Grants +1 immediate Energy AND draws +1 card from your deck!',               tone: 'magic' },
+    play_war_cry:      { id: 'play_war_cry',      kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'War Cry',        short: '+7 All Ally ATK',         full: 'Grants +7 ATK this turn to every living ally card on your board.',           tone: 'buff' },
+    play_mark:         { id: 'play_mark',         kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'Hunter’s Mark',  short: 'Vuln ×1.4 (2t)',          full: 'Marks opposite/nearest foe Vulnerable (takes +40% DMG for 2 turns).',        tone: 'crit' },
+    play_sky_dive:     { id: 'play_sky_dive',     kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'Sky Dive',       short: 'Free 75% Hit',            full: 'Immediately dives opposite/nearest foe for 75% ATK damage!',                 tone: 'crit' },
+    play_ignite:       { id: 'play_ignite',       kind: 'PLAY', archetype: 'inferno', icon: '🔥', name: 'Pyre Ignite',    short: '12 DMG +5 Burn',          full: 'Deals 12 instant fire DMG and stacks +5 Burn on opposite/nearest foe.',      tone: 'crit' },
+    play_combust:      { id: 'play_combust',      kind: 'PLAY', archetype: 'inferno', icon: '🔥', name: 'Combust!',       short: 'Explode Burn ×3',         full: 'Immediately detonates ALL Burn on enemy board for Burn ×3 DMG (keeps Burn).',tone: 'crit' },
+    play_sanctuary:    { id: 'play_sanctuary',    kind: 'PLAY', archetype: 'eclipse', icon: '🩸', name: 'Sun Sanctuary',  short: '+22 HP (Overheal→⛨)',     full: 'Heals lowest-HP ally +22 HP; 100% of Overheal converts into Shield!',        tone: 'gold' },
+    play_blood_ritual: { id: 'play_blood_ritual', kind: 'PLAY', archetype: 'eclipse', icon: '🩸', name: 'Blood Ritual',   short: '−10 HP → +2⚡ +6 ATK',    full: 'Pays 10 HP from healthiest ally for +2 Energy & +6 ATK to the board!',       tone: 'crit' },
+
+    // ===== TRIGGER SLOTS (Tier 2+ Passives & Dice Combat Triggers) =====
+    trg_toxic_aura:  { id: 'trg_toxic_aura',  kind: 'TRIGGER', archetype: 'venom',   icon: '☠',  name: 'Toxic Aura',     short: 'd6 3+: +3 Poison',         full: 'On hit, rolls 1d6. On 3–6, adds +3 extra Poison stacks to the target.',     tone: 'poison', dieMin: 3 },
+    trg_barricade:   { id: 'trg_barricade',   kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Barricade',      short: 'No ⛨ decay · −20% DMG',    full: 'Shield NEVER decays at round end, and all incoming damage is −20%.',        tone: 'shield' },
+    trg_thorns:      { id: 'trg_thorns',      kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Iron Thorns',    short: 'Reflect 10 + 30% ⛨',       full: 'Whenever hit, reflects 10 + 30% of current Shield back at the attacker.',   tone: 'shield' },
+    trg_counter:     { id: 'trg_counter',     kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Counter Ward',   short: 'd6 4+: Halve & Reflect',   full: 'When hit, rolls 1d6. On 4–6, halves hit and reflects 50% back.',            tone: 'shield', dieMin: 4 },
+    trg_storm_zap:   { id: 'trg_storm_zap',   kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', name: 'Storm Conduit',  short: 'Any Play: 8 Zap',          full: 'Every time you play ANY card, zaps a dice-picked enemy for 8 DMG!',         tone: 'magic' },
+    trg_mirror:      { id: 'trg_mirror',      kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', name: 'Mirror Echo',    short: 'd6 3+: Copy Foe Slot',     full: 'On deploy, rolls 1d6. On 3–6, copies an enemy’s strongest TRIGGER/ULT!',    tone: 'magic',  dieMin: 3 },
+    trg_loaded_dice: { id: 'trg_loaded_dice', kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  name: 'Loaded Dice',    short: '+2 on 2d6 Rolls',          full: 'Adds +2 to every 2d6 attack roll (max 12) — crits on almost everything!',   tone: 'gold' },
+    trg_windstep:    { id: 'trg_windstep',    kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  name: 'Windstep',       short: 'd6 5+: Bonus Strike',      full: 'After attacking, rolls 1d6. On 5–6, strikes again immediately (max 1).',    tone: 'spd',    dieMin: 5 },
+    trg_fury:        { id: 'trg_fury',        kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', name: 'Berserk Fury',   short: '+5 ATK/hit (max +30)',     full: 'On attack or taking damage, permanently gains +5 ATK (up to +30).',         tone: 'buff' },
+    trg_wildfire:    { id: 'trg_wildfire',    kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', name: 'Wildfire',       short: 'Turn: +2 Burn ALL foes',   full: 'At start of its turn, spreads +2 Burn to every living enemy card.',         tone: 'crit' },
+    trg_overheal:    { id: 'trg_overheal',    kind: 'TRIGGER', archetype: 'eclipse', icon: '🩸', name: 'Immortal Drain', short: 'Mend 12% · Overheal→⛨',    full: 'Start of turn heals 12% Max HP; 100% of Overheal converts into Shield!',    tone: 'heal' },
+
+    // ===== ULT SLOTS (Tier 4 EX / Tier 5 ★ / Tier 6 👑 — 4th-Slot Build-Around Payoffs) =====
+    ult_plague_burst:   { id: 'ult_plague_burst',   kind: 'ULT', archetype: 'venom',   icon: '☠',  name: 'Plague Detonate', short: '+5/PSN · Spread on KO',   full: 'Deals +5 DMG per Poison stack on target. On KO, spreads half Poison adj.!', tone: 'poison' },
+    ult_fortress_slam:  { id: 'ult_fortress_slam',  kind: 'ULT', archetype: 'bastion', icon: '⛨',  name: 'Fortress Cannon', short: 'Post-hit: 55% Team ⛨',    full: 'After attacking, blasts lowest-HP foe for 55% of your TEAM’s total Shield!',tone: 'shield' },
+    ult_infinite_storm: { id: 'ult_infinite_storm', kind: 'ULT', archetype: 'storm',   icon: '⚡', name: 'Storm Overdrive', short: 'Storm 3+: ×2 +8/Storm',   full: 'If Storm ≥ 3 this turn, strikes TWICE with +8 DMG per Storm stack!',        tone: 'magic' },
+    ult_crit_blender:   { id: 'ult_crit_blender',   kind: 'ULT', archetype: 'tempo',   icon: '⚔',  name: 'Blade Tempest',   short: 'Crit: +1⚡ & Free Hit',    full: 'Every Critical Hit grants +1 Energy next turn AND an instant bonus strike!',tone: 'crit' },
+    ult_supernova:      { id: 'ult_supernova',      kind: 'ULT', archetype: 'inferno', icon: '🔥', name: 'Solar Supernova', short: '×2 Burn · Boom ≥8',       full: 'Doubles target’s Burn on hit; if Burn ≥ 8, immediately detonates Burn×2!',  tone: 'crit' },
+    ult_soul_harvest:   { id: 'ult_soul_harvest',   kind: 'ULT', archetype: 'eclipse', icon: '🩸', name: 'Eclipse Harvest', short: 'KO: +10 ATK +20 HP +35',  full: 'On any KO, permanently gains +10 ATK, +20 Max HP, and heals +35 (→⛨)!',    tone: 'gold' },
   };
 
-  // ---------- 11 Clear Named Abilities ----------
-  const ABILITIES = {
-    iron_guard:    { id: 'iron_guard',    name: 'Iron Guard',    trigger: 'DEFEND', diceRule: 'Always',   shortText: 'Take −25% DMG.',               fullText: 'Stalwart plating reduces all incoming attack damage by 25%.', tone: 'shield' },
-    battle_fury:   { id: 'battle_fury',   name: 'Battle Fury',   trigger: 'TURN',   diceRule: 'Always',   shortText: '+4 ATK on hit (max +16).',     fullText: 'After attacking, permanently gains +4 ATK for the battle (up to +16).', tone: 'buff' },
-    mend:          { id: 'mend',          name: 'Mend',          trigger: 'TURN',   diceRule: 'Always',   shortText: 'Heal 12% Max HP.',             fullText: 'At the start of its turn, restores 12% of its Maximum HP.', tone: 'heal' },
-    venom_fang:    { id: 'venom_fang',    name: 'Venom Fang',    trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Poison foe.',        fullText: 'After landing a hit, rolls 1d6. On 4–6, inflicts Poison (−10% HP/turn).', tone: 'poison' },
-    windstep:      { id: 'windstep',      name: 'Windstep',      trigger: 'TURN',   diceRule: '1d6: 5+',  shortText: '1d6 (5+): Bonus strike!',      fullText: 'After attacking, rolls 1d6. On 5–6, strikes again immediately (max 1 bonus).', tone: 'spd' },
-    mirror_mask:   { id: 'mirror_mask',   name: 'Mirror Mask',   trigger: 'START',  diceRule: '1d6: 3+',  shortText: '1d6 (3+): Copy foe Ability.',  fullText: 'On deploy, rolls 1d6. On 3–6, copies an enemy’s Ability.', tone: 'magic' },
-    counter_ward:  { id: 'counter_ward',  name: 'Counter Ward',  trigger: 'DEFEND', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Reflect 50% hit.',   fullText: 'When hit, rolls 1d6. On 4–6, cuts hit in half and reflects 50% back.', tone: 'shield' },
-    titan_shell:   { id: 'titan_shell',   name: 'Titan Shell',   trigger: 'START',  diceRule: 'Always',   shortText: '25% Max HP Shield.',           fullText: 'On deploy, raises a Stone Shield equal to 25% of Maximum HP.', tone: 'shield' },
-    dragon_breath: { id: 'dragon_breath', name: 'Dragon Breath', trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): +35% fire DMG.',     fullText: 'When attacking, rolls 1d6. On 4–6, scorching flames add +35% DMG.', tone: 'crit' },
-    divine_aegis:  { id: 'divine_aegis',  name: 'Divine Aegis',  trigger: 'START',  diceRule: 'Always',   shortText: '+15% ATK/DEF; heal on KO.',    fullText: 'On deploy, boosts ATK & DEF +15%. Restores 20% Max HP upon a KO.', tone: 'gold' },
-    eclipse_drain: { id: 'eclipse_drain', name: 'Eclipse Drain', trigger: 'ON HIT', diceRule: '1d6: 4+',  shortText: '1d6 (4+): Drain 30%, +3 ATK.', fullText: 'After landing a hit, rolls 1d6. On 4–6, drains 30% DMG as HP and +3 ATK.', tone: 'crit' },
-  };
-
-  // ---------- 4-Stat Board Entity (with Shield & Statuses) ----------
+  // ---------- 4-Stat Board Entity (with Generalized 2–4 Slot Kit & Status Stacks) ----------
   let entitySeq = 0;
 
   class Entity {
     constructor({
       name = 'Contender', hp = 100, atk = 34, def = 10, spd = 10,
-      moves = ['Quick Strike', 'Heavy Cleave'],
-      abilityId = 'iron_guard',
+      kit = ['atk_strike', 'play_war_cry'],
+      archetype = 'tempo',
       cardId = null, rarityTier = 1, affinity = 'martial', artKey = 'human', plate = 'std',
     } = {}) {
       this.uid = 'ent_' + (++entitySeq);
@@ -146,6 +166,7 @@
       this.cardId = cardId;
       this.rarityTier = rarityTier;
       this.affinity = affinity;
+      this.archetype = archetype || 'tempo';
       this.artKey = artKey;
       this.plate = plate;
 
@@ -155,33 +176,61 @@
       this.def = Math.round(def);
       this.spd = Math.round(spd);
 
-      this.moves = moves.slice(0, 2);
-      this.baseAbilityId = abilityId;
-      this.activeAbilityId = abilityId;
+      this.kit = Array.isArray(kit) && kit.length ? kit.slice(0, 4) : ['atk_strike', 'play_war_cry'];
+      this.copiedSlotId = null;
 
       this.shield = 0;
       this.maxShield = 0;
-      this.poisoned = false;
-      this.guardReady = false;
+      this.poison = 0;
+      this.burn = 0;
+      this.vulnerable = 0;
       this.furyStacks = 0;
       this.tempAtkBuff = 0;
       this.baseStats = { hp: this.maxHp, atk: this.atk, def: this.def, spd: this.spd };
-    }
-
-    get ability() {
-      return ABILITIES[this.activeAbilityId] || ABILITIES.iron_guard;
     }
 
     get effectiveAtk() {
       return Math.max(1, this.atk + this.tempAtkBuff);
     }
 
+    hasSlot(id) {
+      return this.kit.includes(id);
+    }
+
+    getSlotObjs() {
+      return this.kit.map(id => KIT_SLOTS[id]).filter(Boolean);
+    }
+
+    getAttackSlot() {
+      const found = this.kit.find(id => KIT_SLOTS[id] && KIT_SLOTS[id].kind === 'ATK');
+      return KIT_SLOTS[found] || KIT_SLOTS.atk_strike;
+    }
+
+    getPlaySlot() {
+      const found = this.kit.find(id => KIT_SLOTS[id] && KIT_SLOTS[id].kind === 'PLAY');
+      return KIT_SLOTS[found] || KIT_SLOTS.play_war_cry;
+    }
+
     addShield(amount) {
       const amt = Math.max(0, Math.round(amount));
       if (amt <= 0) return 0;
       this.shield += amt;
-      this.maxShield = Math.max(this.maxShield, this.shield, Math.round(this.maxHp * 0.25));
+      this.maxShield = Math.max(this.maxShield, this.shield, Math.round(this.maxHp * 0.35));
       return amt;
+    }
+
+    healWithOverheal(amount, allowOverheal = false) {
+      const amt = Math.max(0, Math.round(amount));
+      if (amt <= 0 || this.hp <= 0) return { healed: 0, shielded: 0 };
+      const missing = Math.max(0, this.maxHp - this.hp);
+      const healed = Math.min(missing, amt);
+      this.hp += healed;
+      const excess = amt - healed;
+      let shielded = 0;
+      if (excess > 0 && (allowOverheal || this.hasSlot('trg_overheal'))) {
+        shielded = this.addShield(excess);
+      }
+      return { healed, shielded };
     }
 
     clearTempBuffs() {
@@ -192,7 +241,7 @@
       return new Entity({
         name: this.name,
         hp: this.maxHp, atk: this.baseStats.atk, def: this.baseStats.def, spd: this.baseStats.spd,
-        moves: this.moves.slice(), abilityId: this.baseAbilityId,
+        kit: this.kit.slice(), archetype: this.archetype,
         cardId: this.cardId, rarityTier: this.rarityTier, affinity: this.affinity,
         artKey: this.artKey, plate: this.plate,
       });
@@ -216,388 +265,804 @@
     return best;
   }
 
-  function previewEnemyIntent(enemy, enemySlotIdx, playerSlots) {
+  function _pickLowestHpSlot(slots) {
+    let bestIdx = -1;
+    let bestRatio = 999;
+    slots.forEach((u, i) => {
+      if (u && u.hp > 0) {
+        const r = u.hp / Math.max(1, u.maxHp);
+        if (r < bestRatio) { bestRatio = r; bestIdx = i; }
+      }
+    });
+    return bestIdx;
+  }
+
+  function _pickHighestShieldSlot(slots) {
+    let bestIdx = -1;
+    let bestSh = 0;
+    slots.forEach((u, i) => {
+      if (u && u.hp > 0 && u.shield > bestSh) {
+        bestSh = u.shield;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }
+
+  function _pickHighestHpSlot(slots) {
+    let bestIdx = -1;
+    let bestHp = 0;
+    slots.forEach((u, i) => {
+      if (u && u.hp > 10 && u.hp > bestHp) {
+        bestHp = u.hp;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }
+
+  function _applyDirectDamage(target, rawDmg, pierceShield = false) {
+    let rem = Math.max(0, Math.round(rawDmg));
+    let shielded = 0;
+    if (!pierceShield && target.shield > 0) {
+      shielded = Math.min(target.shield, rem);
+      target.shield -= shielded;
+      rem -= shielded;
+    }
+    target.hp = Math.max(0, target.hp - rem);
+    return { total: Math.round(rawDmg), hpDmg: rem, shielded };
+  }
+
+  // ---------- Telegraphed Enemy Intent ----------
+  function previewEnemyIntent(enemy, enemySlotIdx, playerSlots, stormCount = 0) {
     if (!enemy || enemy.hp <= 0) return null;
     const tIdx = pickTargetSlot(enemySlotIdx, playerSlots);
     const target = tIdx >= 0 ? playerSlots[tIdx] : null;
     const defVal = target ? target.def : 8;
-    const mult = target && isSuperEffective(enemy.affinity, target.affinity) ? 1.5 : 1.0;
-    const estDmg = Math.max(5, Math.round((enemy.effectiveAtk * 1.15 - defVal) * mult));
+    const atkSlot = enemy.getAttackSlot();
+    const weakMult = target && isSuperEffective(enemy.affinity, target.affinity) ? 1.5 : 1.0;
+    const vulnMult = target && target.vulnerable > 0 ? 1.4 : 1.0;
+    let perHit = enemy.effectiveAtk * atkSlot.mult + (atkSlot.stormDmgPer ? atkSlot.stormDmgPer * stormCount : 0);
+    if (atkSlot.shieldSlamPct) perHit += Math.round(enemy.shield * atkSlot.shieldSlamPct);
+    const estPerHit = Math.max(4, Math.round((perHit - defVal * 0.85) * weakMult * vulnMult));
+    const hits = (atkSlot.hits || 1) + (enemy.hasSlot('ult_infinite_storm') && stormCount >= 3 ? 1 : 0);
+    const totalEst = estPerHit * hits;
+    const prefix = atkSlot.shieldSlamPct ? '⛨' : atkSlot.poisonAdd ? '☠' : atkSlot.burnAdd ? '🔥' : atkSlot.drainPct ? '🩸' : '⚔';
+    const amtLabel = hits > 1 ? `${hits}×${estPerHit}` : `~${totalEst}`;
     return {
       targetSlotIdx: tIdx,
-      estDmg,
-      label: tIdx >= 0 ? `⚔ ~${estDmg} → S${tIdx + 1}` : `⚔ ~${estDmg}`,
-      isSuper: mult > 1,
+      estDmg: totalEst,
+      hits,
+      label: tIdx >= 0 ? `${prefix} ${amtLabel} → S${tIdx + 1}` : `${prefix} ${amtLabel}`,
+      isSuper: weakMult > 1 || vulnMult > 1,
     };
   }
 
-  // ---------- Apply On-Play Affinity Combo Effect (Deploy OR Combo Cast) ----------
-  function applyOnPlayEffect({ actor, effectAffinity, actorSlotIdx = 1, isSupportCast = false, friendlySlots = [], enemySlots = [], drawFn }) {
-    const aff = effectAffinity || actor.affinity;
-    const eff = ON_PLAY_EFFECTS[aff] || ON_PLAY_EFFECTS.martial;
+  // ---------- Execute Generalized PLAY Slot (Deploy OR Combo Cast) ----------
+  function applyPlaySlot({
+    actor, card, actorSlotIdx = 1, isSupportCast = false,
+    friendlySlots = [], enemySlots = [], drawFn, grantEnergyFn,
+  }) {
+    const slotObj = actor ? actor.getPlaySlot() : (card && card.kit ? (card.kit.map(id => KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY') || KIT_SLOTS.play_war_cry) : KIT_SLOTS.play_war_cry);
+    const id = slotObj.id;
     const targetIdx = pickTargetSlot(actorSlotIdx >= 0 ? actorSlotIdx : 1, enemySlots);
     const foe = targetIdx >= 0 ? enemySlots[targetIdx] : null;
-    let detail = eff.short;
-    let instantHit = null;
-    const allySlotsHit = [];
-    let poisonedFoe = false;
-    let drawnCount = 0;
 
-    if (aff === 'martial') {
-      friendlySlots.forEach((u, idx) => {
-        if (u && u.hp > 0) {
-          u.tempAtkBuff += 5;
-          allySlotsHit.push({ slotIdx: idx, kind: 'atk', amount: 5 });
+    let detail = slotObj.short;
+    const allySlotsHit = [];
+    const enemySlotsHit = [];
+    const instantHits = [];
+    const poisonDeltas = [];
+    const burnDeltas = [];
+    let vulnSlotIdx = -1;
+    let drawnCount = 0;
+    let energyGain = 0;
+
+    if (id === 'play_catalyst') {
+      // Pick the foe with highest Poison if available, else opposite/nearest
+      let pIdx = targetIdx;
+      let maxP = 0;
+      enemySlots.forEach((f, i) => {
+        if (f && f.hp > 0 && f.poison > maxP) { maxP = f.poison; pIdx = i; }
+      });
+      const pFoe = pIdx >= 0 ? enemySlots[pIdx] : null;
+      if (pFoe) {
+        if (pFoe.poison > 0) {
+          const added = Math.min(80, pFoe.poison);
+          pFoe.poison += added;
+          poisonDeltas.push({ slotIdx: pIdx, add: added, total: pFoe.poison, doubled: true });
+          detail = `CATALYST ×2! ${pFoe.name} → ☠${pFoe.poison}!`;
+        } else {
+          pFoe.poison += 3;
+          poisonDeltas.push({ slotIdx: pIdx, add: 3, total: pFoe.poison, doubled: false });
+          detail = `+3 Poison → ${pFoe.name} (☠${pFoe.poison})!`;
+        }
+      }
+    } else if (id === 'play_fumes') {
+      enemySlots.forEach((f, i) => {
+        if (f && f.hp > 0) {
+          f.poison += 4;
+          poisonDeltas.push({ slotIdx: i, add: 4, total: f.poison, doubled: false });
         }
       });
-      detail = '+5 ATK to all allies!';
-    } else if (aff === 'arcane') {
+      detail = poisonDeltas.length ? `+4 Poison to ALL foes!` : 'No foes to poison.';
+    } else if (id === 'play_fortify') {
+      if (isSupportCast) {
+        friendlySlots.forEach((u, i) => {
+          if (u && u.hp > 0) {
+            const amt = u.addShield(16);
+            allySlotsHit.push({ slotIdx: i, kind: 'shield', amount: amt });
+          }
+        });
+        detail = '+16 Shield to ALL allies!';
+      } else if (actor) {
+        const selfAmt = actor.addShield(22);
+        if (actorSlotIdx >= 0) allySlotsHit.push({ slotIdx: actorSlotIdx, kind: 'shield', amount: selfAmt });
+        [actorSlotIdx - 1, actorSlotIdx + 1].forEach(i => {
+          if (friendlySlots[i] && friendlySlots[i].hp > 0) {
+            const a = friendlySlots[i].addShield(10);
+            allySlotsHit.push({ slotIdx: i, kind: 'shield', amount: a });
+          }
+        });
+        detail = '+22 Shield (+10 adj.)!';
+      }
+    } else if (id === 'play_entrench') {
+      const topShIdx = _pickHighestShieldSlot(friendlySlots);
+      if (topShIdx >= 0) {
+        const ally = friendlySlots[topShIdx];
+        const add = Math.min(100, ally.shield);
+        ally.addShield(add);
+        allySlotsHit.push({ slotIdx: topShIdx, kind: 'shield', amount: add, doubled: true });
+        detail = `ENTRENCH ×2! ${ally.name} → ⛨${ally.shield}!`;
+      } else {
+        const tIdx = !isSupportCast && actorSlotIdx >= 0 ? actorSlotIdx : _pickLowestHpSlot(friendlySlots);
+        const ally = tIdx >= 0 ? friendlySlots[tIdx] : actor;
+        if (ally) {
+          const add = ally.addShield(24);
+          if (tIdx >= 0) allySlotsHit.push({ slotIdx: tIdx, kind: 'shield', amount: add });
+          detail = `+24 Shield → ${ally.name}!`;
+        }
+      }
+    } else if (id === 'play_spark_draw') {
+      drawnCount = drawFn ? drawFn(2) : 0;
+      detail = drawnCount > 0 ? `Drew +${drawnCount} card${drawnCount > 1 ? 's' : ''}!` : 'Hand full / deck empty.';
+    } else if (id === 'play_overcharge') {
+      energyGain = 1;
+      if (grantEnergyFn) grantEnergyFn(1);
       drawnCount = drawFn ? drawFn(1) : 0;
-      detail = drawnCount > 0 ? 'Drew +1 card!' : 'Deck empty (no draw).';
-    } else if (aff === 'venom' && foe) {
-      foe.poisoned = true;
-      poisonedFoe = true;
-      detail = `Poisoned ${foe.name}!`;
-    } else if (aff === 'radiant') {
-      let lowest = null;
-      let lowestIdx = -1;
-      friendlySlots.forEach((u, idx) => {
-        if (u && u.hp > 0 && (!lowest || (u.hp / u.maxHp) < (lowest.hp / lowest.maxHp))) {
-          lowest = u;
-          lowestIdx = idx;
+      detail = drawnCount > 0 ? '+1⚡ Energy & Drew +1!' : '+1⚡ Energy!';
+    } else if (id === 'play_war_cry') {
+      friendlySlots.forEach((u, i) => {
+        if (u && u.hp > 0) {
+          u.tempAtkBuff += 7;
+          allySlotsHit.push({ slotIdx: i, kind: 'atk', amount: 7 });
         }
       });
-      if (!lowest) { lowest = actor; lowestIdx = actorSlotIdx; }
-      if (lowest) {
-        lowest.addShield(18);
-        const healAmt = Math.min(lowest.maxHp - lowest.hp, 10);
-        if (healAmt > 0) lowest.hp += healAmt;
-        if (lowestIdx >= 0) {
-          allySlotsHit.push({ slotIdx: lowestIdx, kind: 'shield', amount: 18 });
-          if (healAmt > 0) allySlotsHit.push({ slotIdx: lowestIdx, kind: 'heal', amount: healAmt });
+      detail = '+7 ATK to all allies!';
+    } else if (id === 'play_mark' && foe) {
+      foe.vulnerable = Math.max(foe.vulnerable, 2);
+      vulnSlotIdx = targetIdx;
+      enemySlotsHit.push(targetIdx);
+      detail = `${foe.name} Vulnerable (×1.4 DMG)!`;
+    } else if (id === 'play_sky_dive' && foe && actor) {
+      const weak = isSuperEffective(actor.affinity, foe.affinity) ? 1.5 : 1.0;
+      const vuln = foe.vulnerable > 0 ? 1.4 : 1.0;
+      const raw = Math.max(8, Math.round((actor.effectiveAtk * 0.75 - foe.def * 0.45) * weak * vuln));
+      const dRes = _applyDirectDamage(foe, raw, false);
+      instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: false });
+      enemySlotsHit.push(targetIdx);
+      detail = `Sky Dive ${dRes.total} DMG → ${foe.name}!`;
+    } else if (id === 'play_ignite' && foe) {
+      const dRes = _applyDirectDamage(foe, 12, false);
+      foe.burn += 5;
+      instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: true });
+      burnDeltas.push({ slotIdx: targetIdx, add: 5, total: foe.burn });
+      enemySlotsHit.push(targetIdx);
+      detail = `12 Fire DMG +5 Burn → ${foe.name}!`;
+    } else if (id === 'play_combust') {
+      let totalBoom = 0;
+      enemySlots.forEach((f, i) => {
+        if (f && f.hp > 0 && f.burn > 0) {
+          const boomDmg = f.burn * 3;
+          const dRes = _applyDirectDamage(f, boomDmg, false);
+          totalBoom += dRes.total;
+          instantHits.push({ targetSlotIdx: i, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: true });
+          enemySlotsHit.push(i);
         }
-        detail = healAmt > 0 ? `+18 ⛨ & +${healAmt} HP → ${lowest.name}!` : `+18 ⛨ → ${lowest.name}!`;
+      });
+      if (totalBoom > 0) {
+        detail = `COMBUST! ${totalBoom} total Burn DMG!`;
+      } else if (foe) {
+        foe.burn += 5;
+        burnDeltas.push({ slotIdx: targetIdx, add: 5, total: foe.burn });
+        detail = `No Burn yet → +5 Burn on ${foe.name}!`;
       }
-    } else if (aff === 'infernal') {
-      if (isSupportCast) {
-        friendlySlots.forEach((u, idx) => {
-          if (u && u.hp > 0) {
-            u.tempAtkBuff += 4;
-            allySlotsHit.push({ slotIdx: idx, kind: 'atk', amount: 4 });
-          }
-        });
-      } else {
-        actor.tempAtkBuff += 4;
-        if (actorSlotIdx >= 0) allySlotsHit.push({ slotIdx: actorSlotIdx, kind: 'atk', amount: 4 });
-      }
-      if (foe) {
-        let dmg = 14;
-        if (foe.shield > 0) {
-          const abs = Math.min(foe.shield, dmg);
-          foe.shield -= abs; dmg -= abs;
+    } else if (id === 'play_sanctuary') {
+      const lIdx = _pickLowestHpSlot(friendlySlots);
+      const ally = lIdx >= 0 ? friendlySlots[lIdx] : actor;
+      if (ally) {
+        const res = ally.healWithOverheal(22, true);
+        if (lIdx >= 0) {
+          if (res.healed > 0) allySlotsHit.push({ slotIdx: lIdx, kind: 'heal', amount: res.healed });
+          if (res.shielded > 0) allySlotsHit.push({ slotIdx: lIdx, kind: 'shield', amount: res.shielded });
         }
-        foe.hp = Math.max(0, foe.hp - dmg);
-        instantHit = { targetSlotIdx: targetIdx, dmg: 14, isMagic: true };
-        detail = isSupportCast ? `14 Fire DMG → ${foe.name} (+4 All ATK)!` : `14 Fire DMG → ${foe.name} (+4 ATK)!`;
-      } else {
-        detail = isSupportCast ? '+4 ATK to all allies!' : '+4 ATK!';
+        detail = res.shielded > 0
+          ? `+${res.healed} HP & +${res.shielded} Overheal ⛨ → ${ally.name}!`
+          : `+${res.healed} HP → ${ally.name}!`;
       }
-    } else if (aff === 'colossal') {
-      if (isSupportCast) {
-        friendlySlots.forEach((u, idx) => {
-          if (u && u.hp > 0) {
-            u.addShield(14);
-            allySlotsHit.push({ slotIdx: idx, kind: 'shield', amount: 14 });
-          }
-        });
-        detail = '+14 Shield to all allies!';
-      } else {
-        actor.addShield(18);
-        if (actorSlotIdx >= 0) allySlotsHit.push({ slotIdx: actorSlotIdx, kind: 'shield', amount: 18 });
-        [actorSlotIdx - 1, actorSlotIdx + 1].forEach(idx => {
-          if (friendlySlots[idx] && friendlySlots[idx].hp > 0) {
-            friendlySlots[idx].addShield(10);
-            allySlotsHit.push({ slotIdx: idx, kind: 'shield', amount: 10 });
-          }
-        });
-        detail = '+18 Shield (+10 adj.)!';
+    } else if (id === 'play_blood_ritual') {
+      const hIdx = _pickHighestHpSlot(friendlySlots);
+      const donor = hIdx >= 0 ? friendlySlots[hIdx] : null;
+      if (donor) {
+        donor.hp = Math.max(1, donor.hp - 10);
+        allySlotsHit.push({ slotIdx: hIdx, kind: 'hpCost', amount: 10 });
       }
-    } else if (aff === 'draconic' && foe) {
-      const raw = Math.max(8, Math.round(actor.effectiveAtk * 0.65 - foe.def * 0.5));
-      const weak = isSuperEffective(aff, foe.affinity) ? 1.5 : 1.0;
-      let total = Math.round(raw * weak);
-      let rem = total;
-      if (foe.shield > 0) {
-        const abs = Math.min(foe.shield, rem);
-        foe.shield -= abs; rem -= abs;
-      }
-      foe.hp = Math.max(0, foe.hp - rem);
-      instantHit = { targetSlotIdx: targetIdx, dmg: total, isMagic: false };
-      detail = `Sky Dive ${total} DMG → ${foe.name}!`;
+      energyGain = 2;
+      if (grantEnergyFn) grantEnergyFn(2);
+      friendlySlots.forEach((u, i) => {
+        if (u && u.hp > 0) {
+          u.tempAtkBuff += 6;
+          allySlotsHit.push({ slotIdx: i, kind: 'atk', amount: 6 });
+        }
+      });
+      detail = '−10 HP → +2⚡ & +6 All ATK!';
     }
 
     return {
-      affinity: aff,
-      name: eff.name,
-      short: eff.short,
+      slot: slotObj,
+      slotId: id,
+      archetype: slotObj.archetype,
+      name: slotObj.name,
+      short: slotObj.short,
       detail,
-      tone: eff.tone,
-      instantHit,
+      tone: slotObj.tone,
       allySlotsHit,
-      enemyTargetIdx: targetIdx,
-      poisonedFoe,
+      enemySlotsHit,
+      instantHits,
+      poisonDeltas,
+      burnDeltas,
+      vulnSlotIdx,
       drawnCount,
+      energyGain,
       isSupportCast,
     };
   }
 
-  // ---------- Start / Deploy Abilities ----------
-  function triggerDeployAbility(actor, foeSlots, side) {
-    const ab = actor.ability;
-    const copyableEntries = [];
-    foeSlots.forEach((f, idx) => {
-      if (f && f.hp > 0 && f.baseAbilityId !== 'mirror_mask') {
-        copyableEntries.push({ unit: f, slotIdx: idx });
-      }
+  // ---------- Storm Conduit Trigger (fires on ANY card played) ----------
+  function triggerStormConduits(friendlySlots, enemySlots) {
+    const zaps = [];
+    friendlySlots.forEach((u, srcIdx) => {
+      if (!u || u.hp <= 0 || !u.hasSlot('trg_storm_zap')) return;
+      const aliveFoes = [];
+      enemySlots.forEach((f, fi) => { if (f && f.hp > 0) aliveFoes.push({ unit: f, slotIdx: fi }); });
+      if (!aliveFoes.length) return;
+      const picked = aliveFoes[rollDie(aliveFoes.length) - 1];
+      const dRes = _applyDirectDamage(picked.unit, 8, false);
+      zaps.push({
+        srcSlotIdx: srcIdx,
+        targetSlotIdx: picked.slotIdx,
+        dmg: dRes.total,
+        hpDmg: dRes.hpDmg,
+        shielded: dRes.shielded,
+        actorName: u.name,
+      });
     });
-    if (ab.id === 'mirror_mask') {
-      const die = rollDie(6);
-      if (die >= 3 && copyableEntries.length > 0) {
-        const picked = copyableEntries[rollDie(copyableEntries.length) - 1];
-        actor.activeAbilityId = picked.unit.baseAbilityId;
-        const copied = ABILITIES[actor.activeAbilityId];
-        return {
-          side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
-          trigger: 'START', die, targetVal: 3, succeeded: true, tone: 'magic',
-          copiedFromSlotIdx: picked.slotIdx,
-          summary: `d6=${die} (need 3+) → Copied ${copied.name}!`,
-          toast: `Copied ${copied.name}`,
-        };
-      }
-      return {
-        side, actor, abilityId: 'mirror_mask', abilityName: 'Mirror Mask',
-        trigger: 'START', die, targetVal: 3, succeeded: false, tone: 'muted',
-        copiedFromSlotIdx: -1,
-        summary: `d6=${die} (need 3+) → Missed.`,
-        toast: `Missed (d6=${die})`,
-      };
-    }
-    if (ab.id === 'titan_shell') {
-      const amt = actor.addShield(actor.maxHp * 0.25);
-      return {
-        side, actor, abilityId: ab.id, abilityName: ab.name,
-        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'shield',
-        summary: `Raised +${amt} HP Stone Shield!`,
-        toast: `+${amt} Shield`,
-      };
-    }
-    if (ab.id === 'divine_aegis') {
-      const atkGain = Math.max(2, Math.round(actor.atk * 0.15));
-      const defGain = Math.max(1, Math.round(actor.def * 0.15));
-      actor.atk += atkGain;
-      actor.def += defGain;
-      return {
-        side, actor, abilityId: ab.id, abilityName: ab.name,
-        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'gold',
-        summary: `Blessed +${atkGain} ATK & +${defGain} DEF!`,
-        toast: `+${atkGain} ATK / +${defGain} DEF`,
-      };
-    }
-    return null;
+    return zaps;
   }
 
-  function triggerTurnStart(actor, side) {
-    const events = [];
-    if (actor.poisoned && actor.hp > 0) {
-      const dmg = Math.max(4, Math.round(actor.maxHp * 0.10));
-      actor.hp = Math.max(0, actor.hp - dmg);
-      events.push({ side, actor, kind: 'poison', amount: dmg, tone: 'poison', summary: `Poison ticks for −${dmg} HP.` });
-    }
-    if (actor.hp > 0 && actor.activeAbilityId === 'mend' && actor.hp < actor.maxHp) {
-      const heal = Math.min(actor.maxHp - actor.hp, Math.max(5, Math.round(actor.maxHp * 0.12)));
-      actor.hp += heal;
-      events.push({
-        side, actor, kind: 'ability', abilityId: 'mend', abilityName: 'Mend',
-        trigger: 'TURN', die: null, succeeded: true, amount: heal, tone: 'heal',
-        summary: `Healed +${heal} HP (12% Max).`,
-        toast: `+${heal} HP`,
+  // ---------- Mirror Echo On-Deploy Trigger ----------
+  function triggerMirrorEcho(actor, foeSlots, side) {
+    if (!actor || !actor.hasSlot('trg_mirror')) return null;
+    const die = rollDie(6);
+    const candidates = [];
+    foeSlots.forEach((f, idx) => {
+      if (!f || f.hp <= 0) return;
+      const copyable = f.kit.filter(id => {
+        const s = KIT_SLOTS[id];
+        return s && (s.kind === 'ULT' || s.kind === 'TRIGGER') && id !== 'trg_mirror' && !actor.hasSlot(id);
       });
+      if (copyable.length) {
+        // Prefer ULT over TRIGGER
+        const best = copyable.sort((a, b) => (KIT_SLOTS[b].kind === 'ULT' ? 1 : 0) - (KIT_SLOTS[a].kind === 'ULT' ? 1 : 0))[0];
+        candidates.push({ unit: f, slotIdx: idx, slotId: best });
+      }
+    });
+    if (die >= 3 && candidates.length > 0) {
+      const picked = candidates[rollDie(candidates.length) - 1];
+      const mIdx = actor.kit.indexOf('trg_mirror');
+      if (mIdx >= 0) actor.kit[mIdx] = picked.slotId;
+      actor.copiedSlotId = picked.slotId;
+      const sObj = KIT_SLOTS[picked.slotId];
+      return {
+        side, actor, slotId: 'trg_mirror', name: 'Mirror Echo',
+        die, succeeded: true, tone: 'magic', copiedFromSlotIdx: picked.slotIdx,
+        summary: `d6=${die} (3+) → Copied ${sObj.name}!`,
+        toast: `COPIED ${sObj.name}!`,
+      };
+    }
+    return {
+      side, actor, slotId: 'trg_mirror', name: 'Mirror Echo',
+      die, succeeded: false, tone: 'muted', copiedFromSlotIdx: -1,
+      summary: `d6=${die} (3+) → Missed.`,
+      toast: `Missed (d6=${die})`,
+    };
+  }
+
+  // ---------- Start-of-Fighter-Turn Ticks (Poison, Wildfire, Immortal Drain) ----------
+  function triggerTurnStart(actor, side, enemySlots = []) {
+    const events = [];
+    if (actor.poison > 0 && actor.hp > 0) {
+      const dmg = actor.poison * 3;
+      actor.hp = Math.max(0, actor.hp - dmg);
+      actor.poison = Math.max(0, actor.poison - 1);
+      events.push({ side, actor, kind: 'poison', amount: dmg, remaining: actor.poison, tone: 'poison', summary: `Poison ticks for −${dmg} HP (☠${actor.poison} left).` });
+    }
+    if (actor.hp > 0 && actor.hasSlot('trg_wildfire')) {
+      const hitSlots = [];
+      enemySlots.forEach((f, i) => {
+        if (f && f.hp > 0) {
+          f.burn += 2;
+          hitSlots.push({ slotIdx: i, total: f.burn });
+        }
+      });
+      if (hitSlots.length) {
+        events.push({
+          side, actor, kind: 'wildfire', slotId: 'trg_wildfire', name: 'Wildfire',
+          hitSlots, tone: 'crit', toast: '+2 🔥 ALL!', summary: 'Wildfire scorched all foes (+2 Burn).',
+        });
+      }
+    }
+    if (actor.hp > 0 && actor.hasSlot('trg_overheal')) {
+      const amt = Math.max(6, Math.round(actor.maxHp * 0.12));
+      const res = actor.healWithOverheal(amt, true);
+      if (res.healed > 0 || res.shielded > 0) {
+        events.push({
+          side, actor, kind: 'overheal', slotId: 'trg_overheal', name: 'Immortal Drain',
+          healed: res.healed, shielded: res.shielded, tone: 'heal',
+          toast: res.shielded > 0 ? `+${res.healed} HP / +${res.shielded} ⛨` : `+${res.healed} HP`,
+          summary: `Immortal Drain restored +${res.healed} HP${res.shielded ? ` & +${res.shielded} Overheal ⛨` : ''}.`,
+        });
+      }
     }
     return events;
   }
 
-  function rollMoveChoice(entity) {
-    const die = rollDie(6);
-    const idx = die <= 3 ? 0 : 1;
-    const moveName = entity.moves[idx] || entity.moves[0];
-    return { die, idx, slot: idx === 0 ? 'Basic' : 'Signature', move: MOVES[moveName] || MOVES['Quick Strike'] };
-  }
-
-  function resolveAttack(attacker, defender, attackerSide, defenderSide, forcedMoveChoice = null) {
-    const moveChoice = forcedMoveChoice || rollMoveChoice(attacker);
-    const move = moveChoice.move;
-    const roll = roll2d6();
-    const evalRoll = eval2d6(roll.total, move.effect === 'highCrit');
-
-    const baseDmg = Math.max(5, Math.round(attacker.effectiveAtk * move.mult - defender.def));
-    const weakMult = isSuperEffective(attacker.affinity, defender.affinity) ? 1.5 : 1.0;
-    let dmg = Math.max(3, Math.round(baseDmg * evalRoll.mult * weakMult));
-
+  // ---------- Generalized Multi-Hit & 4-Slot Attack Resolution ----------
+  function resolveAttack(attacker, defender, attackerSide, defenderSide, ctx = {}) {
+    const stormCount = ctx.stormCount || 0;
+    const friendlySlots = ctx.friendlySlots || [];
+    const enemySlots = ctx.enemySlots || [];
+    const atkSlot = attacker.getAttackSlot();
     const abilityEvents = [];
-    let dragonBonus = 0;
 
-    if (attacker.activeAbilityId === 'dragon_breath') {
-      const die = rollDie(6);
-      if (die >= 4) {
-        dragonBonus = Math.round(dmg * 0.35);
-        dmg += dragonBonus;
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'dragon_breath', abilityName: 'Dragon Breath',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'crit',
-          summary: `d6=${die} (4+) → +${dragonBonus} fire DMG!`,
-          toast: `+${dragonBonus} FIRE`,
-        });
-      }
-    }
-
-    let guardCut = 0;
-    if (defender.guardReady) {
-      defender.guardReady = false;
-      guardCut = Math.round(dmg * 0.20);
-      dmg = Math.max(2, dmg - guardCut);
-    }
-
-    let ironGuardCut = 0;
-    if (defender.activeAbilityId === 'iron_guard') {
-      ironGuardCut = Math.round(dmg * 0.25);
-      dmg = Math.max(2, dmg - ironGuardCut);
+    const roll = roll2d6();
+    const loadedBonus = attacker.hasSlot('trg_loaded_dice') ? 2 : 0;
+    const effectiveTotal = Math.min(12, roll.total + loadedBonus);
+    const evalRoll = eval2d6(effectiveTotal, !!atkSlot.highCrit);
+    if (loadedBonus > 0) {
       abilityEvents.push({
-        side: defenderSide, actor: defender, abilityId: 'iron_guard', abilityName: 'Iron Guard',
-        trigger: 'DEFEND', die: null, targetVal: null, succeeded: true, tone: 'shield',
-        summary: `Blocked −${ironGuardCut} DMG (−25%).`,
-        toast: `−${ironGuardCut} BLOCKED`,
+        side: attackerSide, actor: attacker, slotId: 'trg_loaded_dice', name: 'Loaded Dice',
+        tone: 'gold', toast: `2d6 +2 → ${effectiveTotal}!`, summary: `Loaded Dice boosted 2d6 (${roll.total}→${effectiveTotal}).`,
       });
     }
 
-    let reflectedDamage = 0;
-    if (defender.activeAbilityId === 'counter_ward' && dmg > 0) {
-      const die = rollDie(6);
-      if (die >= 4) {
-        reflectedDamage = Math.round(dmg * 0.50);
-        dmg = Math.max(1, dmg - reflectedDamage);
+    let hitCount = atkSlot.hits || 1;
+    let stormBonusPerHit = atkSlot.stormDmgPer ? atkSlot.stormDmgPer * stormCount : 0;
+    if (attacker.hasSlot('ult_infinite_storm') && stormCount >= 3) {
+      hitCount += 1;
+      stormBonusPerHit += stormCount * 8;
+      abilityEvents.push({
+        side: attackerSide, actor: attacker, slotId: 'ult_infinite_storm', name: 'Storm Overdrive',
+        tone: 'magic', toast: `STORM ×${stormCount}!`, summary: `Storm Overdrive unleashed an extra strike (+${stormCount * 8}/hit)!`,
+      });
+    }
+
+    const weakMult = isSuperEffective(attacker.affinity, defender.affinity) ? 1.5 : 1.0;
+    const vulnMult = defender.vulnerable > 0 ? 1.4 : 1.0;
+    const execMult = (atkSlot.executeMult && defender.hp < defender.maxHp * 0.5) ? atkSlot.executeMult : 1.0;
+
+    // Flat attack bonuses folded in cleanly
+    const shieldSlamBonus = atkSlot.shieldSlamPct ? Math.round(attacker.shield * atkSlot.shieldSlamPct) : 0;
+    const poisonPayoffBonus = attacker.hasSlot('ult_plague_burst') ? defender.poison * 5 : 0;
+
+    let totalDamage = 0;
+    let totalHpDamage = 0;
+    let totalShieldAbsorbed = 0;
+    let reflectedTotal = 0;
+    let healTotal = 0;
+    let shieldFromOverhealTotal = 0;
+    let allyHealInfo = null;
+    let barricadeCut = 0;
+    let poisonAdded = 0;
+    let burnAdded = 0;
+    const hitsDetail = [];
+
+    for (let h = 0; h < hitCount; h++) {
+      if (defender.hp <= 0 || attacker.hp <= 0) break;
+      const rawPerHit = attacker.effectiveAtk * atkSlot.mult
+        + (h === 0 ? shieldSlamBonus : 0)
+        + stormBonusPerHit
+        - defender.def * (hitCount > 1 ? 0.65 : 0.90);
+      let dmg = Math.max(4, Math.round(rawPerHit * evalRoll.mult * weakMult * vulnMult * execMult));
+      if (h === 0 && poisonPayoffBonus > 0) {
+        dmg += poisonPayoffBonus;
         abilityEvents.push({
-          side: defenderSide, actor: defender, abilityId: 'counter_ward', abilityName: 'Counter Ward',
-          trigger: 'DEFEND', die, targetVal: 4, succeeded: true, tone: 'shield',
-          summary: `d6=${die} (4+) → Reflected ${reflectedDamage} DMG!`,
-          toast: `REFLECT ${reflectedDamage}`,
+          side: attackerSide, actor: attacker, slotId: 'ult_plague_burst', name: 'Plague Detonate',
+          tone: 'poison', toast: `+${poisonPayoffBonus} PSN BOOM!`, summary: `Plague Detonate dealt +${poisonPayoffBonus} bonus DMG!`,
+        });
+      }
+
+      if (defender.hasSlot('trg_barricade')) {
+        const cut = Math.round(dmg * 0.20);
+        dmg = Math.max(2, dmg - cut);
+        barricadeCut += cut;
+      }
+
+      if (defender.hasSlot('trg_counter') && h === 0 && dmg > 0) {
+        const cdie = rollDie(6);
+        if (cdie >= 4) {
+          const refl = Math.round(dmg * 0.50);
+          dmg = Math.max(1, dmg - refl);
+          reflectedTotal += refl;
+          abilityEvents.push({
+            side: defenderSide, actor: defender, slotId: 'trg_counter', name: 'Counter Ward',
+            tone: 'shield', toast: `REFLECT −${refl}!`, summary: `Counter Ward (d6=${cdie}) reflected ${refl} DMG!`,
+          });
+        }
+      }
+
+      if (defender.hasSlot('trg_thorns') && h === 0 && dmg > 0) {
+        const thorns = Math.round(10 + defender.shield * 0.30);
+        reflectedTotal += thorns;
+        abilityEvents.push({
+          side: defenderSide, actor: defender, slotId: 'trg_thorns', name: 'Iron Thorns',
+          tone: 'shield', toast: `THORNS −${thorns}!`, summary: `Iron Thorns dealt ${thorns} reflect DMG!`,
+        });
+      }
+
+      const dRes = _applyDirectDamage(defender, dmg, false);
+      totalDamage += dRes.total;
+      totalHpDamage += dRes.hpDmg;
+      totalShieldAbsorbed += dRes.shielded;
+      hitsDetail.push({ dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded });
+
+      if (atkSlot.poisonAdd) {
+        defender.poison += atkSlot.poisonAdd;
+        poisonAdded += atkSlot.poisonAdd;
+      }
+      if (atkSlot.burnAdd) {
+        defender.burn += atkSlot.burnAdd;
+        burnAdded += atkSlot.burnAdd;
+      }
+    }
+
+    if (reflectedTotal > 0) {
+      attacker.hp = Math.max(0, attacker.hp - reflectedTotal);
+    }
+
+    // Plague Bolt poison splash
+    const poisonSplashHits = [];
+    if (atkSlot.poisonSplash && enemySlots.length) {
+      const defIdx = enemySlots.indexOf(defender);
+      [defIdx - 1, defIdx + 1].forEach(idx => {
+        if (enemySlots[idx] && enemySlots[idx].hp > 0) {
+          enemySlots[idx].poison += atkSlot.poisonSplash;
+          poisonSplashHits.push({ slotIdx: idx, add: atkSlot.poisonSplash, total: enemySlots[idx].poison });
+        }
+      });
+    }
+
+    // Inferno Cleave splash damage
+    const splashHits = [];
+    if (atkSlot.splashPct && enemySlots.length && totalDamage > 0) {
+      const defIdx = enemySlots.indexOf(defender);
+      const spDmg = Math.max(4, Math.round(totalDamage * atkSlot.splashPct));
+      [defIdx - 1, defIdx + 1].forEach(idx => {
+        if (enemySlots[idx] && enemySlots[idx].hp > 0) {
+          const r = _applyDirectDamage(enemySlots[idx], spDmg, false);
+          splashHits.push({ slotIdx: idx, dmg: r.total });
+        }
+      });
+    }
+
+    // Toxic Aura trigger (1d6 3+: +3 Poison)
+    if (attacker.hasSlot('trg_toxic_aura') && defender.hp > 0) {
+      const td = rollDie(6);
+      if (td >= 3) {
+        defender.poison += 3;
+        poisonAdded += 3;
+        abilityEvents.push({
+          side: attackerSide, actor: attacker, slotId: 'trg_toxic_aura', name: 'Toxic Aura',
+          tone: 'poison', toast: '+3 ☠', summary: `Toxic Aura (d6=${td}) added +3 Poison!`,
         });
       }
     }
 
-    let shieldAbsorbed = 0;
-    let hpDamage = dmg;
-    if (defender.shield > 0) {
-      shieldAbsorbed = Math.min(defender.shield, hpDamage);
-      defender.shield -= shieldAbsorbed;
-      hpDamage -= shieldAbsorbed;
-    }
-    defender.hp = Math.max(0, defender.hp - hpDamage);
-
-    let recoilDamage = move.effect === 'recoil' ? Math.max(3, Math.round(dmg * 0.10)) : 0;
-    if (reflectedDamage + recoilDamage > 0) {
-      attacker.hp = Math.max(0, attacker.hp - (reflectedDamage + recoilDamage));
+    // Soul Siphon drain
+    if (atkSlot.drainPct && totalDamage > 0 && attacker.hp > 0) {
+      const drainAmt = Math.max(4, Math.round(totalDamage * atkSlot.drainPct));
+      const hRes = attacker.healWithOverheal(drainAmt, attacker.hasSlot('trg_overheal'));
+      healTotal += hRes.healed;
+      shieldFromOverhealTotal += hRes.shielded;
     }
 
-    let healAmt = 0;
-    let poisonedByMove = false;
-    let moveEffectDie = null;
-    if (move.effect === 'lifesteal' && dmg > 0 && attacker.hp > 0) {
-      healAmt = Math.min(attacker.maxHp - attacker.hp, Math.max(3, Math.round(dmg * 0.30)));
-      attacker.hp += healAmt;
-    } else if (move.effect === 'guard') {
-      attacker.guardReady = true;
-    } else if (move.effect === 'poison' && defender.hp > 0) {
-      moveEffectDie = rollDie(6);
-      if (moveEffectDie >= 4 && !defender.poisoned) {
-        defender.poisoned = true;
-        poisonedByMove = true;
+    // Holy Lance heal lowest ally
+    if (atkSlot.healLowestPct && totalDamage > 0 && friendlySlots.length) {
+      const lIdx = _pickLowestHpSlot(friendlySlots);
+      if (lIdx >= 0) {
+        const ally = friendlySlots[lIdx];
+        const amt = Math.max(4, Math.round(totalDamage * atkSlot.healLowestPct));
+        const hRes = ally.healWithOverheal(amt, ally.hasSlot('trg_overheal'));
+        if (hRes.healed > 0 || hRes.shielded > 0) {
+          allyHealInfo = { slotIdx: lIdx, healed: hRes.healed, shielded: hRes.shielded };
+        }
       }
     }
 
-    if (attacker.activeAbilityId === 'venom_fang' && defender.hp > 0 && !defender.poisoned) {
-      const die = rollDie(6);
-      if (die >= 4) {
-        defender.poisoned = true;
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'venom_fang', abilityName: 'Venom Fang',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'poison',
-          summary: `d6=${die} (4+) → Poisoned ${defender.name}!`,
-          toast: `POISONED!`,
-        });
-      }
-    }
-
-    if (attacker.activeAbilityId === 'eclipse_drain' && dmg > 0 && attacker.hp > 0) {
-      const die = rollDie(6);
-      if (die >= 4) {
-        const drain = Math.min(attacker.maxHp - attacker.hp, Math.max(3, Math.round(dmg * 0.30)));
-        attacker.hp += drain;
-        healAmt += drain;
-        attacker.atk += 3;
-        abilityEvents.push({
-          side: attackerSide, actor: attacker, abilityId: 'eclipse_drain', abilityName: 'Eclipse Drain',
-          trigger: 'ON HIT', die, targetVal: 4, succeeded: true, tone: 'crit',
-          summary: `d6=${die} (4+) → +${drain} HP & +3 ATK!`,
-          toast: `+${drain} HP / +3 ATK`,
-        });
-      }
-    }
-
-    if (attacker.activeAbilityId === 'battle_fury' && attacker.hp > 0 && attacker.furyStacks < 4) {
+    // Berserk Fury (attacker & defender)
+    if (attacker.hasSlot('trg_fury') && attacker.hp > 0 && attacker.furyStacks < 6) {
       attacker.furyStacks++;
-      attacker.atk += 4;
+      attacker.atk += 5;
       abilityEvents.push({
-        side: attackerSide, actor: attacker, abilityId: 'battle_fury', abilityName: 'Battle Fury',
-        trigger: 'TURN', die: null, targetVal: null, succeeded: true, tone: 'buff',
-        summary: `+4 ATK (${attacker.furyStacks * 4}/16)!`,
-        toast: `+4 ATK`,
+        side: attackerSide, actor: attacker, slotId: 'trg_fury', name: 'Berserk Fury',
+        tone: 'buff', toast: '+5 ATK', summary: `Berserk Fury +5 ATK (${attacker.furyStacks * 5}/30)!`,
+      });
+    }
+    if (defender.hasSlot('trg_fury') && defender.hp > 0 && totalHpDamage > 0 && defender.furyStacks < 6) {
+      defender.furyStacks++;
+      defender.atk += 5;
+      abilityEvents.push({
+        side: defenderSide, actor: defender, slotId: 'trg_fury', name: 'Berserk Fury',
+        tone: 'buff', toast: '+5 ATK', summary: `Berserk Fury +5 ATK (${defender.furyStacks * 5}/30)!`,
       });
     }
 
-    if (defender.hp <= 0 && attacker.hp > 0 && attacker.activeAbilityId === 'divine_aegis') {
-      const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(attacker.maxHp * 0.20));
-      attacker.hp += heal;
-      healAmt += heal;
-      abilityEvents.push({
-        side: attackerSide, actor: attacker, abilityId: 'divine_aegis', abilityName: 'Divine Aegis',
-        trigger: 'START', die: null, targetVal: null, succeeded: true, tone: 'gold',
-        summary: `KO Blessing: +${heal} HP!`,
-        toast: `+${heal} HP`,
+    // ULT: Solar Supernova (×2 Burn & explode if >= 8)
+    let supernovaHit = null;
+    if (attacker.hasSlot('ult_supernova') && defender.hp > 0 && defender.burn > 0) {
+      const dbl = Math.min(40, defender.burn);
+      defender.burn += dbl;
+      burnAdded += dbl;
+      if (defender.burn >= 8) {
+        const boom = defender.burn * 2;
+        const bRes = _applyDirectDamage(defender, boom, false);
+        supernovaHit = { dmg: bRes.total, burnTotal: defender.burn };
+        abilityEvents.push({
+          side: attackerSide, actor: attacker, slotId: 'ult_supernova', name: 'Solar Supernova',
+          tone: 'crit', toast: `SUPERNOVA −${bRes.total}!`, summary: `Solar Supernova doubled Burn→${defender.burn} and exploded for ${bRes.total}!`,
+        });
+      }
+    }
+
+    // ULT: Fortress Cannon (after attacking, 55% of TEAM total shield at lowest-HP foe)
+    let fortressCannonHit = null;
+    if (attacker.hasSlot('ult_fortress_slam') && attacker.hp > 0 && friendlySlots.length && enemySlots.length) {
+      const teamSh = friendlySlots.reduce((s, u) => s + (u && u.hp > 0 ? u.shield : 0), 0);
+      if (teamSh > 0) {
+        const cIdx = _pickLowestHpSlot(enemySlots);
+        if (cIdx >= 0) {
+          const cannonDmg = Math.max(8, Math.round(teamSh * 0.55));
+          const cRes = _applyDirectDamage(enemySlots[cIdx], cannonDmg, false);
+          fortressCannonHit = { targetSlotIdx: cIdx, dmg: cRes.total, teamShield: teamSh };
+          abilityEvents.push({
+            side: attackerSide, actor: attacker, slotId: 'ult_fortress_slam', name: 'Fortress Cannon',
+            tone: 'shield', toast: `CANNON −${cRes.total}!`, summary: `Fortress Cannon blasted for ${cRes.total} (55% of ${teamSh} team Shield)!`,
+          });
+        }
+      }
+    }
+
+    // ULT: Plague Detonate KO spread
+    const koPoisonSpreads = [];
+    if (attacker.hasSlot('ult_plague_burst') && defender.hp <= 0 && defender.poison > 1 && enemySlots.length) {
+      const defIdx = enemySlots.indexOf(defender);
+      const spread = Math.max(1, Math.floor(defender.poison / 2));
+      [defIdx - 1, defIdx + 1].forEach(idx => {
+        if (enemySlots[idx] && enemySlots[idx].hp > 0) {
+          enemySlots[idx].poison += spread;
+          koPoisonSpreads.push({ slotIdx: idx, add: spread, total: enemySlots[idx].poison });
+        }
       });
+    }
+
+    // ULT: Eclipse Harvest on KO
+    if (attacker.hasSlot('ult_soul_harvest') && defender.hp <= 0 && attacker.hp > 0) {
+      attacker.atk += 10;
+      attacker.maxHp += 20;
+      const hRes = attacker.healWithOverheal(35, true);
+      healTotal += hRes.healed;
+      shieldFromOverhealTotal += hRes.shielded;
+      abilityEvents.push({
+        side: attackerSide, actor: attacker, slotId: 'ult_soul_harvest', name: 'Eclipse Harvest',
+        tone: 'gold', toast: '+10 ATK +20 MAX!', summary: `Eclipse Harvest claimed a soul (+10 ATK, +20 Max HP, +${hRes.healed} HP${hRes.shielded ? ` +${hRes.shielded}⛨` : ''})!`,
+      });
+    }
+
+    // ULT: Blade Tempest (Crit grants +1⚡ next turn + bonus strike)
+    let bonusEnergyEarned = 0;
+    let bonusStrikeFromUlt = false;
+    if (attacker.hasSlot('ult_crit_blender') && evalRoll.isCrit && attacker.hp > 0) {
+      bonusEnergyEarned = 1;
+      bonusStrikeFromUlt = true;
+      abilityEvents.push({
+        side: attackerSide, actor: attacker, slotId: 'ult_crit_blender', name: 'Blade Tempest',
+        tone: 'crit', toast: '+1⚡ & FREE HIT!', summary: 'Blade Tempest crit triggered +1 Energy next turn & bonus strike!',
+      });
+    }
+
+    // Trigger: Windstep (1d6 5+: Bonus Strike)
+    let windstepEv = null;
+    if (!ctx.bonusUsed && !bonusStrikeFromUlt && attacker.hp > 0 && attacker.hasSlot('trg_windstep')) {
+      const wd = rollDie(6);
+      if (wd >= 5) {
+        windstepEv = { side: attackerSide, actor: attacker, slotId: 'trg_windstep', name: 'Windstep', die: wd, succeeded: true, tone: 'spd', toast: 'BONUS STRIKE!' };
+      }
     }
 
     return {
-      attacker, defender, moveChoice, move,
-      roll, evalRoll,
-      baseDmg, weakMult, finalDamage: dmg, hpDamage, shieldAbsorbed,
-      guardCut, ironGuardCut, dragonBonus,
-      reflectedDamage, recoilDamage, healAmt,
-      poisonedByMove, moveEffectDie,
+      attacker, defender, atkSlot,
+      roll, effectiveTotal, loadedBonus, evalRoll,
+      weakMult, vulnMult, execMult, shieldSlamBonus, poisonPayoffBonus, barricadeCut,
+      hitsDetail, totalDamage, totalHpDamage, totalShieldAbsorbed,
+      reflectedTotal, healTotal, shieldFromOverhealTotal, allyHealInfo,
+      poisonAdded, burnAdded, poisonSplashHits, splashHits,
+      supernovaHit, fortressCannonHit, koPoisonSpreads,
+      bonusEnergyEarned, bonusStrikeFromUlt, windstepEv,
       abilityEvents,
     };
   }
 
-  function checkBonusTurn(attacker, side, alreadyTookBonus) {
-    if (alreadyTookBonus || attacker.hp <= 0 || attacker.activeAbilityId !== 'windstep') return null;
-    const die = rollDie(6);
-    const succeeded = die >= 5;
-    return {
-      side, actor: attacker, abilityId: 'windstep', abilityName: 'Windstep',
-      trigger: 'TURN', die, targetVal: 5, succeeded,
-      tone: succeeded ? 'spd' : 'muted',
-      summary: succeeded ? `d6=${die} (5+) → Bonus Strike!` : `d6=${die} (5+) → No bonus.`,
-      toast: succeeded ? `BONUS TURN!` : `No bonus`,
+  // ---------- End-of-Round Ticks (Burn, Vulnerable decay, Shield decay unless Barricade) ----------
+  function triggerRoundEnd(slots, side) {
+    const events = [];
+    slots.forEach((u, idx) => {
+      if (!u || u.hp <= 0) return;
+      if (u.burn > 0) {
+        const dmg = u.burn * 3;
+        const r = _applyDirectDamage(u, dmg, false);
+        u.burn = Math.max(0, u.burn - 2);
+        events.push({ side, slotIdx: idx, actor: u, kind: 'burn', dmg: r.total, hpDmg: r.hpDmg, shielded: r.shielded, remaining: u.burn });
+      }
+      if (u.vulnerable > 0) u.vulnerable--;
+      if (u.shield > 0 && !u.hasSlot('trg_barricade')) {
+        const lost = Math.max(1, Math.round(u.shield * 0.30));
+        u.shield = Math.max(0, u.shield - lost);
+        events.push({ side, slotIdx: idx, actor: u, kind: 'shieldDecay', lost, remaining: u.shield });
+      }
+    });
+    return events;
+  }
+
+  // ---------- 3-Tier Opponent / Auto Deck AI ----------
+  // Returns ONE action at a time so battle.js animates each card play smoothly!
+  function decideEnemyTurn({
+    hand = [], energy = 0, friendlySlots = [], enemySlots = [],
+    aiLevel = 1, stormCount = 0, pitchUsed = false,
+  }) {
+    const playable = hand
+      .map((card, handIdx) => ({
+        card,
+        handIdx,
+        cost: getEffectiveCost(card, friendlySlots),
+        playSlot: (card.kit || []).map(id => KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY') || KIT_SLOTS.play_war_cry,
+      }))
+      .filter(p => p.cost <= energy);
+
+    const openSlots = [];
+    for (let i = 0; i < 3; i++) {
+      if (!friendlySlots[i] || friendlySlots[i].hp <= 0) openSlots.push(i);
+    }
+
+    // Dead hand pitch to dig for energy + combos (AI level 2+ or when nothing is playable)
+    if (!pitchUsed && hand.length >= 2 && (playable.length === 0 || (aiLevel >= 2 && energy <= 1 && hand.some(c => getEffectiveCost(c, friendlySlots) > energy)))) {
+      let pitchIdx = hand.findIndex(c => getEffectiveCost(c, friendlySlots) > energy);
+      if (pitchIdx < 0 && aiLevel >= 3) {
+        // Pitch weakest-tier card if all affordable but looking for finishers
+        let minTier = 99;
+        hand.forEach((c, i) => { if (c.rarityTier < minTier) { minTier = c.rarityTier; pitchIdx = i; } });
+      }
+      if (pitchIdx >= 0) return { action: 'pitch', handIdx: pitchIdx };
+    }
+
+    if (playable.length === 0) return { action: 'end' };
+
+    const foeHasPoison = enemySlots.some(f => f && f.hp > 0 && f.poison >= 3);
+    const foeHasBurn = enemySlots.some(f => f && f.hp > 0 && f.burn >= 3);
+    const allyHasShield = friendlySlots.some(u => u && u.hp > 0 && u.shield >= 12);
+
+    const scorePlay = (p) => {
+      const pid = p.playSlot.id;
+      let sc = p.card.rarityTier * 8 + (p.cost === 1 ? 4 : 0);
+      if (aiLevel === 1) {
+        // Casual: slight bias to filling empty slots, ignores setup sequencing
+        return sc + (openSlots.length > 0 ? 15 : 0) + (rollDie(6) - 3);
+      }
+      // Smart sequencing (AI Level 2 & 3)
+      if (pid === 'play_overcharge') sc += 36;
+      if (pid === 'play_spark_draw' && hand.length <= 3) sc += 30;
+      if (pid === 'play_blood_ritual' && energy <= 2 && friendlySlots.some(u => u && u.hp > 40)) sc += 26;
+      if (pid === 'play_catalyst') sc += foeHasPoison ? 42 : 4;
+      if (pid === 'play_fumes') sc += foeHasPoison ? 18 : 28;
+      if (pid === 'play_combust') sc += foeHasBurn ? 40 : 4;
+      if (pid === 'play_ignite') sc += foeHasBurn ? 16 : 26;
+      if (pid === 'play_entrench') sc += allyHasShield ? 38 : 10;
+      if (pid === 'play_fortify') sc += 24;
+      if (pid === 'play_mark') sc += 22;
+      if (pid === 'play_war_cry') sc += friendlySlots.filter(u => u && u.hp > 0).length * 9;
+      if (pid === 'play_sanctuary') {
+        const wounded = friendlySlots.some(u => u && u.hp > 0 && u.hp < u.maxHp * 0.7);
+        sc += wounded ? 28 : 12;
+      }
+      if (aiLevel >= 3) {
+        // Prefer chaining Storm pieces early
+        if (friendlySlots.some(u => u && u.hp > 0 && u.hasSlot('trg_storm_zap'))) sc += 12;
+        if (p.card.kit.includes('ult_infinite_storm') && stormCount >= 2) sc += 24;
+      }
+      return sc;
     };
+
+    playable.sort((a, b) => scorePlay(b) - scorePlay(a));
+    const best = playable[0];
+
+    let targetSlot = -1;
+    let forceComboCast = false;
+
+    if (openSlots.length > 0) {
+      if (aiLevel >= 3) {
+        // Smart lane matching: seek WEAK ×1.5 matchup, else match strongest living foe
+        let bestSlotScore = -999;
+        for (const sIdx of openSlots) {
+          const opp = enemySlots[sIdx];
+          let ls = 0;
+          if (opp && opp.hp > 0) {
+            if (isSuperEffective(best.card.affinity, opp.affinity)) ls += 25;
+            if (isSuperEffective(opp.affinity, best.card.affinity)) ls -= 15;
+            if (best.card.archetype === 'bastion') ls += opp.effectiveAtk * 0.4;
+          } else {
+            ls += 5;
+          }
+          if (ls > bestSlotScore) { bestSlotScore = ls; targetSlot = sIdx; }
+        }
+      } else {
+        targetSlot = openSlots[0];
+      }
+    } else {
+      forceComboCast = true;
+    }
+
+    return { action: 'play', handIdx: best.handIdx, slotIdx: targetSlot, forceComboCast };
+  }
+
+  // ---------- Post-Battle Skill Grade (Casual vs Great Player Feedback!) ----------
+  function computeSkillGrade({ victory, playerPrizes, enemyPrizes, peakPoison, peakShield, peakBurn, peakStorm, pitchesUsed, comboCastsUsed }) {
+    let score = 0;
+    if (victory) score += 50;
+    score += playerPrizes * 8;
+    score -= enemyPrizes * 6;
+    if (peakPoison >= 16) score += 16;
+    else if (peakPoison >= 8) score += 8;
+    if (peakShield >= 45) score += 16;
+    else if (peakShield >= 25) score += 8;
+    if (peakBurn >= 12) score += 16;
+    else if (peakBurn >= 6) score += 8;
+    if (peakStorm >= 4) score += 18;
+    else if (peakStorm >= 3) score += 10;
+    if (pitchesUsed >= 1) score += 8;
+    if (comboCastsUsed >= 1) score += 8;
+
+    let grade = 'C';
+    if (victory && score >= 82) grade = 'S';
+    else if (victory && score >= 64) grade = 'A';
+    else if (score >= 42) grade = 'B';
+
+    const highlights = [];
+    if (victory && enemyPrizes === 0) highlights.push('3–0 Sweep');
+    if (peakPoison >= 8) highlights.push(`☠${peakPoison} Peak PSN`);
+    if (peakShield >= 25) highlights.push(`⛨${peakShield} Peak Shield`);
+    if (peakBurn >= 6) highlights.push(`🔥${peakBurn} Peak Burn`);
+    if (peakStorm >= 3) highlights.push(`⚡Storm ×${peakStorm}`);
+    if (pitchesUsed >= 1) highlights.push(`${pitchesUsed} Pitch${pitchesUsed > 1 ? 'es' : ''}`);
+    return { grade, score, summary: highlights.length ? highlights.join(' · ') : (victory ? 'Clean Duel!' : 'Pitch dead draws & chain Catalyst/Entrench!') };
   }
 
   global.CombatEngine = {
@@ -608,21 +1073,23 @@
     shuffleWithDice,
     WEAKNESS_MAP,
     isSuperEffective,
+    ARCHETYPES,
+    ARCHETYPE_LIST,
     getBaseCost,
     getEffectiveCost,
     rollFateEnergyDie,
-    ON_PLAY_EFFECTS,
     eval2d6,
-    MOVES,
-    ABILITIES,
+    KIT_SLOTS,
     Entity,
     pickTargetSlot,
     previewEnemyIntent,
-    applyOnPlayEffect,
-    triggerDeployAbility,
+    applyPlaySlot,
+    triggerStormConduits,
+    triggerMirrorEcho,
     triggerTurnStart,
-    rollMoveChoice,
     resolveAttack,
-    checkBonusTurn,
+    triggerRoundEnd,
+    decideEnemyTurn,
+    computeSkillGrade,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,8 +1,9 @@
 /* =================================================================
-   Pocket Arena — Card DOM Renderer
+   Pocket Arena — Card DOM Renderer (4-Slot Kit Edition)
    Variants: 'grid' | 'slot' | 'hand' | 'inspect' | 'mini'
    Supports 3D tilt, foil shaders, Energy Cost Gems, Resonance
-   discount glow, and animated Ability Box highlights.
+   discount glow, Retain Pin button, numeric status chips (⛨/☠/🔥/VULN),
+   delayed HP damage trail, and 4-slot Kit Rack highlights.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -47,6 +48,22 @@
     el.addEventListener('pointercancel', onLeave);
   }
 
+  function renderKitPips(kitLen) {
+    let html = '<span class="kit-pips" title="' + kitLen + ' / 4 Kit Slots Filled">';
+    for (let i = 0; i < 4; i++) {
+      html += `<span class="kit-pip ${i < kitLen ? 'is-filled' : ''}"></span>`;
+    }
+    html += '</span>';
+    return html;
+  }
+
+  function _kindTag(kind) {
+    if (kind === 'ATK') return 'ATK';
+    if (kind === 'PLAY') return 'PLAY';
+    if (kind === 'TRIGGER') return 'TRG';
+    return 'ULT';
+  }
+
   function createCardElement(card, options = {}) {
     const {
       variant = 'grid',      // 'grid' | 'slot' | 'hand' | 'inspect' | 'mini'
@@ -59,6 +76,8 @@
       tilt = (variant === 'grid' || variant === 'inspect') && !locked,
       onClick = null,
       onInspect = null,
+      onPinToggle = null,
+      pinned = false,
       entity = null,
       effectiveCost = null,
       baseCost = null,
@@ -69,6 +88,7 @@
 
     const rarity = CD.RARITIES[card.rarityTier];
     const affinity = CD.AFFINITIES[card.affinity];
+    const arch = CE.ARCHETYPES[entity ? entity.archetype : card.archetype] || CE.ARCHETYPES.tempo;
     const stats = entity
       ? {
           hp: Math.max(0, Math.round(entity.hp)),
@@ -78,17 +98,19 @@
           spd: Math.round(entity.spd),
           shield: Math.round(entity.shield || 0),
           maxShield: Math.round(entity.maxShield || 0),
+          poison: Math.round(entity.poison || 0),
+          burn: Math.round(entity.burn || 0),
+          vulnerable: Math.round(entity.vulnerable || 0),
         }
       : (() => {
           const s = CD.getScaledStats(card, flair);
-          return { ...s, maxHp: s.hp, shield: 0, maxShield: 0 };
+          return { ...s, maxHp: s.hp, shield: 0, maxShield: 0, poison: 0, burn: 0, vulnerable: 0 };
         })();
 
     const cp = CD.computeCardPower(card, flair);
-    const abilityId = entity ? entity.activeAbilityId : card.abilityId;
-    const ability = CE.ABILITIES[abilityId] || CE.ABILITIES.iron_guard;
-    const onPlay = CE.ON_PLAY_EFFECTS[card.affinity] || CE.ON_PLAY_EFFECTS.martial;
-    const moves = entity ? entity.moves : card.moves;
+    const kitIds = entity ? entity.kit : (card.kit || ['atk_strike', 'play_war_cry']);
+    const kitObjs = kitIds.map(id => CE.KIT_SLOTS[id]).filter(Boolean);
+    const playSlot = kitObjs.find(s => s.kind === 'PLAY') || CE.KIT_SLOTS.play_war_cry;
     const bCost = baseCost !== null ? baseCost : CE.getBaseCost(card.rarityTier);
     const eCost = effectiveCost !== null ? effectiveCost : bCost;
 
@@ -103,13 +125,17 @@
       inDeck ? 'is-in-deck' : '',
       faceDown ? 'is-face-down' : '',
       variant === 'hand' && !playable ? 'is-unplayable' : '',
+      variant === 'hand' && pinned ? 'is-pinned' : '',
       selected ? 'is-selected-hand' : '',
     ].filter(Boolean).join(' ');
     wrap.dataset.cardId = card.id;
     wrap.dataset.rarity = String(card.rarityTier);
+    wrap.dataset.archetype = arch.key;
     if (entity && entity.uid) wrap.dataset.entityUid = entity.uid;
     wrap.style.setProperty('--aff-color', affinity.color);
     wrap.style.setProperty('--aff-soft', affinity.soft);
+    wrap.style.setProperty('--arch-color', arch.color);
+    wrap.style.setProperty('--arch-soft', arch.soft);
     wrap.style.setProperty('--rar-color', rarity.color);
     wrap.style.setProperty('--rar-accent', rarity.accent);
 
@@ -139,7 +165,8 @@
       innerBody = `
         <div class="card-header">
           <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''}" title="${discounted ? 'Resonance Discount −1E!' : 'Energy Cost'}">⚡${eCost}</span>
-          <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 13)}</span>
+          ${renderKitPips(kitObjs.length)}
+          <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 12)}</span>
         </div>
         <div class="card-art-window">${artSvg}</div>
         <div class="hand-card-name">${card.name}</div>
@@ -147,11 +174,19 @@
           <span><b>${stats.atk}</b> ATK</span>
           <span><b>${stats.hp}</b> HP</span>
         </div>
-        <div class="hand-onplay tone-${onPlay.tone}" title="${onPlay.desc}">
-          <span>ON PLAY</span> <strong>${onPlay.short}</strong>
+        <div class="hand-onplay tone-${playSlot.tone}" title="${playSlot.full}">
+          <span>${playSlot.icon}</span> <strong>${playSlot.name}</strong>
         </div>
       `;
     } else if (variant === 'slot') {
+      const pct = Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100));
+      const kitStripHtml = kitObjs.map(sl => `
+        <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
+          <span class="sk-ico">${sl.icon}</span>
+          <span class="sk-lbl">${sl.name.split(' ')[0]}</span>
+        </span>
+      `).join('');
+
       innerBody = `
         <div class="card-header">
           <span class="card-name">${card.name}</span>
@@ -163,16 +198,20 @@
         <div class="card-art-window">
           ${artSvg}
           ${flairHtml}
-          <span class="shield-chip" data-role="shield-chip" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
-          <span class="poison-chip" data-role="poison-chip" ${entity && entity.poisoned ? '' : 'hidden'}>PSN</span>
+          <div class="art-status-stack">
+            <span class="shield-chip" data-role="shield-chip" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
+            <span class="poison-chip" data-role="poison-chip" ${stats.poison > 0 ? '' : 'hidden'}>☠${stats.poison}</span>
+            <span class="burn-chip" data-role="burn-chip" ${stats.burn > 0 ? '' : 'hidden'}>🔥${stats.burn}</span>
+            <span class="vuln-chip" data-role="vuln-chip" ${stats.vulnerable > 0 ? '' : 'hidden'}>VULN</span>
+          </div>
         </div>
         <div class="card-live-bars">
           <div class="live-bar hp-bar">
-            <div class="live-bar-trail" style="width:${Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100))}%"></div>
-            <div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100))}%"></div>
+            <div class="live-bar-trail" style="width:${pct}%"></div>
+            <div class="live-bar-fill" style="width:${pct}%"></div>
           </div>
           <div class="live-bar shield-bar" ${stats.shield > 0 ? '' : 'hidden'}>
-            <div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.shield / Math.max(1, stats.maxShield || stats.maxHp * 0.25)) * 100))}%"></div>
+            <div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.shield / Math.max(1, stats.maxShield || stats.maxHp * 0.35)) * 100))}%"></div>
           </div>
         </div>
         <div class="card-stat-ribbon slot-stats">
@@ -180,25 +219,17 @@
           <span>DEF <b data-role="def-val">${stats.def}</b></span>
           <span>SPD <b data-role="spd-val">${stats.spd}</b></span>
         </div>
-        <div class="card-ability-box tone-${ability.tone}" data-ability-id="${ability.id}" title="${ability.fullText}">
-          <div class="ability-head">
-            <span class="ability-trigger">${ability.trigger}</span>
-            <strong class="ability-name">${ability.name}</strong>
-          </div>
-          <div class="ability-text">${ability.shortText}</div>
-        </div>
+        <div class="slot-kit-strip" data-role="kit-strip">${kitStripHtml}</div>
       `;
     } else {
-      // 'grid' or 'inspect'
-      const atkListHtml = moves.slice(0, 2).map((mName, idx) => {
-        const def = CE.MOVES[mName] || { name: mName, mult: 1, shortDesc: '' };
-        const range = idx === 0 ? '1–3' : '4–6';
-        return `<div class="card-move" data-move-idx="${idx}" title="${def.shortDesc}">
-          <span class="move-die-tag ${idx === 1 ? 'is-sig' : ''}">${range}</span>
-          <span class="move-name">${def.name}</span>
-          <span class="move-dmg">~${Math.round(stats.atk * def.mult)}</span>
-        </div>`;
-      }).join('');
+      // 'grid' or 'inspect' — crisp 4-Slot Kit Rack!
+      const rackRows = kitObjs.map(sl => `
+        <div class="kit-slot-row kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.full}">
+          <span class="ks-kind">${_kindTag(sl.kind)}</span>
+          <strong class="ks-name">${sl.icon} ${sl.name}</strong>
+          <span class="ks-short">${sl.short}</span>
+        </div>
+      `).join('');
 
       innerBody = `
         <div class="card-header">
@@ -223,17 +254,10 @@
           <span>DEF <b>${stats.def}</b></span>
           <span>SPD <b>${stats.spd}</b></span>
         </div>
-        <div class="card-ability-box tone-${ability.tone}" data-ability-id="${ability.id}" title="${ability.fullText}">
-          <div class="ability-head">
-            <span class="ability-trigger">${ability.trigger}</span>
-            <strong class="ability-name">${ability.name}</strong>
-            ${ability.diceRule !== 'Always' ? `<span class="ability-die-req">${ability.diceRule}</span>` : ''}
-          </div>
-          <div class="ability-text">${ability.shortText}</div>
-        </div>
-        <div class="card-moves">${atkListHtml}</div>
+        <div class="kit-rack">${rackRows}</div>
         <div class="card-footer">
-          <span class="card-set-num">${card.setNum}</span>
+          <span class="card-arch-tag" style="color:${arch.color}">${arch.icon} ${arch.shortLabel}</span>
+          ${renderKitPips(kitObjs.length)}
           <span class="card-rarity-sigil" title="${rarity.label}">${rarity.symbol}</span>
           <span class="card-weakness" title="1.5× weak to ${CD.AFFINITIES[affinity.weakTo].label}">WK ${Art.renderAffinityIconSVG(affinity.weakTo, 11)}</span>
         </div>
@@ -256,11 +280,16 @@
       <div class="tcg-card-face tcg-card-back">${Art.renderCardBackSVG(`${uid}_bk`)}</div>
     ` : '';
 
+    const pinBtnHtml = (variant === 'hand' && typeof onPinToggle === 'function')
+      ? `<button class="hand-pin-btn ${pinned ? 'is-active' : ''}" type="button" title="${pinned ? 'Unpin (will flush at end of turn)' : 'Pin 1 card to keep for next turn'}" aria-label="Pin card">📌</button>`
+      : '';
+
     wrap.innerHTML = `
       <div class="tcg-card-inner">${faceFront}${faceBack}</div>
       ${isNew ? '<span class="card-badge badge-new">NEW</span>' : ''}
       ${inDeck ? '<span class="card-badge badge-deck">DECK</span>' : ''}
       ${(count !== null && count > 1 && variant === 'grid') ? `<span class="card-badge badge-count">×${count}</span>` : ''}
+      ${pinBtnHtml}
       ${onInspect ? '<button class="card-inspect-btn" type="button" aria-label="Inspect card">i</button>' : ''}
     `;
 
@@ -270,6 +299,20 @@
         e.stopPropagation();
         onInspect(card, wrap, e);
       });
+    }
+    if (onPinToggle) {
+      const pbtn = wrap.querySelector('.hand-pin-btn');
+      if (pbtn) {
+        const stop = (e) => { e.stopPropagation(); };
+        pbtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+        pbtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+        pbtn.addEventListener('pointerup', stop);
+        pbtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onPinToggle(card, wrap, e);
+        });
+      }
     }
     if (tilt) attachTiltHandlers(wrap);
     if (typeof onClick === 'function') {
@@ -295,8 +338,7 @@
     const maxHp = Math.max(1, Math.round(entity.maxHp));
     const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
 
-    const hpVal = cardEl.querySelector('[data-role="hp-val"]');
-    setStatText(hpVal, String(hp));
+    setStatText(cardEl.querySelector('[data-role="hp-val"]'), String(hp));
     const hpFill = cardEl.querySelector('.hp-bar .live-bar-fill');
     if (hpFill) {
       hpFill.style.width = `${pct}%`;
@@ -310,44 +352,66 @@
     if (shieldBar) {
       shieldBar.hidden = sh <= 0;
       const f = shieldBar.querySelector('.live-bar-fill');
-      if (f) f.style.width = `${Math.max(0, Math.min(100, (sh / Math.max(1, entity.maxShield || maxHp * 0.25)) * 100))}%`;
+      if (f) f.style.width = `${Math.max(0, Math.min(100, (sh / Math.max(1, entity.maxShield || maxHp * 0.35)) * 100))}%`;
     }
     const shieldChip = cardEl.querySelector('[data-role="shield-chip"]');
     if (shieldChip) {
       shieldChip.hidden = sh <= 0;
       if (sh > 0) setStatText(shieldChip, `⛨${sh}`);
-      else shieldChip.textContent = `⛨0`;
     }
 
+    const psn = Math.round(entity.poison || 0);
     const poisonChip = cardEl.querySelector('[data-role="poison-chip"]');
-    if (poisonChip) poisonChip.hidden = !entity.poisoned;
+    if (poisonChip) {
+      poisonChip.hidden = psn <= 0;
+      if (psn > 0) setStatText(poisonChip, `☠${psn}`);
+    }
 
-    const atkEl = cardEl.querySelector('[data-role="atk-val"]');
-    setStatText(atkEl, String(Math.round(entity.effectiveAtk)));
+    const brn = Math.round(entity.burn || 0);
+    const burnChip = cardEl.querySelector('[data-role="burn-chip"]');
+    if (burnChip) {
+      burnChip.hidden = brn <= 0;
+      if (brn > 0) setStatText(burnChip, `🔥${brn}`);
+    }
+
+    const vulnChip = cardEl.querySelector('[data-role="vuln-chip"]');
+    if (vulnChip) {
+      vulnChip.hidden = !(entity.vulnerable > 0);
+      if (entity.vulnerable > 0) vulnChip.textContent = `VULN`;
+    }
+
+    setStatText(cardEl.querySelector('[data-role="atk-val"]'), String(Math.round(entity.effectiveAtk)));
     const defEl = cardEl.querySelector('[data-role="def-val"]');
     if (defEl) defEl.textContent = String(Math.round(entity.def));
     const spdEl = cardEl.querySelector('[data-role="spd-val"]');
     if (spdEl) spdEl.textContent = String(Math.round(entity.spd));
 
     cardEl.classList.toggle('is-fainted', hp <= 0);
-    cardEl.classList.toggle('is-poisoned', !!entity.poisoned);
+    cardEl.classList.toggle('is-poisoned', psn > 0);
+    cardEl.classList.toggle('is-burning', brn > 0);
     cardEl.classList.toggle('is-shielded', sh > 0);
+    cardEl.classList.toggle('is-vuln', entity.vulnerable > 0);
   }
 
-  function triggerAbilityHighlight(cardEl, { name, toast, tone = 'gold', succeeded = true } = {}) {
+  function triggerSlotHighlight(cardEl, { slotId = null, name = '', toast = '', tone = 'gold', succeeded = true } = {}) {
     if (!cardEl) return;
-    const abBox = cardEl.querySelector('.card-ability-box');
-    if (abBox) {
-      abBox.classList.remove('is-ability-firing', 'is-ability-missed');
-      void abBox.offsetWidth;
-      abBox.classList.add(succeeded ? 'is-ability-firing' : 'is-ability-missed');
-      setTimeout(() => abBox.classList.remove('is-ability-firing', 'is-ability-missed'), 900);
+    const chip = slotId ? cardEl.querySelector(`[data-slot-id="${slotId}"]`) : cardEl.querySelector('.slot-kit-chip');
+    if (chip) {
+      chip.classList.remove('is-ability-firing', 'is-ability-missed');
+      void chip.offsetWidth;
+      chip.classList.add(succeeded ? 'is-ability-firing' : 'is-ability-missed');
+      setTimeout(() => chip.classList.remove('is-ability-firing', 'is-ability-missed'), 900);
     }
     const banner = document.createElement('div');
     banner.className = `ability-toast tone-${tone} ${succeeded ? '' : 'is-missed'}`;
     banner.innerHTML = `<strong>${succeeded ? '✦ ' : ''}${name}</strong>${toast ? `<span>${toast}</span>` : ''}`;
     cardEl.appendChild(banner);
     setTimeout(() => banner.remove(), 1000);
+  }
+
+  // Backwards-compatible alias
+  function triggerAbilityHighlight(cardEl, opts = {}) {
+    return triggerSlotHighlight(cardEl, opts);
   }
 
   function createEntityCardElement(entity, variant = 'slot') {
@@ -363,10 +427,10 @@
       plate: entity.plate || 'std',
       rarityTier: entity.rarityTier || 2,
       affinity: entity.affinity || 'martial',
+      archetype: entity.archetype || 'tempo',
       stats: { hp: entity.maxHp, atk: entity.baseStats.atk, def: entity.baseStats.def, spd: entity.baseStats.spd },
-      moves: entity.moves,
-      abilityId: entity.baseAbilityId,
-      flavor: 'Classic arena contender.',
+      kit: (entity.kit || ['atk_strike', 'play_war_cry']).slice(),
+      flavor: 'Arena contender.',
     };
     return createCardElement(synthetic, { variant, entity, tilt: false });
   }
@@ -375,6 +439,7 @@
     createCardElement,
     createEntityCardElement,
     updateBattleCardHUD,
+    triggerSlotHighlight,
     triggerAbilityHighlight,
     attachTiltHandlers,
   };

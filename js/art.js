@@ -1,8 +1,7 @@
 /* =================================================================
    Pocket Arena — Art Studio Module
-   Serves hand-painted Japanese woodblock / gouache card paintings
-   from assets/art/, plus bespoke SVG card backs, pack medallions,
-   affinity stamps, and crisp dice pips.
+   35 hand-painted Japanese woodblock / gouache paintings in assets/art/
+   with authentic print-plate ink tint editions for 156 unique cards.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -18,25 +17,43 @@
     dragon:    'assets/art/dragon_full.jpg',
     titan:     'assets/art/titan_full.jpg',
     trickster: 'assets/art/trickster_full.jpg',
+    phoenix:   'assets/art/phoenix_full.jpg',
+    serpent:   'assets/art/serpent_full.jpg',
+    valkyrie:  'assets/art/valkyrie_full.jpg',
+    oni:       'assets/art/oni_full.jpg',
     demigod:   'assets/art/demigod.jpg',
     eclipse:   'assets/art/eclipse.jpg',
   };
 
   const ART_MAP = {
-    zombie:    'assets/art/zombie.jpg',
-    human:     'assets/art/human.jpg',
-    tanker:    'assets/art/tanker.jpg',
-    poisoner:  'assets/art/poisoner.jpg',
-    fighter:   'assets/art/fighter.jpg',
-    wizard:    'assets/art/wizard.jpg',
-    speedster: 'assets/art/speedster.jpg',
-    trickster: 'assets/art/trickster.jpg',
-    angel:     'assets/art/angel.jpg',
-    demon:     'assets/art/demon.jpg',
-    titan:     'assets/art/titan.jpg',
-    dragon:    'assets/art/dragon.jpg',
-    demigod:   'assets/art/demigod.jpg',
-    eclipse:   'assets/art/eclipse.jpg',
+    zombie:      'assets/art/zombie.jpg',
+    human:       'assets/art/human.jpg',
+    tanker:      'assets/art/tanker.jpg',
+    poisoner:    'assets/art/poisoner.jpg',
+    fighter:     'assets/art/fighter.jpg',
+    wizard:      'assets/art/wizard.jpg',
+    speedster:   'assets/art/speedster.jpg',
+    trickster:   'assets/art/trickster.jpg',
+    angel:       'assets/art/angel.jpg',
+    demon:       'assets/art/demon.jpg',
+    titan:       'assets/art/titan.jpg',
+    dragon:      'assets/art/dragon.jpg',
+    demigod:     'assets/art/demigod.jpg',
+    eclipse:     'assets/art/eclipse.jpg',
+    samurai:     'assets/art/samurai.jpg',
+    archer:      'assets/art/archer.jpg',
+    monk:        'assets/art/monk.jpg',
+    assassin:    'assets/art/assassin.jpg',
+    necromancer: 'assets/art/necromancer.jpg',
+    druid:       'assets/art/druid.jpg',
+    valkyrie:    'assets/art/valkyrie.jpg',
+    oni:         'assets/art/oni.jpg',
+    golem:       'assets/art/golem.jpg',
+    serpent:     'assets/art/serpent.jpg',
+    phoenix:     'assets/art/phoenix.jpg',
+    tengu:       'assets/art/tengu.jpg',
+    paladin:     'assets/art/paladin.jpg',
+    witch:       'assets/art/witch.jpg',
   };
 
   function artUrlFor(artKey, fullArt = false) {
@@ -51,23 +68,21 @@
   }
 
   /**
-   * Renders hand-painted woodblock illustration HTML.
-   * Full-art (★ / 👑) uses dedicated vertical 3:4 paintings with
-   * a soft ink veil at bottom for readable card text and engraved
-   * gold-leaf corner filigree for Crown Rare.
+   * Renders hand-painted woodblock illustration HTML with subtle print-plate tint.
    */
-  function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, uid = null } = {}) {
+  function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);
     const alt = `${artKey} woodblock illustration`;
+    const plateCls = plate && plate !== 'std' ? `plate-${plate}` : '';
 
     if (!fullArt) {
-      return `<img class="card-art-img" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />`;
+      return `<img class="card-art-img ${plateCls}" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />`;
     }
 
     const isCrown = rarityTier === 6;
     const u = uid || nextUid('fa');
     return `
-      <img class="card-art-img card-art-full-img" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />
+      <img class="card-art-img card-art-full-img ${plateCls}" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />
       <div class="card-full-art-veil ${isCrown ? 'is-crown-veil' : ''}"></div>
       ${isCrown ? `
         <svg class="crown-filigree-svg" viewBox="0 0 240 336" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -86,13 +101,10 @@
     `;
   }
 
-  // ---------- Collector Card Back SVG ----------
   function renderCardBackSVG(uid = null) {
     const u = uid || nextUid('cb');
     return `<svg class="card-back-svg" viewBox="0 0 240 336" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        ${halftonePattern(`${u}_ht`, '#E4BA4E', 0.12, 8, 1.1)}
-      </defs>
+      <defs>${halftonePattern(`${u}_ht`, '#E4BA4E', 0.12, 8, 1.1)}</defs>
       <rect width="240" height="336" rx="14" fill="#1E3548"/>
       <rect x="10" y="10" width="220" height="316" rx="9" fill="#233E54" stroke="#E0BC68" stroke-width="2.6"/>
       <rect x="18" y="18" width="204" height="300" rx="6" fill="url(#${u}_ht)" stroke="#D4AF5A" stroke-width="1.1"/>
@@ -111,11 +123,10 @@
         <circle cx="28" cy="308" r="3.5"/><circle cx="212" cy="308" r="3.5"/>
       </g>
       <text x="120" y="64" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="14" letter-spacing="3" fill="#F0D488" font-weight="600">POCKET ARENA</text>
-      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">FIRST EDITION</text>
+      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">FIRST EDITION • 156</text>
     </svg>`;
   }
 
-  // ---------- Affinity Emblem Stamp ----------
   function renderAffinityIconSVG(affinityKey, size = 16) {
     const paths = {
       martial:  '<path d="M13 3L5 11l2 2 8-8zM4 12l-1 1 2 2 1-1z" fill="currentColor" stroke="#1A1714" stroke-width="1"/>',
@@ -129,12 +140,11 @@
     return `<svg class="affinity-icon" width="${size}" height="${size}" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${paths[affinityKey] || paths.martial}</svg>`;
   }
 
-  // ---------- Booster Pack Foil Cover (embeds real woodblock painting) ----------
   function renderPackArtSVG(pack, uid = null) {
     const u = uid || nextUid('pk');
     const featured = (global.CardData && global.CardData.CARD_BY_ID[pack.featuredCardId]) || null;
     const artKey = featured ? featured.artKey : 'demigod';
-    const imgSrc = artUrlFor(artKey, artKey === 'demigod' || artKey === 'eclipse' || artKey === 'trickster');
+    const imgSrc = artUrlFor(artKey, Boolean(FULL_ART_MAP[artKey]));
     const pal = pack.palette;
     return `<svg class="pack-cover-svg" viewBox="0 0 240 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
@@ -152,7 +162,6 @@
       <rect x="6" y="0" width="2" height="340" fill="${pal.accent}" opacity="0.28"/>
       <rect x="232" y="0" width="2" height="340" fill="${pal.accent}" opacity="0.28"/>
       <rect x="14" y="48" width="212" height="264" rx="6" fill="none" stroke="${pal.accent}" stroke-width="2"/>
-      <!-- Medallion window with hand-painted woodblock artwork -->
       <image href="${imgSrc}" x="36" y="88" width="168" height="176" preserveAspectRatio="xMidYMin slice" clip-path="url(#${u}_win)" />
       <circle cx="120" cy="174" r="78" fill="none" stroke="${pal.accent}" stroke-width="3.6"/>
       <circle cx="120" cy="174" r="84" fill="none" stroke="${pal.trim}" stroke-width="1" stroke-dasharray="4 3"/>
@@ -165,7 +174,6 @@
     </svg>`;
   }
 
-  // ---------- Crisp Dice Pips SVG ----------
   function renderDieFaceSVG(value = 6, size = 34) {
     const v = Math.max(1, Math.min(6, Math.round(value)));
     const coords = {
@@ -185,13 +193,29 @@
     </svg>`;
   }
 
+  function renderD20SVG(value = 20, size = 40) {
+    const v = Math.max(1, Math.min(20, Math.round(value)));
+    return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="#E8C66B" stroke="#1C1B18" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="20,6 32,13 20,30 8,13" fill="#F6E3A6" stroke="#8C6718" stroke-width="1" stroke-linejoin="round"/>
+      <line x1="20" y1="2" x2="20" y2="6" stroke="#8C6718" stroke-width="1"/>
+      <line x1="4" y1="11" x2="8" y2="13" stroke="#8C6718" stroke-width="1"/>
+      <line x1="36" y1="11" x2="32" y2="13" stroke="#8C6718" stroke-width="1"/>
+      <line x1="20" y1="38" x2="20" y2="30" stroke="#8C6718" stroke-width="1"/>
+      <text x="20" y="21.5" text-anchor="middle" dominant-baseline="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="800" fill="${v === 1 ? '#C43E2F' : '#1C1B18'}">${v}</text>
+    </svg>`;
+  }
+
   global.ArtStudio = {
     nextUid,
+    ART_MAP,
+    FULL_ART_MAP,
     artUrlFor,
     renderCardArtwork,
     renderCardBackSVG,
     renderAffinityIconSVG,
     renderPackArtSVG,
     renderDieFaceSVG,
+    renderD20SVG,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

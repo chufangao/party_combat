@@ -1,10 +1,7 @@
 /* =================================================================
-   Pocket Arena — Booster Pack Gacha & Opening Experience
-   Features:
-   - 3 themed booster packs with live featured foil art
-   - Interactive swipe/drag-to-tear gold strip + click-to-open button
-   - 5-card 3D reveal stack with rarity edge glow & chimes
-   - God Pack celebration banner & Pack Points crafting drawer
+   Pocket Arena — Swipe-First Booster Pack Opener
+   1-gesture rip: swipe left/right to switch packs, swipe across
+   the gold seal right on the pack to tear open, swipe through cards.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -17,418 +14,351 @@
   class GachaController {
     constructor(app) {
       this.app = app;
-      this.selectedPackId = CD.PACK_TYPES[0].id;
-      this.stage = 'carousel'; // 'carousel' | 'tear' | 'reveal' | 'summary'
+      this.packIdx = 0;
+      this.stage = 'carousel'; // 'carousel' | 'reveal' | 'summary'
       this.currentPull = null;
       this.revealIndex = 0;
       this.isTearing = false;
-      this.tearProgress = 0;
-      this.oddsOpen = false;
+    }
+
+    get selectedPack() {
+      return CD.PACK_TYPES[this.packIdx] || CD.PACK_TYPES[0];
     }
 
     render(container) {
       this.container = container;
       container.innerHTML = '';
+      if (this.stage === 'carousel') this._renderCarousel(container);
+      else if (this.stage === 'reveal') this._renderRevealStage(container);
+      else this._renderSummaryStage(container);
+    }
 
-      if (this.stage === 'carousel') {
-        this._renderCarousel(container);
-      } else if (this.stage === 'tear') {
-        this._renderTearStage(container);
-      } else if (this.stage === 'reveal') {
-        this._renderRevealStage(container);
-      } else if (this.stage === 'summary') {
-        this._renderSummaryStage(container);
-      }
+    _cyclePack(dir) {
+      SFX.playClick();
+      const n = CD.PACK_TYPES.length;
+      this.packIdx = (this.packIdx + dir + n) % n;
+      this.render(this.container);
     }
 
     _renderCarousel(container) {
-      const state = this.app.state;
-      const pack = CD.PACK_BY_ID[this.selectedPackId];
-      const canOpenFree = state.packs >= 1;
-      const dustCost = 100;
-      const canOpenDust = state.stardust >= dustCost;
+      const s = this.app.state;
+      const n = CD.PACK_TYPES.length;
+      const cur = this.selectedPack;
+      const prev = CD.PACK_TYPES[(this.packIdx - 1 + n) % n];
+      const next = CD.PACK_TYPES[(this.packIdx + 1) % n];
+      const canOpenFree = s.packs >= 1;
+      const canBuyDust = s.stardust >= 100;
 
       const el = document.createElement('section');
-      el.className = 'gacha-carousel-view';
+      el.className = 'swipe-pack-view';
       el.innerHTML = `
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Booster Studio • 5 Cards per Pack</p>
-            <h2 class="section-title">Select a Sealed Folio</h2>
-          </div>
-          <div class="pity-strip">
-            <div class="pity-chip"><span>EX Guarantee</span><strong>${state.pityEx}/5</strong></div>
-            <div class="pity-chip"><span>★ / 👑 Guarantee</span><strong>${state.pityStar}/10</strong></div>
-            <div class="pity-chip"><span>Pack Points</span><strong>${state.packPoints} pts</strong></div>
-            <button class="btn btn-ghost btn-sm" id="toggleOddsBtn">${this.oddsOpen ? 'Hide Rates' : 'Drop Rates'}</button>
-            <button class="btn btn-ghost btn-sm" id="openCraftBtn">Craft Exchange</button>
-          </div>
-        </div>
+        <div class="pack-stage-row" id="packSwipeArea">
+          <button class="pack-peek is-prev" type="button" aria-label="Previous pack: ${prev.name}">
+            ${Art.renderPackArtSVG(prev)}
+          </button>
 
-        ${this.oddsOpen ? this._oddsSheetHtml() : ''}
-
-        <div class="pack-shelf" id="packShelf">
-          ${CD.PACK_TYPES.map(p => `
-            <button class="pack-tile ${p.id === this.selectedPackId ? 'is-selected' : ''}" data-pack-id="${p.id}" type="button">
-              <div class="pack-tile-art">${Art.renderPackArtSVG(p)}</div>
-              <div class="pack-tile-meta">
-                <span class="pack-tile-name">${p.name}</span>
-                <span class="pack-tile-sub">${p.subtitle}</span>
+          <div class="hero-pack-rig" id="heroPackRig">
+            <div class="pack-light-burst"></div>
+            <div class="hero-pack-foil ${!canOpenFree ? 'is-locked-pack' : ''}">
+              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Swipe right across seal to tear open' : 'Out of free packs'}">
+                <span class="tear-strip-fill" id="tearStripFill"></span>
+                <span class="tear-strip-label">${canOpenFree ? 'SWIPE → TO TEAR' : 'NEED PACK'}</span>
+                <span class="tear-notch">✂</span>
               </div>
-            </button>
-          `).join('')}
+              <div class="hero-pack-art">${Art.renderPackArtSVG(cur)}</div>
+            </div>
+          </div>
+
+          <button class="pack-peek is-next" type="button" aria-label="Next pack: ${next.name}">
+            ${Art.renderPackArtSVG(next)}
+          </button>
         </div>
 
-        <div class="pack-action-bar">
-          <p class="pack-desc">${pack.description}</p>
-          <div class="pack-cta-group">
-            <button class="btn btn-primary btn-lg" id="openPackFreeBtn" ${!canOpenFree ? 'disabled' : ''}>
-              Open Pack <span class="btn-meta">(${state.packs} left)</span>
-            </button>
-            <button class="btn btn-gold btn-lg" id="openPackDustBtn" ${!canOpenDust ? 'disabled' : ''}>
-              Buy &amp; Open <span class="btn-meta">${dustCost} Dust</span>
-            </button>
+        <div class="pack-caption">
+          <h2>${cur.name}</h2>
+          <p>${cur.description}</p>
+          <div class="pack-dots">
+            ${CD.PACK_TYPES.map((p, idx) => `<button class="p-dot ${idx === this.packIdx ? 'is-active' : ''}" data-idx="${idx}" type="button" aria-label="${p.name}"></button>`).join('')}
           </div>
+        </div>
+
+        <div class="pack-minimal-cta">
+          ${canOpenFree
+            ? `<button class="btn btn-primary btn-lg" id="tearNowBtn" type="button">Tear Open (${s.packs})</button>`
+            : `<button class="btn btn-gold btn-lg" id="buyDustBtn" type="button" ${!canBuyDust ? 'disabled' : ''}>Buy &amp; Open (100 Dust)</button>`
+          }
+          <span class="pity-inline">EX ${s.pityEx}/5 · ★/👑 ${s.pityStar}/10 · ${s.packPoints} pts</span>
         </div>
       `;
 
       container.appendChild(el);
 
-      el.querySelectorAll('.pack-tile').forEach(btn => {
-        btn.addEventListener('click', () => {
+      el.querySelector('.pack-peek.is-prev').addEventListener('click', () => this._cyclePack(-1));
+      el.querySelector('.pack-peek.is-next').addEventListener('click', () => this._cyclePack(1));
+      el.querySelectorAll('.p-dot').forEach(dot => {
+        dot.addEventListener('click', () => {
           SFX.playClick();
-          this.selectedPackId = btn.dataset.packId;
+          this.packIdx = Number(dot.dataset.idx);
           this.render(container);
         });
       });
 
-      el.querySelector('#toggleOddsBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.oddsOpen = !this.oddsOpen;
-        this.render(container);
+      const swipeArea = el.querySelector('#packSwipeArea');
+      this.app.bindSwipe(swipeArea, {
+        onLeft: () => this._cyclePack(1),
+        onRight: () => this._cyclePack(-1),
+        ignoreSelector: '#heroTearStrip',
       });
 
-      el.querySelector('#openCraftBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.app.openCraftModal();
-      });
-
-      el.querySelector('#openPackFreeBtn').addEventListener('click', () => {
-        if (this.app.state.packs < 1) return;
-        this._beginPackOpening('free');
-      });
-
-      el.querySelector('#openPackDustBtn').addEventListener('click', () => {
-        if (this.app.state.stardust < 100) return;
-        this._beginPackOpening('dust');
-      });
-    }
-
-    _oddsSheetHtml() {
-      const rows = [6, 5, 4, 3, 2, 1].map(t => {
-        const r = CD.RARITIES[t];
-        const slot5Pct = t === 1 ? '—' : ({ 2: '44.0%', 3: '28.0%', 4: '16.5%', 5: '8.5%', 6: '3.0%' }[t]);
-        return `<tr>
-          <td><span class="rarity-pill" style="color:${r.color}">${r.symbol} ${r.label}</span></td>
-          <td>×${r.mult.toFixed(2)} Stats</td>
-          <td>${slot5Pct}</td>
-          <td>${r.dustValue} Dust</td>
-        </tr>`;
-      }).join('');
-      return `
-        <div class="odds-sheet">
-          <div class="odds-note">
-            <strong>Hit Slot (Card 5) Rates</strong> — Every 5th pack without an EX guarantees ◊◊◊◊+; every 10th guarantees ★ or 👑. <strong>2.0% God Pack</strong> fills all 5 slots with EX, ★, or 👑.
-          </div>
-          <table class="odds-table">
-            <thead><tr><th>Rarity</th><th>Power Scale</th><th>Slot 5 Rate</th><th>Duplicate Dust</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      `;
-    }
-
-    _beginPackOpening(paymentMode) {
-      SFX.playClick();
-      const s = this.app.state;
-      if (paymentMode === 'free') {
-        s.packs -= 1;
-      } else {
-        s.stardust -= 100;
-      }
-      s.packPoints += 15;
-      s.totalPacksOpened = (s.totalPacksOpened || 0) + 1;
-
-      const result = CD.openBoosterPack(this.selectedPackId, s.pityEx, s.pityStar);
-      s.pityEx = result.newPityEx;
-      s.pityStar = result.newPityStar;
-
-      // Record pulled cards & compute duplicate Stardust refunds
-      let bonusDust = 0;
-      const pullItems = result.cards.map(card => {
-        const prev = s.collection[card.id] || 0;
-        const isNew = prev === 0;
-        s.collection[card.id] = prev + 1;
-        let dustEarned = 0;
-        if (!isNew) {
-          dustEarned = CD.RARITIES[card.rarityTier].dustValue;
-          bonusDust += dustEarned;
-        }
-        return { card, isNew, dustEarned, revealed: false };
-      });
-
-      s.stardust += bonusDust;
-      this.currentPull = {
-        packId: this.selectedPackId,
-        items: pullItems,
-        isGodPack: result.isGodPack,
-        bonusDust,
-        maxRarity: Math.max(...pullItems.map(i => i.card.rarityTier)),
-      };
-      this.revealIndex = 0;
-      this.tearProgress = 0;
-      this.stage = 'tear';
-      this.app.saveState();
-      this.app.updateHeaderHUD();
-      this.render(this.container);
-    }
-
-    _renderTearStage(container) {
-      const pack = CD.PACK_BY_ID[this.currentPull.packId];
-      const maxR = CD.RARITIES[this.currentPull.maxRarity];
-      const el = document.createElement('section');
-      el.className = 'tear-stage';
-      el.innerHTML = `
-        <div class="tear-instructions">
-          <p class="eyebrow">${pack.name}</p>
-          <h2 class="section-title">Drag Across the Gold Seal to Open</h2>
-        </div>
-
-        <div class="pack-opener-rig" id="packOpenerRig" style="--pack-glow:${maxR.accent}">
-          <div class="pack-light-burst" id="packLightBurst"></div>
-          <div class="pack-foil-body" id="packFoilBody">
-            <div class="pack-tear-strip" id="packTearStrip">
-              <div class="tear-strip-track">
-                <span class="tear-strip-fill" id="tearStripFill"></span>
-                <span class="tear-strip-label">SWIPE → TO TEAR</span>
-                <span class="tear-notch">✂</span>
-              </div>
-            </div>
-            <div class="pack-body-art">${Art.renderPackArtSVG(pack)}</div>
-          </div>
-        </div>
-
-        <div class="tear-controls">
-          <button class="btn btn-primary btn-lg" id="instantTearBtn">Tear Pack Open</button>
-          <button class="btn btn-ghost" id="cancelTearBtn">Skip to Summary</button>
-        </div>
-      `;
-
-      container.appendChild(el);
-
-      const strip = el.querySelector('#packTearStrip');
+      const rig = el.querySelector('#heroPackRig');
+      const strip = el.querySelector('#heroTearStrip');
       const fill = el.querySelector('#tearStripFill');
-      const rig = el.querySelector('#packOpenerRig');
 
-      const completeTear = () => {
+      const ripAndOpen = (paymentMode) => {
         if (this.isTearing) return;
         this.isTearing = true;
-        fill.style.width = '100%';
+        if (fill) fill.style.width = '100%';
         rig.classList.add('is-ripped');
         SFX.playTear();
+        this._commitPackPull(paymentMode);
         setTimeout(() => {
           this.isTearing = false;
           this.stage = 'reveal';
           this.render(this.container);
-        }, 620);
+        }, 480);
       };
 
+      // Swipe directly across the gold seal to rip open in 1 gesture
       let dragging = false;
       let startX = 0;
-      const onDown = (e) => {
+      let progress = 0;
+      strip.addEventListener('pointerdown', (e) => {
+        if (!canOpenFree && !canBuyDust) return;
+        e.stopPropagation();
         dragging = true;
         startX = e.clientX;
         strip.setPointerCapture?.(e.pointerId);
-      };
-      const onMove = (e) => {
+      });
+      strip.addEventListener('pointermove', (e) => {
         if (!dragging || this.isTearing) return;
         const rect = strip.getBoundingClientRect();
-        const progress = Math.max(0, Math.min(1, (e.clientX - startX) / Math.max(120, rect.width * 0.72)));
-        this.tearProgress = progress;
+        progress = Math.max(0, Math.min(1, (e.clientX - startX) / Math.max(110, rect.width * 0.7)));
         fill.style.width = `${Math.round(progress * 100)}%`;
-        if (progress >= 0.85) {
+        if (progress >= 0.8) {
           dragging = false;
-          completeTear();
+          ripAndOpen(canOpenFree ? 'free' : 'dust');
         }
-      };
-      const onUp = () => {
+      });
+      const resetDrag = () => {
         dragging = false;
-        if (!this.isTearing && this.tearProgress < 0.85) {
-          this.tearProgress = 0;
+        if (!this.isTearing && progress < 0.8) {
+          progress = 0;
           fill.style.width = '0%';
         }
       };
-      strip.addEventListener('pointerdown', onDown);
-      strip.addEventListener('pointermove', onMove);
-      strip.addEventListener('pointerup', onUp);
-      strip.addEventListener('pointercancel', onUp);
+      strip.addEventListener('pointerup', resetDrag);
+      strip.addEventListener('pointercancel', resetDrag);
 
-      el.querySelector('#instantTearBtn').addEventListener('click', completeTear);
-      el.querySelector('#cancelTearBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.currentPull.items.forEach(i => (i.revealed = true));
+      const tearBtn = el.querySelector('#tearNowBtn');
+      if (tearBtn) tearBtn.addEventListener('click', () => ripAndOpen('free'));
+      const buyBtn = el.querySelector('#buyDustBtn');
+      if (buyBtn) buyBtn.addEventListener('click', () => ripAndOpen('dust'));
+    }
+
+    _commitPackPull(paymentMode) {
+      const s = this.app.state;
+      if (paymentMode === 'free') s.packs -= 1;
+      else s.stardust -= 100;
+      s.packPoints += 15;
+      s.totalPacksOpened = (s.totalPacksOpened || 0) + 1;
+
+      const result = CD.openBoosterPack(this.selectedPack.id, s.pityEx, s.pityStar);
+      s.pityEx = result.newPityEx;
+      s.pityStar = result.newPityStar;
+
+      let bonusDust = 0;
+      const items = result.cards.map(card => {
+        const prev = s.collection[card.id] || 0;
+        const isNew = prev === 0;
+        s.collection[card.id] = prev + 1;
+        const dustEarned = isNew ? 0 : CD.RARITIES[card.rarityTier].dustValue;
+        bonusDust += dustEarned;
+        return { card, isNew, dustEarned, revealed: false };
+      });
+      s.stardust += bonusDust;
+
+      this.currentPull = {
+        packId: this.selectedPack.id,
+        items,
+        isGodPack: result.isGodPack,
+        godRoll: result.godRoll,
+        bonusDust,
+        maxRarity: Math.max(...items.map(i => i.card.rarityTier)),
+      };
+      this.revealIndex = 0;
+      this.app.saveState();
+      this.app.updateHeaderHUD();
+    }
+
+    _renderRevealStage(container) {
+      const pull = this.currentPull;
+      const item = pull.items[this.revealIndex];
+      const remaining = pull.items.length - this.revealIndex;
+
+      const el = document.createElement('section');
+      el.className = 'reveal-stage';
+      el.innerHTML = `
+        ${pull.isGodPack ? `<div class="god-pack-banner">✦ GOD PACK (d100=${pull.godRoll}) ✦</div>` : ''}
+        <div class="reveal-top-meta">
+          <span class="rev-count">${this.revealIndex + 1} / ${pull.items.length}</span>
+          <span class="swipe-hint">${item.revealed ? 'Swipe or tap for next →' : 'Tap to flip · Swipe to skip'}</span>
+        </div>
+
+        <div class="reveal-stack-area" id="revealStackArea"></div>
+
+        <div class="reveal-progress-dots">
+          ${pull.items.map((it, idx) => `<span class="rev-dot ${idx === this.revealIndex ? 'is-active' : ''}" style="${idx <= this.revealIndex && it.revealed ? `background:${CD.RARITIES[it.card.rarityTier].color}` : ''}"></span>`).join('')}
+        </div>
+
+        <div class="reveal-actions">
+          <button class="btn btn-ghost btn-sm" id="skipAllBtn" type="button">Reveal All</button>
+        </div>
+      `;
+
+      container.appendChild(el);
+      const area = el.querySelector('#revealStackArea');
+
+      const cardEl = CR.createCardElement(item.card, {
+        variant: 'inspect',
+        isNew: item.isNew,
+        faceDown: !item.revealed,
+        tilt: true,
+      });
+      cardEl.classList.add('reveal-hero-card');
+      if (item.card.rarityTier >= 4) {
+        cardEl.classList.add('has-rare-edge');
+        cardEl.style.setProperty('--edge-glow', CD.RARITIES[item.card.rarityTier].accent);
+      }
+
+      const advance = () => {
+        if (this.revealIndex < pull.items.length - 1) {
+          this.revealIndex++;
+          this.render(this.container);
+        } else {
+          this.stage = 'summary';
+          this.render(this.container);
+        }
+      };
+
+      const flipOrNext = () => {
+        if (!item.revealed) {
+          item.revealed = true;
+          cardEl.classList.remove('is-face-down');
+          cardEl.classList.add('is-revealed');
+          SFX.playCardFlip();
+          SFX.playRarityChime(item.card.rarityTier);
+          const hint = el.querySelector('.swipe-hint');
+          if (hint) hint.textContent = remaining > 1 ? 'Swipe or tap for next →' : 'Tap for Summary →';
+        } else {
+          advance();
+        }
+      };
+
+      cardEl.addEventListener('click', flipOrNext);
+      this.app.bindSwipe(area, {
+        onLeft: () => {
+          if (!item.revealed) {
+            item.revealed = true;
+            SFX.playRarityChime(item.card.rarityTier);
+          }
+          advance();
+        },
+        onRight: () => {
+          if (this.revealIndex > 0) {
+            this.revealIndex--;
+            this.render(this.container);
+          }
+        },
+        onUp: advance,
+        onDrag: (dx) => {
+          cardEl.style.transform = `translateX(${dx * 0.45}px) rotate(${dx * 0.04}deg)`;
+        },
+        onRelease: () => {
+          cardEl.style.transform = '';
+        },
+      });
+
+      area.appendChild(cardEl);
+
+      el.querySelector('#skipAllBtn').addEventListener('click', () => {
+        pull.items.forEach(i => (i.revealed = true));
+        SFX.playRarityChime(pull.maxRarity);
         this.stage = 'summary';
         this.render(this.container);
       });
     }
 
-    _renderRevealStage(container) {
-      const pull = this.currentPull;
-      const remaining = pull.items.length - this.revealIndex;
-      const nextItem = pull.items[this.revealIndex];
-
-      const el = document.createElement('section');
-      el.className = 'reveal-stage';
-      el.innerHTML = `
-        ${pull.isGodPack ? '<div class="god-pack-banner">✦ GOD PACK PULL — ALL HIGH-RARITY FOLIO ✦</div>' : ''}
-        <div class="reveal-header">
-          <p class="eyebrow">Card ${Math.min(this.revealIndex + 1, pull.items.length)} of ${pull.items.length}</p>
-          <h2 class="section-title">${nextItem ? 'Tap Card to Reveal' : 'Pack Complete'}</h2>
-        </div>
-
-        <div class="reveal-stack-area" id="revealStackArea"></div>
-
-        <div class="reveal-actions">
-          <button class="btn btn-primary btn-lg" id="revealNextBtn">${remaining > 0 ? 'Reveal Card' : 'View Summary'}</button>
-          ${remaining > 1 ? '<button class="btn btn-ghost" id="revealAllBtn">Reveal All</button>' : ''}
-        </div>
-      `;
-
-      container.appendChild(el);
-
-      const stackArea = el.querySelector('#revealStackArea');
-      if (nextItem) {
-        const edgeGlow = CD.RARITIES[nextItem.card.rarityTier].accent;
-        const cardEl = CR.createCardElement(nextItem.card, {
-          variant: 'inspect',
-          isNew: nextItem.isNew,
-          faceDown: !nextItem.revealed,
-          tilt: true,
-        });
-        cardEl.style.setProperty('--edge-glow', edgeGlow);
-        cardEl.classList.add('reveal-hero-card');
-        if (nextItem.card.rarityTier >= 4) cardEl.classList.add('has-rare-edge');
-
-        const doFlipOrAdvance = () => {
-          if (!nextItem.revealed) {
-            nextItem.revealed = true;
-            cardEl.classList.remove('is-face-down');
-            cardEl.classList.add('is-revealed');
-            SFX.playCardFlip();
-            SFX.playRarityChime(nextItem.card.rarityTier);
-            const btn = el.querySelector('#revealNextBtn');
-            if (btn) btn.textContent = this.revealIndex < pull.items.length - 1 ? 'Next Card →' : 'View Summary →';
-          } else {
-            if (this.revealIndex < pull.items.length - 1) {
-              this.revealIndex++;
-              this.render(this.container);
-            } else {
-              this.stage = 'summary';
-              this.render(this.container);
-            }
-          }
-        };
-
-        cardEl.addEventListener('click', doFlipOrAdvance);
-        stackArea.appendChild(cardEl);
-
-        // Mini stack indicator behind active card
-        const dots = document.createElement('div');
-        dots.className = 'reveal-progress-dots';
-        pull.items.forEach((it, idx) => {
-          const d = document.createElement('span');
-          d.className = `rev-dot ${idx < this.revealIndex ? 'is-done' : ''} ${idx === this.revealIndex ? 'is-active' : ''}`;
-          if (idx <= this.revealIndex && it.revealed) {
-            d.style.background = CD.RARITIES[it.card.rarityTier].color;
-          }
-          dots.appendChild(d);
-        });
-        stackArea.appendChild(dots);
-
-        el.querySelector('#revealNextBtn').addEventListener('click', doFlipOrAdvance);
-        const allBtn = el.querySelector('#revealAllBtn');
-        if (allBtn) {
-          allBtn.addEventListener('click', () => {
-            pull.items.forEach(i => (i.revealed = true));
-            SFX.playRarityChime(pull.maxRarity);
-            this.stage = 'summary';
-            this.render(this.container);
-          });
-        }
-      }
-    }
-
     _renderSummaryStage(container) {
       const pull = this.currentPull;
       const s = this.app.state;
+
       const el = document.createElement('section');
       el.className = 'pull-summary-stage';
       el.innerHTML = `
-        ${pull.isGodPack ? '<div class="god-pack-banner">✦ GOD PACK PULL — ALL HIGH-RARITY FOLIO ✦</div>' : ''}
-        <div class="section-intro">
-          <div>
-            <p class="eyebrow">Pull Summary • +15 Pack Points</p>
-            <h2 class="section-title">Added to Your Binder</h2>
-          </div>
-          <div class="summary-rewards">
-            <span class="reward-pill">+${pull.bonusDust} Duplicate Dust</span>
-            <span class="reward-pill">Total: ${s.stardust} Dust</span>
-          </div>
+        ${pull.isGodPack ? `<div class="god-pack-banner">✦ GOD PACK (d100=${pull.godRoll}) ✦</div>` : ''}
+        <div class="summary-top">
+          <h2>Added to Binder</h2>
+          <span class="reward-pill">+${pull.bonusDust} Dust · +15 pts</span>
         </div>
 
         <div class="summary-grid" id="summaryGrid"></div>
 
         <div class="summary-actions">
-          <button class="btn btn-primary btn-lg" id="openAnotherBtn" ${s.packs < 1 ? 'disabled' : ''}>
-            Open Another Pack (${s.packs})
-          </button>
-          <button class="btn btn-gold btn-lg" id="goToDeckBtn">Build Deck</button>
-          <button class="btn btn-ghost btn-lg" id="backToShelfBtn">Back to Shelf</button>
+          ${s.packs >= 1
+            ? `<button class="btn btn-primary btn-lg" id="openNextBtn" type="button">Open Next (${s.packs})</button>`
+            : `<button class="btn btn-gold btn-lg" id="openNextBtn" type="button" ${s.stardust < 100 ? 'disabled' : ''}>Buy &amp; Open (100 Dust)</button>`
+          }
+          <button class="btn btn-ghost btn-lg" id="backShelfBtn" type="button">Packs</button>
+          <button class="btn btn-ghost btn-lg" id="toCardsBtn" type="button">Cards</button>
         </div>
       `;
 
       container.appendChild(el);
       const grid = el.querySelector('#summaryGrid');
+      const pulledList = pull.items.map(i => i.card);
       pull.items.forEach((it, idx) => {
         const slot = document.createElement('div');
         slot.className = 'summary-card-slot';
-        slot.style.animationDelay = `${idx * 65}ms`;
-        const cEl = CR.createCardElement(it.card, {
+        slot.style.animationDelay = `${idx * 55}ms`;
+        slot.appendChild(CR.createCardElement(it.card, {
           variant: 'grid',
           isNew: it.isNew,
-          onClick: () => this.app.openInspectModal(it.card),
-        });
-        slot.appendChild(cEl);
-        const cap = document.createElement('div');
+          onClick: () => this.app.openInspectModal(it.card, pulledList),
+        }));
+        const cap = document.createElement('span');
         cap.className = 'summary-card-cap';
-        cap.textContent = it.isNew ? 'New Discovery' : `Duplicate • +${it.dustEarned} Dust`;
+        cap.textContent = it.isNew ? 'NEW' : `+${it.dustEarned} Dust`;
         slot.appendChild(cap);
         grid.appendChild(slot);
       });
 
-      el.querySelector('#openAnotherBtn').addEventListener('click', () => {
-        if (this.app.state.packs < 1) return;
-        this._beginPackOpening('free');
+      el.querySelector('#openNextBtn').addEventListener('click', () => {
+        const mode = s.packs >= 1 ? 'free' : 'dust';
+        if (mode === 'dust' && s.stardust < 100) return;
+        SFX.playTear();
+        this._commitPackPull(mode);
+        this.stage = 'reveal';
+        this.render(this.container);
       });
-      el.querySelector('#goToDeckBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.stage = 'carousel';
-        this.app.switchTab('deck');
-      });
-      el.querySelector('#backToShelfBtn').addEventListener('click', () => {
+      el.querySelector('#backShelfBtn').addEventListener('click', () => {
         SFX.playClick();
         this.stage = 'carousel';
         this.render(this.container);
+      });
+      el.querySelector('#toCardsBtn').addEventListener('click', () => {
+        SFX.playClick();
+        this.stage = 'carousel';
+        this.app.switchTab('cards');
       });
     }
   }

@@ -1,23 +1,23 @@
 /* =================================================================
-   Pocket Arena — Collectible Cards, Rarity Scaling, Packs & Stages
-   26 cards spanning 6 Pokémon TCG Pocket-inspired rarity tiers.
+   Pocket Arena — 156 Unique Balanced Cards & d100 Dice Packs
+   Set: First Edition (001/156 – 156/156) across 6 rarity tiers
+   and 28 woodblock archetypes (35 hand-painted artworks).
+   Zero Math.random() — every pull uses CombatEngine.rollDie().
    ================================================================= */
 (function (global) {
   'use strict';
 
   const CE = global.CombatEngine;
 
-  // 6 Rarity Tiers — power scales monotonically with tier
   const RARITIES = {
-    1: { tier: 1, key: 'common',       symbol: '◊',    label: 'Common',            mult: 0.85, craftCost: 35,  dustValue: 15,  weight: 44,  color: '#6E6659', accent: '#8E8475', fullArt: false, foil: 'none' },
-    2: { tier: 2, key: 'uncommon',     symbol: '◊◊',   label: 'Uncommon',          mult: 1.02, craftCost: 70,  dustValue: 30,  weight: 28,  color: '#2E7A56', accent: '#4C9B74', fullArt: false, foil: 'satin' },
-    3: { tier: 3, key: 'rare',         symbol: '◊◊◊',  label: 'Rare',              mult: 1.24, craftCost: 150, dustValue: 60,  weight: 15,  color: '#2B5B9E', accent: '#5B88C7', fullArt: false, foil: 'holo' },
-    4: { tier: 4, key: 'double_rare',  symbol: '◊◊◊◊', label: 'Double Rare EX',    mult: 1.50, craftCost: 300, dustValue: 120, weight: 7.5, color: '#6E427A', accent: '#9B6DA6', fullArt: false, foil: 'prismatic' },
-    5: { tier: 5, key: 'illustration', symbol: '★',    label: 'Illustration Rare', mult: 1.82, craftCost: 500, dustValue: 220, weight: 4.0, color: '#C4682A', accent: '#E0934C', fullArt: true,  foil: 'rainbow' },
-    6: { tier: 6, key: 'crown',        symbol: '👑',   label: 'Crown Rare',        mult: 2.20, craftCost: 900, dustValue: 450, weight: 1.5, color: '#9E731A', accent: '#D9AE42', fullArt: true,  foil: 'crown' },
+    1: { tier: 1, key: 'common',       symbol: '◊',    label: 'Common',            mult: 0.90, craftCost: 35,  dustValue: 15,  color: '#6E6659', accent: '#8E8475', fullArt: false, foil: 'none' },
+    2: { tier: 2, key: 'uncommon',     symbol: '◊◊',   label: 'Uncommon',          mult: 1.04, craftCost: 70,  dustValue: 30,  color: '#2E7A56', accent: '#4C9B74', fullArt: false, foil: 'satin' },
+    3: { tier: 3, key: 'rare',         symbol: '◊◊◊',  label: 'Rare',              mult: 1.18, craftCost: 150, dustValue: 60,  color: '#2B5B9E', accent: '#5B88C7', fullArt: false, foil: 'holo' },
+    4: { tier: 4, key: 'double_rare',  symbol: '◊◊◊◊', label: 'Double Rare EX',    mult: 1.32, craftCost: 300, dustValue: 120, color: '#6E427A', accent: '#9B6DA6', fullArt: false, foil: 'prismatic' },
+    5: { tier: 5, key: 'illustration', symbol: '★',    label: 'Illustration Rare', mult: 1.48, craftCost: 500, dustValue: 220, color: '#C4682A', accent: '#E0934C', fullArt: true,  foil: 'rainbow' },
+    6: { tier: 6, key: 'crown',        symbol: '👑',   label: 'Crown Rare',        mult: 1.65, craftCost: 900, dustValue: 450, color: '#9E731A', accent: '#D9AE42', fullArt: true,  foil: 'crown' },
   };
 
-  // 7 Natural Print-Ink Affinities
   const AFFINITIES = {
     martial:  { key: 'martial',  label: 'Martial',  color: '#C43E2F', soft: '#F4DFDC', weakTo: 'venom',    strongVs: 'arcane' },
     arcane:   { key: 'arcane',   label: 'Arcane',   color: '#2B5B9E', soft: '#DDE6F2', weakTo: 'martial',  strongVs: 'venom' },
@@ -28,202 +28,204 @@
     draconic: { key: 'draconic', label: 'Draconic', color: '#1D6F63', soft: '#D8EBE7', weakTo: 'colossal', strongVs: 'colossal' },
   };
 
-  // 26 Collectible Cards (001/026 .. 026/026)
-  // Base stats are multiplied by RARITIES[rarityTier].mult when computing live entity & CP.
+  // Preserved original 26 cards (IDs c_001..c_026 keep existing saves compatible!)
+  const CORE_26 = [
+    { id: 'c_001', name: 'Risen Zombie',          artKey: 'zombie',    rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 88,  atk: 30, def: 6,  spd: 6  }, moves: ['Quick Strike', 'Plague Flask'],   abilityId: 'venom_fang',    flavor: 'Staggers from the mossy crypt with ink-stained claws and relentless hunger.' },
+    { id: 'c_002', name: 'Wandering Squire',      artKey: 'human',     rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 96,  atk: 31, def: 8,  spd: 9  }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'battle_fury',   flavor: 'Carries a notched broadsword and a folded map smudged with cedar rain.' },
+    { id: 'c_003', name: 'Iron Shieldbearer',     artKey: 'tanker',    rarityTier: 1, affinity: 'colossal', plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 112, atk: 27, def: 11, spd: 5  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Holds the stone bridge alone until the lantern bell rings at dusk.' },
+    { id: 'c_004', name: 'Apprentice Mage',       artKey: 'wizard',    rarityTier: 1, affinity: 'arcane',   plate: 'std',      packTags: ['iron'],           stats: { hp: 86,  atk: 33, def: 7,  spd: 8  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Sketches indigo sigils in rice-paper margins between candle flickers.' },
+    { id: 'c_005', name: 'Plague Alchemist',      artKey: 'poisoner',  rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 90,  atk: 30, def: 7,  spd: 8  }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'Bottles pine-resin toxins beside dried belladonna in lacquered vials.' },
+    { id: 'c_006', name: 'Fleet Scout',           artKey: 'speedster', rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 84,  atk: 31, def: 6,  spd: 13 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'windstep',      flavor: 'Crosses three terraced ridges before the morning mist lifts from the river.' },
+
+    { id: 'c_007', name: 'Vanguard Fighter',      artKey: 'fighter',   rarityTier: 2, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 102, atk: 35, def: 9,  spd: 9  }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'Bears a vermilion pennant scarred by a hundred courtyard duels.' },
+    { id: 'c_008', name: 'Arcane Scholar',        artKey: 'wizard',    rarityTier: 2, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 94,  atk: 36, def: 8,  spd: 9  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Reads constellations reflected in brass astrolabes above the archive roofs.' },
+    { id: 'c_009', name: 'Bastion Tanker',        artKey: 'tanker',    rarityTier: 2, affinity: 'colossal', plate: 'sepia',    packTags: ['iron', 'crown'],  stats: { hp: 120, atk: 30, def: 13, spd: 6  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Every dent in his lamellar pauldrons marks a storm weathered unbroken.' },
+    { id: 'c_010', name: 'Venom Stalker',         artKey: 'poisoner',  rarityTier: 2, affinity: 'venom',    plate: 'jade',     packTags: ['iron', 'abyss'],  stats: { hp: 98,  atk: 33, def: 8,  spd: 10 }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'A quiet breath through jade bamboo settles quarrels before blades clear leather.' },
+    { id: 'c_011', name: 'Gale Speedster',        artKey: 'speedster', rarityTier: 2, affinity: 'martial',  plate: 'benizuri', packTags: ['iron', 'crown'],  stats: { hp: 92,  atk: 34, def: 7,  spd: 14 }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'windstep',      flavor: 'Strikes between thunderclaps, leaving only swirling maple leaves behind.' },
+    { id: 'c_012', name: 'Mirror Trickster',      artKey: 'trickster', rarityTier: 2, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 96,  atk: 33, def: 9,  spd: 11 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'mirror_mask',   flavor: 'Wears a painted fox mask whose grin never matches the duelists’ reflection.' },
+
+    { id: 'c_013', name: 'Berserker Champion',    artKey: 'fighter',   rarityTier: 3, affinity: 'martial',  plate: 'benizuri', packTags: ['iron'],           stats: { hp: 108, atk: 39, def: 10, spd: 10 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'The hotter the battle flares, the steadier his stance upon the scorched tatami.' },
+    { id: 'c_014', name: 'Archmage Luminary',     artKey: 'wizard',    rarityTier: 3, affinity: 'arcane',   plate: 'twilight', packTags: ['iron', 'abyss'],  stats: { hp: 102, atk: 40, def: 9,  spd: 10 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Folds starlight through paper prisms to mend allies and shatter iron.' },
+    { id: 'c_015', name: 'Phantom Trickster',     artKey: 'trickster', rarityTier: 3, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 104, atk: 36, def: 10, spd: 12 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'counter_ward',  flavor: 'Steals your finest technique with a bow before turning the blade against you.' },
+    { id: 'c_016', name: 'Seraphic Angel',        artKey: 'angel',     rarityTier: 3, affinity: 'radiant',  plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 36, def: 11, spd: 10 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'mend',          flavor: 'Gold-leaf wings hush the storm over the white shrine as morning breaks.' },
+    { id: 'c_017', name: 'Abyssal Demon',         artKey: 'demon',     rarityTier: 3, affinity: 'infernal', plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 39, def: 9,  spd: 10 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'battle_fury',   flavor: 'Carved from lacquered basalt and hearth-ember, laughing into the ash wind.' },
+
+    { id: 'c_018', name: 'Colossus Titan EX',     artKey: 'titan',     rarityTier: 4, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 124, atk: 37, def: 13, spd: 7  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'When it kneels to drink from the caldera, the valley forgets how to echo.' },
+    { id: 'c_019', name: 'Elder Wyrm EX',         artKey: 'dragon',    rarityTier: 4, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 112, atk: 41, def: 10, spd: 11 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: 'Coils around cedar peaks like painted mist, exhaling jade lightning.' },
+    { id: 'c_020', name: 'Radiant Archangel EX',  artKey: 'angel',     rarityTier: 4, affinity: 'radiant',  plate: 'sepia',    packTags: ['abyss'],          stats: { hp: 116, atk: 38, def: 12, spd: 11 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'divine_aegis',  flavor: 'Holds an unblinking brass halo forged from a thousand vows of dawn.' },
+    { id: 'c_021', name: 'Hellfire Overlord EX',  artKey: 'demon',     rarityTier: 4, affinity: 'infernal', plate: 'benizuri', packTags: ['abyss'],          stats: { hp: 114, atk: 42, def: 10, spd: 11 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'eclipse_drain', flavor: 'Every step splits slate tiles into glowing cinnabar calligraphy.' },
+
+    { id: 'c_022', name: 'Sovereign Dragon ★',    artKey: 'dragon',    rarityTier: 5, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 118, atk: 43, def: 11, spd: 12 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: 'Captured in a single master woodblock pulling ink straight from the monsoon clouds.' },
+    { id: 'c_023', name: 'Worldbreaker Titan ★',  artKey: 'titan',     rarityTier: 5, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 130, atk: 40, def: 14, spd: 8  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'Old maps end abruptly where its bronze footsteps sank into the sea.' },
+    { id: 'c_024', name: 'Astral Trickster ★',    artKey: 'trickster', rarityTier: 5, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 114, atk: 40, def: 11, spd: 14 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mirror_mask',   flavor: 'Dances along paper lanterns hanging between two moons, borrowing every legend.' },
+
+    { id: 'c_025', name: 'Ascendant Demigod',     artKey: 'demigod',   rarityTier: 6, affinity: 'radiant',  plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 124, atk: 43, def: 13, spd: 13 }, moves: ['Radiant Spark', 'Crown Judgment'],abilityId: 'divine_aegis',  flavor: 'Struck in liquid gold leaf over ivory washi — the summit of the pocket pantheon.' },
+    { id: 'c_026', name: 'Eclipse Sovereign',     artKey: 'eclipse',   rarityTier: 6, affinity: 'infernal', plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 122, atk: 45, def: 12, spd: 13 }, moves: ['Ember Claw', 'Eclipse Ruin'],     abilityId: 'eclipse_drain', flavor: 'Where the gilded sun yields to vermilion shadow, the sovereign rolls all sixes.' },
+  ];
+
+  // Compact tuple specs for the 130 expansion plates (c_027..c_156)
+  // [name, artKey, tier, affinity, plate, packTag, [hp,atk,def,spd], [basic,sig], abilityId, flavor]
+  const EXPANSION_SPECS = [
+    // ---- Tier 1 Common (42 new -> 48 total) ----
+    ['Ashland Ronin', 'samurai', 1, 'martial', 'std', 'iron', [94,32,7,9], ['Quick Strike','Heavy Cleave'], 'battle_fury', 'Walks the plum-blossom pass with a patched scabbard.'],
+    ['Pinecliff Archer', 'archer', 1, 'martial', 'std', 'iron', [86,31,6,11], ['Quick Strike','Reckless Rush'], 'windstep', 'Measures wind speed by the drift of cedar needles.'],
+    ['Courtyard Monk', 'monk', 1, 'radiant', 'std', 'abyss', [98,28,9,8], ['Radiant Spark','Siphon Strike'], 'mend', 'Sweeps temple stone each dawn before ringing the bell.'],
+    ['Eave Runner', 'assassin', 1, 'infernal', 'std', 'abyss', [82,32,6,13], ['Ember Claw','Heavy Cleave'], 'windstep', 'Leaves no footprints upon frost-slicked roof tiles.'],
+    ['Lantern Medium', 'necromancer', 1, 'venom', 'std', 'abyss', [88,30,7,7], ['Venom Dart','Plague Flask'], 'venom_fang', 'Guides lost wisps back to mossy hillside shrines.'],
+    ['Moss Tender', 'druid', 1, 'venom', 'std', 'iron', [96,28,9,7], ['Venom Dart','Siphon Strike'], 'mend', 'Knows every healing root hidden beneath river ferns.'],
+    ['Stone Sentry', 'golem', 1, 'colossal', 'std', 'crown', [110,28,11,5], ['Stone Fist','Titan Crash'], 'iron_guard', 'Sleeps upright beside flooded stepping-stones for centuries.'],
+    ['Tide Hatchling', 'serpent', 1, 'draconic', 'std', 'crown', [90,30,8,9], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Skims warm harbor breakers beneath paper lantern boats.'],
+    ['Cinder Fledgling', 'phoenix', 1, 'radiant', 'std', 'abyss', [84,32,6,11], ['Radiant Spark','Holy Lance'], 'mend', 'Warms autumn roosts with soft ochre spark feathers.'],
+    ['Cedar Crow', 'tengu', 1, 'martial', 'std', 'iron', [86,31,7,12], ['Quick Strike','Heavy Cleave'], 'windstep', 'Mocks clumsy travelers from high mountain branches.'],
+    ['Shrine Squire', 'paladin', 1, 'radiant', 'std', 'abyss', [102,29,10,6], ['Shield Bash','Holy Lance'], 'iron_guard', 'Polishes a brass sun shield until dusk settles in.'],
+    ['Charm Apprentice', 'witch', 1, 'arcane', 'std', 'iron', [88,32,7,9], ['Arcane Bolt','Starfall Blast'], 'mirror_mask', 'Folds paper talismans into lucky cranes before class.'],
+    ['Ogre Bruiser', 'oni', 1, 'infernal', 'std', 'abyss', [104,32,8,6], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Breaks river boulders just to test a new iron club.'],
+    ['Marsh Ghoul', 'zombie', 1, 'venom', 'jade', 'abyss', [92,29,7,5], ['Venom Dart','Plague Flask'], 'venom_fang', 'Wanders knee-deep in reed fog chasing swamp lights.'],
+    ['Dusty Traveler', 'human', 1, 'martial', 'sepia', 'iron', [94,30,8,9], ['Quick Strike','Siphon Strike'], 'battle_fury', 'Trades parchment sketches for rice balls at wayside inns.'],
+    ['Bridge Halberdier', 'tanker', 1, 'colossal', 'aizuri', 'crown', [114,26,11,5], ['Shield Bash','Titan Crash'], 'iron_guard', 'Never yields a single flagstone when the river swells.'],
+    ['Ink Scribe', 'wizard', 1, 'arcane', 'sepia', 'iron', [86,33,6,9], ['Arcane Bolt','Starfall Blast'], 'mend', 'Grinds pine soot for crisp evening calligraphy spells.'],
+    ['Herb Mixer', 'poisoner', 1, 'venom', 'sepia', 'iron', [88,30,7,8], ['Venom Dart','Plague Flask'], 'venom_fang', 'Tests bitter mountain tonics on dry stone mortars.'],
+    ['Ridge Messenger', 'speedster', 1, 'martial', 'aizuri', 'crown', [82,30,6,14], ['Quick Strike','Reckless Rush'], 'windstep', 'Delivers sealed scrolls faster than mountain swallows fly.'],
+    ['Paper Mask', 'trickster', 1, 'arcane', 'sepia', 'iron', [90,30,7,11], ['Arcane Bolt','Heavy Cleave'], 'mirror_mask', 'Sells painted fox masks beside festival goldfish stalls.'],
+    ['Valley Spearman', 'samurai', 1, 'martial', 'sepia', 'iron', [96,31,8,8], ['Quick Strike','Heavy Cleave'], 'iron_guard', 'Guards terraced rice paddies against boar and mist.'],
+    ['Bamboo Bowman', 'archer', 1, 'venom', 'jade', 'iron', [86,30,7,11], ['Venom Dart','Heavy Cleave'], 'venom_fang', 'Coats goose-feather arrows in cool pine resin.'],
+    ['Incense Acolyte', 'monk', 1, 'radiant', 'aizuri', 'abyss', [96,28,9,8], ['Radiant Spark','Holy Lance'], 'mend', 'Watches pale sandalwood smoke curl past wooden eaves.'],
+    ['Roof Scout', 'assassin', 1, 'arcane', 'twilight', 'iron', [84,31,6,13], ['Arcane Bolt','Reckless Rush'], 'windstep', 'Balances along cedar beams silent as falling snow.'],
+    ['Crypt Lantern', 'necromancer', 1, 'infernal', 'sepia', 'abyss', [90,31,7,7], ['Ember Claw','Plague Flask'], 'venom_fang', 'Keeps blue ghost-fire burning inside a bronze cage.'],
+    ['Ginkgo Herbalist', 'druid', 1, 'venom', 'benizuri', 'iron', [98,27,9,7], ['Venom Dart','Siphon Strike'], 'mend', 'Gathers golden autumn leaves to brew calming teas.'],
+    ['Pebble Warden', 'golem', 1, 'colossal', 'sepia', 'crown', [112,26,12,5], ['Stone Fist','Titan Crash'], 'iron_guard', 'Stacked by village elders to bless the spring crossing.'],
+    ['Harbor Eel', 'serpent', 1, 'draconic', 'aizuri', 'crown', [88,31,7,10], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Darts between stone piers as morning tides turn jade.'],
+    ['Ember Sparrow', 'phoenix', 1, 'infernal', 'benizuri', 'abyss', [82,33,6,11], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Sparks tiny maple lanterns as it dives through dusk.'],
+    ['Mist Flapper', 'tengu', 1, 'draconic', 'aizuri', 'crown', [88,30,7,11], ['Jade Fang','Heavy Cleave'], 'windstep', 'Fans cool valley gusts through narrow cedar ravines.'],
+    ['Dawn Acolyte', 'paladin', 1, 'radiant', 'sepia', 'abyss', [100,29,10,6], ['Radiant Spark','Shield Bash'], 'iron_guard', 'Carries a folded white banner stamped with golden rays.'],
+    ['Paper Witch', 'witch', 1, 'arcane', 'benizuri', 'iron', [86,32,7,9], ['Arcane Bolt','Starfall Blast'], 'mirror_mask', 'Steers paper butterflies over sleeping orchard fences.'],
+    ['Club Novice', 'oni', 1, 'colossal', 'sepia', 'crown', [104,31,9,5], ['Stone Fist','Hellfire Slam'], 'battle_fury', 'Hauls heavy oak kegs uphill without spilling a drop.'],
+    ['Barrow Corpse', 'zombie', 1, 'infernal', 'twilight', 'abyss', [92,30,6,6], ['Ember Claw','Plague Flask'], 'venom_fang', 'Still clutches a rusted bell buried three winters ago.'],
+    ['Village Recruit', 'human', 1, 'martial', 'jade', 'iron', [94,30,8,8], ['Quick Strike','Shield Bash'], 'iron_guard', 'Borrowed his uncle’s tin helmet for his first tournament.'],
+    ['Oak Shield', 'tanker', 1, 'colossal', 'jade', 'crown', [110,27,11,5], ['Shield Bash','Siphon Strike'], 'iron_guard', 'Stands steady beneath rain drumming on seasoned oak.'],
+    ['Lantern Mage', 'wizard', 1, 'radiant', 'benizuri', 'abyss', [88,32,7,8], ['Radiant Spark','Starfall Blast'], 'mend', 'Illuminates night ferries with warm amber light orbs.'],
+    ['Vial Runner', 'poisoner', 1, 'arcane', 'aizuri', 'iron', [88,31,7,9], ['Venom Dart','Starfall Blast'], 'venom_fang', 'Sprints past market carts with corked jade flasks.'],
+    ['Maple Runner', 'speedster', 1, 'infernal', 'sepia', 'abyss', [84,31,6,13], ['Ember Claw','Reckless Rush'], 'windstep', 'Leaves red autumn leaves spinning down cobbled alleys.'],
+    ['Festival Juggler', 'trickster', 1, 'martial', 'benizuri', 'iron', [90,31,7,10], ['Quick Strike','Heavy Cleave'], 'mirror_mask', 'Hides bamboo dice inside wide woven festival sleeves.'],
+    ['Shrine Guard', 'angel', 1, 'radiant', 'sepia', 'abyss', [96,30,9,8], ['Radiant Spark','Holy Lance'], 'iron_guard', 'Keeps quiet vigil beneath snow-dusted cedar eaves.'],
+    ['Ash Imp', 'demon', 1, 'infernal', 'sepia', 'abyss', [88,33,6,9], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Tosses warm charcoal pebbles from kiln rooftops.'],
+
+    // ---- Tier 2 Uncommon (34 new -> 40 total) ----
+    ['Sakura Blademaster', 'samurai', 2, 'martial', 'benizuri', 'iron', [100,35,9,10], ['Quick Strike','Heavy Cleave'], 'battle_fury', 'Slices drifting petals in half before they touch moss.'],
+    ['Crane Longbow', 'archer', 2, 'martial', 'aizuri', 'iron', [92,36,7,12], ['Quick Strike','Heavy Cleave'], 'windstep', 'Fires twin feathered shafts across cloudy valleys.'],
+    ['Bronze Staff Monk', 'monk', 2, 'colossal', 'sepia', 'crown', [108,31,11,8], ['Stone Fist','Siphon Strike'], 'iron_guard', 'Each ring chime steadies allies against looming storms.'],
+    ['Midnight Shinobi', 'assassin', 2, 'infernal', 'twilight', 'abyss', [88,37,7,14], ['Ember Claw','Reckless Rush'], 'windstep', 'Vanishes into temple incense before lanterns relight.'],
+    ['Bone Lanternist', 'necromancer', 2, 'venom', 'twilight', 'abyss', [96,34,8,8], ['Venom Dart','Plague Flask'], 'venom_fang', 'Herds restless wisps along forgotten stone causeways.'],
+    ['Elder Fern Druid', 'druid', 2, 'venom', 'jade', 'iron', [106,32,10,8], ['Venom Dart','Siphon Strike'], 'mend', 'Binds moss and cedar bark over cracked shrine roofs.'],
+    ['River Guardian', 'golem', 2, 'colossal', 'aizuri', 'crown', [120,31,13,6], ['Stone Fist','Titan Crash'], 'titan_shell', 'Kneels calmly as turquoise rapids spill past its hands.'],
+    ['Reef Serpent', 'serpent', 2, 'draconic', 'jade', 'crown', [98,35,9,11], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Wreathes coastal reefs in curling seafoam rings.'],
+    ['Maple Phoenix', 'phoenix', 2, 'radiant', 'benizuri', 'abyss', [94,37,7,12], ['Radiant Spark','Holy Lance'], 'mend', 'Each wingbeat scatters bright saffron sparks at dusk.'],
+    ['Gorge Tengu', 'tengu', 2, 'martial', 'sepia', 'iron', [96,36,8,13], ['Quick Strike','Reckless Rush'], 'windstep', 'Calls roaring gusts through steep mossy cliffs.'],
+    ['Banner Paladin', 'paladin', 2, 'radiant', 'aizuri', 'abyss', [112,33,12,7], ['Shield Bash','Holy Lance'], 'iron_guard', 'Plants white silk flags firmly upon scorched tiles.'],
+    ['Crescent Witch', 'witch', 2, 'arcane', 'twilight', 'iron', [94,37,8,10], ['Arcane Bolt','Starfall Blast'], 'counter_ward', 'Balances glowing moon charms atop delicate fingers.'],
+    ['Storm Oni', 'oni', 2, 'infernal', 'benizuri', 'abyss', [110,37,9,7], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Drums thunder off volcanic ridges with every swing.'],
+    ['Silver Valkyrie', 'valkyrie', 2, 'radiant', 'std', 'abyss', [104,35,10,11], ['Radiant Spark','Holy Lance'], 'mend', 'Descends through sunlit alpine mist with quiet resolve.'],
+    ['Moss Revenant', 'zombie', 2, 'venom', 'twilight', 'abyss', [102,34,8,6], ['Venom Dart','Plague Flask'], 'venom_fang', 'Wears thick grave-lichen thicker than iron mail.'],
+    ['Wayfarer Captain', 'human', 2, 'martial', 'aizuri', 'iron', [102,34,9,10], ['Quick Strike','Siphon Strike'], 'battle_fury', 'Leads ragged scouts safely over high winter passes.'],
+    ['Wall Breaker', 'fighter', 2, 'colossal', 'sepia', 'crown', [108,35,10,8], ['Stone Fist','Reckless Rush'], 'battle_fury', 'Cracks oak palisades with one bare shoulder charge.'],
+    ['Tome Keeper', 'wizard', 2, 'arcane', 'sepia', 'iron', [94,37,8,9], ['Arcane Bolt','Starfall Blast'], 'counter_ward', 'Locks star maps behind ink-drawn barrier seals.'],
+    ['Pine Apothecary', 'poisoner', 2, 'venom', 'sepia', 'iron', [100,33,9,10], ['Venom Dart','Plague Flask'], 'mend', 'Carries remedies and venoms tucked in the same sash.'],
+    ['Roof Acrobat', 'speedster', 2, 'arcane', 'twilight', 'iron', [90,35,7,14], ['Arcane Bolt','Heavy Cleave'], 'windstep', 'Vaults festival ropes holding painted paper kites.'],
+    ['Painted Kitsune', 'trickster', 2, 'arcane', 'benizuri', 'iron', [96,34,9,12], ['Arcane Bolt','Heavy Cleave'], 'mirror_mask', 'Swaps wooden dice before rivals finish blinking.'],
+    ['Cloud Messenger', 'angel', 2, 'radiant', 'aizuri', 'abyss', [102,34,10,10], ['Radiant Spark','Holy Lance'], 'mend', 'Delivers gilded decrees above misty pine crowns.'],
+    ['Cinder Brute', 'demon', 2, 'infernal', 'sepia', 'abyss', [102,37,8,9], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Breathes red embers into cracked temple braziers.'],
+    ['Jade Wyrmling', 'dragon', 2, 'draconic', 'std', 'crown', [100,36,9,10], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Circles bamboo terraces chasing pale full moons.'],
+    ['Caldera Golem', 'titan', 2, 'colossal', 'sepia', 'crown', [118,32,12,6], ['Stone Fist','Titan Crash'], 'titan_shell', 'Carries tiny cedar trees sprouting along its brow.'],
+    ['Autumn Ronin', 'samurai', 2, 'infernal', 'sepia', 'abyss', [100,36,9,9], ['Ember Claw','Reckless Rush'], 'battle_fury', 'Swears no oath beyond the warmth of his own steel.'],
+    ['Reed Archer', 'archer', 2, 'venom', 'std', 'iron', [92,35,8,12], ['Venom Dart','Heavy Cleave'], 'venom_fang', 'Waits motionless in tall marsh grass at sunrise.'],
+    ['Lantern Monk', 'monk', 2, 'radiant', 'benizuri', 'abyss', [106,32,10,9], ['Radiant Spark','Siphon Strike'], 'mend', 'Paints protective glyphs across wooden footbridges.'],
+    ['Fog Assassin', 'assassin', 2, 'venom', 'jade', 'iron', [90,36,7,13], ['Venom Dart','Reckless Rush'], 'windstep', 'Moves inside thick valley steam without stirring moss.'],
+    ['Crypt Caller', 'necromancer', 2, 'arcane', 'aizuri', 'abyss', [96,35,8,9], ['Arcane Bolt','Plague Flask'], 'counter_ward', 'Summons soft blue lanterns from quiet hillside graves.'],
+    ['Grove Sentinel', 'druid', 2, 'colossal', 'std', 'crown', [110,32,11,7], ['Stone Fist','Siphon Strike'], 'iron_guard', 'Commands gnarled oak roots to shield tiny shrines.'],
+    ['Wave Dancer', 'serpent', 2, 'draconic', 'twilight', 'crown', [96,36,8,12], ['Jade Fang','Draco Tempest'], 'windstep', 'Leaps cleanly over curling indigo ocean crests.'],
+    ['Amber Herald', 'paladin', 2, 'radiant', 'benizuri', 'abyss', [110,34,11,8], ['Shield Bash','Holy Lance'], 'iron_guard', 'Raises brass shields gleaming against storm clouds.'],
+    ['Twilight Mystic', 'witch', 2, 'arcane', 'aizuri', 'iron', [94,36,8,11], ['Arcane Bolt','Starfall Blast'], 'mirror_mask', 'Reads omens inside floating indigo ink ripples.'],
+
+    // ---- Tier 3 Rare (25 new -> 30 total) ----
+    ['Dusk Swordsman', 'samurai', 3, 'martial', 'twilight', 'iron', [108,39,10,11], ['Quick Strike','Heavy Cleave'], 'battle_fury', 'Draws once beneath falling sakura; whispers never echo.'],
+    ['Skyline Archer', 'archer', 3, 'radiant', 'benizuri', 'abyss', [98,40,8,13], ['Radiant Spark','Heavy Cleave'], 'windstep', 'Pins falling maple leaves to distant cedar posts.'],
+    ['Temple Master', 'monk', 3, 'radiant', 'sepia', 'abyss', [112,35,12,9], ['Radiant Spark','Siphon Strike'], 'mend', 'Balances iron staff rings still as mountain glass.'],
+    ['Moonblade Shinobi', 'assassin', 3, 'arcane', 'aizuri', 'iron', [96,41,8,14], ['Arcane Bolt','Reckless Rush'], 'windstep', 'Strikes in the silver blink between drifting clouds.'],
+    ['Hitodama Keeper', 'necromancer', 3, 'venom', 'std', 'abyss', [104,38,9,9], ['Venom Dart','Plague Flask'], 'venom_fang', 'Commands a ring of pale jade spirits through pine fog.'],
+    ['Antler Sage', 'druid', 3, 'venom', 'twilight', 'iron', [112,35,11,9], ['Venom Dart','Siphon Strike'], 'mend', 'Calls blooming emerald vines out of ancient basalt.'],
+    ['Shrine Colossus', 'golem', 3, 'colossal', 'std', 'crown', [126,35,14,6], ['Stone Fist','Titan Crash'], 'titan_shell', 'Hears every prayer murmured beside its mossy knees.'],
+    ['Tidal Wyrm', 'serpent', 3, 'draconic', 'aizuri', 'crown', [106,39,10,11], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Turns coastal bays to ink-blue whirlpools at midnight.'],
+    ['Dawn Phoenix', 'phoenix', 3, 'radiant', 'std', 'abyss', [102,41,8,13], ['Radiant Spark','Holy Lance'], 'mend', 'Rises from ash embers trailing saffron ribbon plumes.'],
+    ['Peak Tengu', 'tengu', 3, 'draconic', 'benizuri', 'crown', [104,39,9,13], ['Jade Fang','Reckless Rush'], 'windstep', 'Splits alpine storm clouds with a single leaf-fan snap.'],
+    ['Sunbound Paladin', 'paladin', 3, 'radiant', 'std', 'abyss', [118,36,13,8], ['Shield Bash','Holy Lance'], 'divine_aegis', 'Shines cleanly across white shrine banners at noon.'],
+    ['Lantern Enchantress', 'witch', 3, 'arcane', 'std', 'iron', [100,40,9,11], ['Arcane Bolt','Starfall Blast'], 'counter_ward', 'Wears a wide woven brim rimmed in spinning paper charms.'],
+    ['Crimson Oni', 'oni', 3, 'infernal', 'std', 'abyss', [116,41,10,8], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Shatters stone watchtowers with spiked iron fury.'],
+    ['Frost Valkyrie', 'valkyrie', 3, 'radiant', 'aizuri', 'abyss', [110,38,11,11], ['Radiant Spark','Holy Lance'], 'iron_guard', 'Guards high alpine ridges behind feathered steel wings.'],
+    ['Crypt Sovereign', 'zombie', 3, 'venom', 'sepia', 'abyss', [112,37,9,7], ['Venom Dart','Plague Flask'], 'venom_fang', 'Wears moss-heavy silk once draped over ancient rulers.'],
+    ['Gale Courier', 'speedster', 3, 'martial', 'jade', 'iron', [96,39,8,15], ['Quick Strike','Heavy Cleave'], 'windstep', 'Leaves red scarf ribbons snapping above slate tiles.'],
+    ['Venom Apothecary', 'poisoner', 3, 'venom', 'twilight', 'iron', [104,37,10,11], ['Venom Dart','Plague Flask'], 'venom_fang', 'Brews jade elixirs strong enough to crack iron pots.'],
+    ['Bastion Warden', 'tanker', 3, 'colossal', 'twilight', 'crown', [126,33,14,7], ['Shield Bash','Siphon Strike'], 'iron_guard', 'Defends the bridge until morning cranes cross the sky.'],
+    ['Jade Dragon', 'dragon', 3, 'draconic', 'jade', 'crown', [108,40,10,11], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Coils silently around moonlit cedar mountain peaks.'],
+    ['Moss Titan', 'titan', 3, 'colossal', 'jade', 'crown', [124,36,13,7], ['Stone Fist','Titan Crash'], 'titan_shell', 'Carries miniature pine groves across misty valleys.'],
+    ['Vanguard Ronin', 'fighter', 3, 'infernal', 'twilight', 'abyss', [108,40,10,10], ['Ember Claw','Reckless Rush'], 'battle_fury', 'Fights best where glowing charcoal embers cloud the floor.'],
+    ['Mirror Oracle', 'wizard', 3, 'arcane', 'jade', 'iron', [102,40,9,11], ['Arcane Bolt','Starfall Blast'], 'mirror_mask', 'Turns incoming spells aside with silk-smooth geometry.'],
+    ['Shrine Striker', 'human', 3, 'radiant', 'benizuri', 'abyss', [106,38,10,10], ['Radiant Spark','Siphon Strike'], 'battle_fury', 'Carries a blessed oak shield warmed by morning rays.'],
+    ['Abyssal Oni', 'oni', 3, 'infernal', 'twilight', 'abyss', [114,41,9,9], ['Ember Claw','Hellfire Slam'], 'eclipse_drain', 'Haunts red volcanic calderas under blackened moons.'],
+    ['Sky Seraph', 'angel', 3, 'radiant', 'benizuri', 'abyss', [108,38,11,11], ['Radiant Spark','Holy Lance'], 'divine_aegis', 'Draws crisp golden halos behind mist-veiled peaks.'],
+
+    // ---- Tier 4 Double Rare EX (14 new -> 18 total) ----
+    ['Kensei Samurai EX', 'samurai', 4, 'martial', 'std', 'iron', [114,42,11,12], ['Quick Strike','Heavy Cleave'], 'battle_fury', 'Unmatched across seven provinces beneath pink petals.'],
+    ['Tempest Archer EX', 'archer', 4, 'draconic', 'aizuri', 'crown', [104,43,9,14], ['Jade Fang','Draco Tempest'], 'windstep', 'Her shafts summon jade rain before they land.'],
+    ['Lotus Abbot EX', 'monk', 4, 'radiant', 'sepia', 'abyss', [120,38,13,10], ['Radiant Spark','Siphon Strike'], 'mend', 'Calms raging storms with one resonant brass ring.'],
+    ['Eclipse Shinobi EX', 'assassin', 4, 'infernal', 'twilight', 'abyss', [102,44,9,15], ['Ember Claw','Reckless Rush'], 'eclipse_drain', 'Strikes when the moon slips cleanly behind ink clouds.'],
+    ['Spirit Shepherd EX', 'necromancer', 4, 'venom', 'aizuri', 'abyss', [112,40,10,10], ['Venom Dart','Plague Flask'], 'venom_fang', 'Commands a hundred glowing lantern spirits at once.'],
+    ['Heartwood Druid EX', 'druid', 4, 'venom', 'jade', 'iron', [118,38,12,9], ['Venom Dart','Siphon Strike'], 'mend', 'Wakes sleeping shrine forests with one whispered verse.'],
+    ['Valkyrie Captain EX', 'valkyrie', 4, 'radiant', 'std', 'abyss', [116,40,12,12], ['Radiant Spark','Holy Lance'], 'divine_aegis', 'Rides alpine gusts gleaming in antique gold plate.'],
+    ['Ironclad Oni EX', 'oni', 4, 'infernal', 'benizuri', 'abyss', [122,44,11,9], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'Carves canyons through basalt crags with a single swing.'],
+    ['Falls Guardian EX', 'golem', 4, 'colossal', 'jade', 'crown', [132,37,15,6], ['Stone Fist','Titan Crash'], 'titan_shell', 'Waterfalls crash harmlessly across its carved seals.'],
+    ['Maelstrom Serpent EX', 'serpent', 4, 'draconic', 'twilight', 'crown', [112,43,11,12], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Rises over red coastal torii gates in indigo spray.'],
+    ['Solar Phoenix EX', 'phoenix', 4, 'radiant', 'benizuri', 'abyss', [108,44,9,13], ['Radiant Spark','Holy Lance'], 'dragon_breath', 'Ignites amber clouds into blazing saffron ribbons.'],
+    ['Gale Tengu EX', 'tengu', 4, 'martial', 'twilight', 'iron', [108,42,10,14], ['Quick Strike','Reckless Rush'], 'windstep', 'Rules the misty ridge above every mortal castle.'],
+    ['Dawn Crusader EX', 'paladin', 4, 'radiant', 'sepia', 'abyss', [124,39,14,9], ['Shield Bash','Holy Lance'], 'divine_aegis', 'Raises the gilded sun banner to mend every ally.'],
+    ['Mooncharm Witch EX', 'witch', 4, 'arcane', 'benizuri', 'iron', [108,43,10,12], ['Arcane Bolt','Starfall Blast'], 'counter_ward', 'Bends starlit talismans into unbreakable ward rings.'],
+
+    // ---- Tier 5 Illustration Rare ★ (9 new -> 12 total — Full-Art Vertical!) ----
+    ['Vermilion Phoenix ★', 'phoenix', 5, 'radiant', 'std', 'abyss', [114,45,10,14], ['Radiant Spark','Crown Judgment'], 'dragon_breath', 'Gilded ribbon tail feathers sweep across temple spires at dawn.'],
+    ['Tidecall Serpent ★', 'serpent', 5, 'draconic', 'std', 'crown', [118,44,12,12], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Towers above seafoam crests before a serene full moon.'],
+    ['Skyhalberd Valkyrie ★', 'valkyrie', 5, 'radiant', 'std', 'abyss', [120,42,13,12], ['Radiant Spark','Holy Lance'], 'divine_aegis', 'Descends through golden cloud ribbons over snowy peaks.'],
+    ['Warlord Oni ★', 'oni', 5, 'infernal', 'std', 'abyss', [126,45,11,10], ['Ember Claw','Hellfire Slam'], 'battle_fury', 'A horned lacquer silhouette crowned in amber flame.'],
+    ['Moonlight Dragon ★', 'dragon', 5, 'draconic', 'aizuri', 'crown', [120,44,12,12], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Printed in rare Prussian aizuri blue ink over cotton washi.'],
+    ['Autumn Titan ★', 'titan', 5, 'colossal', 'sepia', 'crown', [132,41,14,8], ['Stone Fist','Titan Crash'], 'titan_shell', 'Warm ochre dusk clings to waterfalls pouring off its chest.'],
+    ['Lantern Trickster ★', 'trickster', 5, 'arcane', 'benizuri', 'iron', [114,41,11,15], ['Arcane Bolt','Starfall Blast'], 'counter_ward', 'Leaps across vermilion lantern bridges under twin moons.'],
+    ['Celestial Phoenix ★', 'phoenix', 5, 'infernal', 'twilight', 'abyss', [114,46,10,14], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Cinder plumes swirl high into twilight crimson clouds.'],
+    ['Stormtide Serpent ★', 'serpent', 5, 'colossal', 'jade', 'crown', [122,42,13,11], ['Stone Fist','Draco Tempest'], 'titan_shell', 'Coiled jade scales gleam beneath foaming indigo swells.'],
+
+    // ---- Tier 6 Crown Rare 👑 (6 new -> 8 total — Gold Filigree Full-Art!) ----
+    ['Golden Phoenix 👑', 'phoenix', 6, 'radiant', 'std', 'abyss', [120,46,12,14], ['Radiant Spark','Crown Judgment'], 'divine_aegis', 'Struck in burnished gold leaf over dawn-tinted washi.'],
+    ['Abyssal Oni Lord 👑', 'oni', 6, 'infernal', 'std', 'abyss', [128,46,12,11], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Crowned in lacquer crimson above roaring volcanic waves.'],
+    ['Leviathan Sovereign 👑', 'serpent', 6, 'draconic', 'std', 'crown', [124,45,13,13], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Commands every tide between the moon and coastal torii.'],
+    ['Valkyrie Empress 👑', 'valkyrie', 6, 'radiant', 'std', 'abyss', [124,44,14,13], ['Radiant Spark','Holy Lance'], 'divine_aegis', 'Holds the brass sun halo high above frosted mountain peaks.'],
+    ['Starbound Demigod 👑', 'demigod', 6, 'arcane', 'aizuri', 'iron', [122,44,13,14], ['Arcane Bolt','Crown Judgment'], 'mirror_mask', 'A Prussian-blue edition of the pocket pantheon ruler.'],
+    ['Crimson Sovereign 👑', 'eclipse', 6, 'infernal', 'benizuri', 'abyss', [122,47,12,13], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Where lacquer shadow swallows daylight, every die lands six.'],
+  ];
+
   const CARD_CATALOG = [
-    // --- Tier 1: Common (◊) --- 6 cards
-    {
-      id: 'c_001', setNum: '001/026', name: 'Risen Zombie', archetype: 'Zombie', artKey: 'zombie',
-      rarityTier: 1, affinity: 'venom', packTags: ['iron', 'abyss'],
-      stats: { hp: 72, mp: 55, pAtk: 88, pDef: 56, mAtk: 46, mDef: 52, spd: 58 },
-      attacks: ['Strike', 'Poison Strike'], traits: [], attackStyle: 'Offensive',
-      flavor: 'Staggers from the mossy crypt with ink-stained claws and relentless hunger.'
-    },
-    {
-      id: 'c_002', setNum: '002/026', name: 'Wandering Squire', archetype: 'Human', artKey: 'human',
-      rarityTier: 1, affinity: 'martial', packTags: ['iron'],
-      stats: { hp: 90, mp: 70, pAtk: 84, pDef: 78, mAtk: 58, mDef: 72, spd: 86 },
-      attacks: ['Strike', 'Smash'], traits: ['Helmet'], attackStyle: 'Offensive',
-      flavor: 'Carries a notched broadsword and a folded map smudged with cedar rain.'
-    },
-    {
-      id: 'c_003', setNum: '003/026', name: 'Iron Shieldbearer', archetype: 'Tanker', artKey: 'tanker',
-      rarityTier: 1, affinity: 'colossal', packTags: ['iron', 'crown'],
-      stats: { hp: 118, mp: 75, pAtk: 74, pDef: 96, mAtk: 52, mDef: 86, spd: 54 },
-      attacks: ['Strike', 'Healing Strike'], traits: ['Armor'], attackStyle: 'Offensive',
-      flavor: 'Holds the stone bridge alone until the lantern bell rings at dusk.'
-    },
-    {
-      id: 'c_004', setNum: '004/026', name: 'Apprentice Mage', archetype: 'Wizard', artKey: 'wizard',
-      rarityTier: 1, affinity: 'arcane', packTags: ['iron'],
-      stats: { hp: 82, mp: 98, pAtk: 44, pDef: 68, mAtk: 96, mDef: 78, spd: 82 },
-      attacks: ['Blast', 'Smash'], traits: ['Staff'], attackStyle: 'Mana Focused',
-      flavor: 'Sketches indigo sigils in rice-paper margins between candle flickers.'
-    },
-    {
-      id: 'c_005', setNum: '005/026', name: 'Plague Alchemist', archetype: 'Poisoner', artKey: 'poisoner',
-      rarityTier: 1, affinity: 'venom', packTags: ['iron', 'abyss'],
-      stats: { hp: 84, mp: 92, pAtk: 72, pDef: 70, mAtk: 82, mDef: 74, spd: 84 },
-      attacks: ['Poison', 'Poison Strike'], traits: ['Boots'], attackStyle: 'Random',
-      flavor: 'Bottles pine-resin toxins beside dried belladonna in lacquered vials.'
-    },
-    {
-      id: 'c_006', setNum: '006/026', name: 'Fleet Scout', archetype: 'Speedster', artKey: 'speedster',
-      rarityTier: 1, affinity: 'martial', packTags: ['iron', 'crown'],
-      stats: { hp: 78, mp: 68, pAtk: 88, pDef: 64, mAtk: 46, mDef: 62, spd: 126 },
-      attacks: ['Strike'], traits: ['Boots', 'Gloves'], attackStyle: 'Offensive',
-      flavor: 'Crosses three terraced ridges before the morning mist lifts from the river.'
-    },
-
-    // --- Tier 2: Uncommon (◊◊) --- 6 cards
-    {
-      id: 'c_007', setNum: '007/026', name: 'Vanguard Fighter', archetype: 'Fighter', artKey: 'fighter',
-      rarityTier: 2, affinity: 'martial', packTags: ['iron'],
-      stats: { hp: 102, mp: 88, pAtk: 108, pDef: 86, mAtk: 56, mDef: 82, spd: 96 },
-      attacks: ['Strike', 'Mega Strike', 'Reckless Strike'], traits: ['Sword', 'Armor'], attackStyle: 'Offensive',
-      flavor: 'Bears a vermilion pennant scarred by a hundred courtyard duels.'
-    },
-    {
-      id: 'c_008', setNum: '008/026', name: 'Arcane Scholar', archetype: 'Wizard', artKey: 'wizard',
-      rarityTier: 2, affinity: 'arcane', packTags: ['iron', 'abyss'],
-      stats: { hp: 94, mp: 118, pAtk: 52, pDef: 78, mAtk: 114, mDef: 92, spd: 94 },
-      attacks: ['Blast', 'Mega Blast', 'Healing Blast'], traits: ['Healer 1'], attackStyle: 'Mana Focused',
-      flavor: 'Reads constellations reflected in brass astrolabes above the archive roofs.'
-    },
-    {
-      id: 'c_009', setNum: '009/026', name: 'Bastion Tanker', archetype: 'Tanker', artKey: 'tanker',
-      rarityTier: 2, affinity: 'colossal', packTags: ['iron', 'crown'],
-      stats: { hp: 142, mp: 90, pAtk: 88, pDef: 108, mAtk: 66, mDef: 102, spd: 62 },
-      attacks: ['Healing Strike', 'Smash'], traits: ['Huge Defense', 'Armor'], attackStyle: 'Offensive',
-      flavor: 'Every dent in his lamellar pauldrons marks a storm weathered unbroken.'
-    },
-    {
-      id: 'c_010', setNum: '010/026', name: 'Venom Stalker', archetype: 'Poisoner', artKey: 'poisoner',
-      rarityTier: 2, affinity: 'venom', packTags: ['iron', 'abyss'],
-      stats: { hp: 98, mp: 112, pAtk: 92, pDef: 82, mAtk: 96, mDef: 84, spd: 106 },
-      attacks: ['Poison', 'Poison Strike', 'Poison Mega Strike'], traits: ['Poison 1', 'Healer 1'], attackStyle: 'Random',
-      flavor: 'A quiet breath through jade bamboo settles quarrels before blades clear leather.'
-    },
-    {
-      id: 'c_011', setNum: '011/026', name: 'Gale Speedster', archetype: 'Speedster', artKey: 'speedster',
-      rarityTier: 2, affinity: 'martial', packTags: ['iron', 'crown'],
-      stats: { hp: 92, mp: 78, pAtk: 106, pDef: 76, mAtk: 50, mDef: 76, spd: 148 },
-      attacks: ['Strike', 'Strenuous Strike'], traits: ['Huge Speed', "Merc's Boots"], attackStyle: 'Offensive',
-      flavor: 'Strikes between thunderclaps, leaving only swirling maple leaves behind.'
-    },
-    {
-      id: 'c_012', setNum: '012/026', name: 'Mirror Trickster', archetype: 'Trickster', artKey: 'trickster',
-      rarityTier: 2, affinity: 'arcane', packTags: ['iron', 'abyss'],
-      stats: { hp: 98, mp: 108, pAtk: 92, pDef: 86, mAtk: 92, mDef: 88, spd: 110 },
-      attacks: ['Strike', 'Counter', 'Smash'], traits: ['Trait Copy'], attackStyle: 'Trickster',
-      flavor: 'Wears a painted fox mask whose grin never matches the duelists’ reflection.'
-    },
-
-    // --- Tier 3: Rare (◊◊◊) --- 5 cards
-    {
-      id: 'c_013', setNum: '013/026', name: 'Berserker Champion', archetype: 'Fighter', artKey: 'fighter',
-      rarityTier: 3, affinity: 'martial', packTags: ['iron'],
-      stats: { hp: 116, mp: 104, pAtk: 128, pDef: 96, mAtk: 60, mDef: 92, spd: 106 },
-      attacks: ['Mega Strike', 'Reckless Strike', 'Strenuous Strike'], traits: ['Huge Attack', 'Rage', "Sky Demon's Sword"], attackStyle: 'Offensive',
-      flavor: 'The hotter the battle flares, the steadier his stance upon the scorched tatami.'
-    },
-    {
-      id: 'c_014', setNum: '014/026', name: 'Archmage Luminary', archetype: 'Wizard', artKey: 'wizard',
-      rarityTier: 3, affinity: 'arcane', packTags: ['iron', 'abyss'],
-      stats: { hp: 108, mp: 140, pAtk: 60, pDef: 88, mAtk: 132, mDef: 108, spd: 108 },
-      attacks: ['Mega Blast', 'Healing Blast', 'Mega Smash'], traits: ['Huge Magic Attack', 'Healer 1', "Sidd's Staff"], attackStyle: 'Mana Focused',
-      flavor: 'Folds starlight through paper prisms to mend allies and shatter iron.'
-    },
-    {
-      id: 'c_015', setNum: '015/026', name: 'Phantom Trickster', archetype: 'Trickster', artKey: 'trickster',
-      rarityTier: 3, affinity: 'arcane', packTags: ['iron', 'abyss'],
-      stats: { hp: 112, mp: 128, pAtk: 104, pDef: 98, mAtk: 104, mDef: 98, spd: 124 },
-      attacks: ['Counter', 'Mega Smash', 'Poison Strike'], traits: ['Trait Copy', 'Counter Shield', "Monkey's Hairband"], attackStyle: 'Trickster',
-      flavor: 'Steals your finest technique with a bow before turning the blade against you.'
-    },
-    {
-      id: 'c_016', setNum: '016/026', name: 'Seraphic Angel', archetype: 'Angel', artKey: 'angel',
-      rarityTier: 3, affinity: 'radiant', packTags: ['abyss'],
-      stats: { hp: 114, mp: 124, pAtk: 106, pDef: 102, mAtk: 108, mDef: 104, spd: 108 },
-      attacks: ['Holy Smash', 'Healing Blast'], traits: ['Healer 1', "Arthur's Armor"], attackStyle: 'Offensive',
-      flavor: 'Gold-leaf wings hush the storm over the white shrine as morning breaks.'
-    },
-    {
-      id: 'c_017', setNum: '017/026', name: 'Abyssal Demon', archetype: 'Demon', artKey: 'demon',
-      rarityTier: 3, affinity: 'infernal', packTags: ['abyss'],
-      stats: { hp: 114, mp: 124, pAtk: 114, pDef: 96, mAtk: 110, mDef: 94, spd: 110 },
-      attacks: ['Demonic Smash', 'Reckless Strike'], traits: ['Rage', 'Mark of the Beast'], attackStyle: 'Offensive',
-      flavor: 'Carved from lacquered basalt and hearth-ember, laughing into the ash wind.'
-    },
-
-    // --- Tier 4: Double Rare EX (◊◊◊◊) --- 4 cards
-    {
-      id: 'c_018', setNum: '018/026', name: 'Colossus Titan EX', archetype: 'Titan', artKey: 'titan',
-      rarityTier: 4, affinity: 'colossal', packTags: ['crown'],
-      stats: { hp: 132, mp: 120, pAtk: 128, pDef: 118, mAtk: 84, mDef: 108, spd: 86 },
-      attacks: ['Titanic Strike', 'Mega Smash'], traits: ['Huge Defense', 'Titan Body'], attackStyle: 'Offensive',
-      flavor: 'When it kneels to drink from the caldera, the valley forgets how to echo.'
-    },
-    {
-      id: 'c_019', setNum: '019/026', name: 'Elder Wyrm EX', archetype: 'Dragon', artKey: 'dragon',
-      rarityTier: 4, affinity: 'draconic', packTags: ['crown'],
-      stats: { hp: 124, mp: 136, pAtk: 102, pDef: 104, mAtk: 132, mDef: 112, spd: 112 },
-      attacks: ['Draco Blast', 'Mega Blast'], traits: ['Dragon Body', "Emperor's Claw"], attackStyle: 'Offensive',
-      flavor: 'Coils around cedar peaks like painted mist, exhaling jade lightning.'
-    },
-    {
-      id: 'c_020', setNum: '020/026', name: 'Radiant Archangel EX', archetype: 'Angel', artKey: 'angel',
-      rarityTier: 4, affinity: 'radiant', packTags: ['abyss'],
-      stats: { hp: 126, mp: 138, pAtk: 118, pDef: 114, mAtk: 120, mDef: 116, spd: 114 },
-      attacks: ['Holy Smash', 'Holy Blast', 'Healing Blast'], traits: ['Holy Body', 'Healer 1'], attackStyle: 'Offensive',
-      flavor: 'Holds an unblinking brass halo forged from a thousand vows of dawn.'
-    },
-    {
-      id: 'c_021', setNum: '021/026', name: 'Hellfire Overlord EX', archetype: 'Demon', artKey: 'demon',
-      rarityTier: 4, affinity: 'infernal', packTags: ['abyss'],
-      stats: { hp: 126, mp: 138, pAtk: 124, pDef: 108, mAtk: 122, mDef: 106, spd: 116 },
-      attacks: ['Demonic Smash', 'Demonic Strike', 'Reckless Mega Strike'], traits: ['Demon Body', 'Rage'], attackStyle: 'Offensive',
-      flavor: 'Every step splits slate tiles into glowing cinnabar calligraphy.'
-    },
-
-    // --- Tier 5: Illustration Rare (★) --- 3 cards (Full Art)
-    {
-      id: 'c_022', setNum: '022/026', name: 'Sovereign Dragon ★', archetype: 'Dragon', artKey: 'dragon',
-      rarityTier: 5, affinity: 'draconic', packTags: ['crown'],
-      stats: { hp: 136, mp: 150, pAtk: 114, pDef: 116, mAtk: 144, mDef: 122, spd: 120 },
-      attacks: ['Draco Blast', 'Draco Smash', 'Healing Blast'], traits: ['Dragon Body', 'Huge Magic Attack', "Emperor's Claw"], attackStyle: 'Offensive',
-      flavor: 'Captured in a single master woodblock pulling ink straight from the monsoon clouds.'
-    },
-    {
-      id: 'c_023', setNum: '023/026', name: 'Worldbreaker Titan ★', archetype: 'Titan', artKey: 'titan',
-      rarityTier: 5, affinity: 'colossal', packTags: ['crown'],
-      stats: { hp: 148, mp: 134, pAtk: 144, pDef: 128, mAtk: 96, mDef: 118, spd: 96 },
-      attacks: ['Titanic Strike', 'Titanic Smash', 'Mega Strike'], traits: ['Titan Body', 'Huge Attack', "Arthur's Armor"], attackStyle: 'Offensive',
-      flavor: 'Old maps end abruptly where its bronze footsteps sank into the sea.'
-    },
-    {
-      id: 'c_024', setNum: '024/026', name: 'Astral Trickster ★', archetype: 'Trickster', artKey: 'trickster',
-      rarityTier: 5, affinity: 'arcane', packTags: ['iron', 'abyss'],
-      stats: { hp: 128, mp: 154, pAtk: 120, pDef: 114, mAtk: 124, mDef: 116, spd: 136 },
-      attacks: ['Counter', 'Mega Smash', 'Holy Smash', 'Poison Mega Strike'], traits: ['Trait Copy', 'Counter Shield', 'Healer 1', "Monkey's Hairband"], attackStyle: 'Trickster',
-      flavor: 'Dances along paper lanterns hanging between two moons, borrowing every legend.'
-    },
-
-    // --- Tier 6: Crown Rare (👑) --- 2 cards (Gold Filigree Full Art)
-    {
-      id: 'c_025', setNum: '025/026', name: 'Ascendant Demigod', archetype: 'Demigod', artKey: 'demigod',
-      rarityTier: 6, affinity: 'radiant', packTags: ['crown', 'abyss'],
-      stats: { hp: 142, mp: 148, pAtk: 138, pDef: 134, mAtk: 138, mDef: 134, spd: 134 },
-      attacks: ['Mega Blast', 'Mega Strike', 'Holy Smash'], traits: ['Omniheal', 'Omniboost'], attackStyle: 'Offensive',
-      flavor: 'Struck in liquid gold leaf over ivory washi — the summit of the pocket pantheon.'
-    },
-    {
-      id: 'c_026', setNum: '026/026', name: 'Eclipse Sovereign', archetype: 'Demigod', artKey: 'eclipse',
-      rarityTier: 6, affinity: 'infernal', packTags: ['crown', 'abyss'],
-      stats: { hp: 144, mp: 152, pAtk: 142, pDef: 132, mAtk: 142, mDef: 132, spd: 136 },
-      attacks: ['Demonic Smash', 'Draco Blast', 'Titanic Strike'], traits: ['Omniheal', 'Omniboost', 'Rage'], attackStyle: 'Offensive',
-      flavor: 'Where the gilded sun yields to vermilion shadow, the sovereign rolls all sixes.'
-    },
+    ...CORE_26.map((c, idx) => ({
+      ...c,
+      setNum: `${String(idx + 1).padStart(3, '0')}/156`,
+    })),
+    ...EXPANSION_SPECS.map((sp, idx) => {
+      const n = 27 + idx;
+      const [name, artKey, rarityTier, affinity, plate, packTag, st, moves, abilityId, flavor] = sp;
+      return {
+        id: `c_${String(n).padStart(3, '0')}`,
+        setNum: `${String(n).padStart(3, '0')}/156`,
+        name, artKey, rarityTier, affinity, plate,
+        packTags: [packTag],
+        stats: { hp: st[0], atk: st[1], def: st[2], spd: st[3] },
+        moves, abilityId, flavor,
+      };
+    }),
   ];
 
   const CARD_BY_ID = Object.fromEntries(CARD_CATALOG.map(c => [c.id, c]));
@@ -234,34 +236,21 @@
     const m = rMult * fMult;
     const s = card.stats;
     return {
-      hp:   Math.round(s.hp * m),
-      mp:   Math.round(s.mp * m),
-      pAtk: Math.round(s.pAtk * m),
-      pDef: Math.round(s.pDef * m),
-      mAtk: Math.round(s.mAtk * m),
-      mDef: Math.round(s.mDef * m),
-      spd:  Math.round(s.spd * m),
+      hp:  Math.round(s.hp  * m),
+      atk: Math.round(s.atk * m),
+      def: Math.round(s.def * m),
+      spd: Math.round(s.spd * m),
     };
   }
 
   function computeCardPower(card, flair = 0) {
     const s = getScaledStats(card, flair);
-    const statScore = (s.hp * 0.9 + s.mp * 0.35 + s.pAtk * 1.15 + s.pDef * 0.8 + s.mAtk * 1.15 + s.mDef * 0.8 + s.spd * 0.85) * 0.6;
-    const traitBonus = card.traits.reduce((acc, tr) => {
-      if (tr === 'Omniboost') return acc + 180;
-      if (tr === 'Omniheal') return acc + 140;
-      if (tr.endsWith('Body')) return acc + 90;
-      if (tr === 'Trait Copy' || tr === 'Rage') return acc + 45;
-      if (tr === 'Healer 1' || tr.startsWith('Huge ')) return acc + 35;
-      return acc + 20;
-    }, 0);
-    const atkBonus = card.attacks.reduce((acc, a) => {
-      const def = CE.attacks_dict[a];
-      if (!def) return acc;
-      const dmg = (def.physical_damage + def.magic_damage) * 1.8;
-      return acc + dmg;
-    }, 0) / Math.max(1, card.attacks.length);
-    return Math.round(statScore + traitBonus + atkBonus);
+    const abilityValue = ({
+      iron_guard: 18, battle_fury: 20, mend: 18, venom_fang: 18,
+      windstep: 22, mirror_mask: 22, counter_ward: 22,
+      titan_shell: 28, dragon_breath: 26, divine_aegis: 34, eclipse_drain: 34,
+    })[card.abilityId] || 18;
+    return Math.round(s.hp * 0.9 + s.atk * 2.5 + s.def * 2.1 + s.spd * 1.4 + abilityValue);
   }
 
   function cardToEntity(card, flair = 0) {
@@ -272,78 +261,77 @@
       rarityTier: card.rarityTier,
       affinity: card.affinity,
       artKey: card.artKey,
-      physical_attack: s.pAtk,
-      physical_defense: s.pDef,
-      health: s.hp,
-      mana: s.mp,
-      magic_attack: s.mAtk,
-      magic_defense: s.mDef,
-      speed: s.spd,
-      attacks: card.attacks.slice(),
-      traits: card.traits.slice(),
-      attack_style: card.attackStyle,
+      hp: s.hp, atk: s.atk, def: s.def, spd: s.spd,
+      moves: card.moves.slice(),
+      abilityId: card.abilityId,
     });
   }
 
-  // ---------- 3 Booster Pack Types ----------
+  // ---------- 3 Booster Packs ----------
   const PACK_TYPES = [
     {
-      id: 'iron',
-      name: 'Iron & Arcana',
-      subtitle: 'Edition I • Martial, Arcane & Venom',
-      description: 'Boosted odds for Berserker Champion, Archmage Luminary & Astral Trickster ★.',
+      id: 'iron', name: 'Iron & Arcana', subtitle: 'Edition I • Steel, Shadow & Spirits',
+      description: 'Samurai, Shinobi, Wizards, Tricksters & Starbound Demigod 👑.',
       featuredCardId: 'c_024',
       palette: { bg: '#203F36', accent: '#D5B15B', trim: '#E8DEC7', ink: '#FBF9F4' },
     },
     {
-      id: 'abyss',
-      name: 'Celestial & Abyss',
-      subtitle: 'Edition II • Radiant & Infernal',
-      description: 'Boosted odds for Seraphic Angel, Abyssal Demon, EX pairs & Eclipse Sovereign 👑.',
+      id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Edition II • Dawn, Flame & Oni',
+      description: 'Angels, Valkyries, Phoenix, Oni Lords & Eclipse Sovereign 👑.',
       featuredCardId: 'c_020',
       palette: { bg: '#5B1E28', accent: '#E0BA62', trim: '#F4E9D6', ink: '#FBF9F4' },
     },
     {
-      id: 'crown',
-      name: 'Primordial Crown',
-      subtitle: 'Edition III • Titan, Dragon & Demigod',
-      description: 'Boosted odds for Colossus Titan, Sovereign Dragon ★ & Ascendant Demigod 👑.',
+      id: 'crown', name: 'Primordial Crown', subtitle: 'Edition III • Dragons, Titans & Sea',
+      description: 'Dragons, Sea Serpents, Golems, Titans & Ascendant Demigod 👑.',
       featuredCardId: 'c_025',
       palette: { bg: '#1F2329', accent: '#E4BA4E', trim: '#F5E8C3', ink: '#FBF9F4' },
     },
   ];
-
   const PACK_BY_ID = Object.fromEntries(PACK_TYPES.map(p => [p.id, p]));
+
+  const D100_SLOT5_TABLE = [
+    { tier: 2, min: 1,  max: 40, label: '01–40 (40%)' },
+    { tier: 3, min: 41, max: 68, label: '41–68 (28%)' },
+    { tier: 4, min: 69, max: 86, label: '69–86 (18%)' },
+    { tier: 5, min: 87, max: 96, label: '87–96 (10%)' },
+    { tier: 6, min: 97, max: 100, label: '97–100 (4%)' },
+  ];
+
+  function _pickWeightedDie(items, weights) {
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = CE.rollDie(total);
+    for (let i = 0; i < items.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return items[i];
+    }
+    return items[items.length - 1];
+  }
 
   function _pickCardOfTier(tier, packId) {
     const pool = CARD_CATALOG.filter(c => c.rarityTier === tier);
-    if (pool.length === 0) return CARD_CATALOG[0];
-    // Give 2.4× weight to cards featured in this pack
-    const weights = pool.map(c => (c.packTags.includes(packId) ? 2.4 : 1.0));
-    return CE.randChoices(pool, weights);
+    const weights = pool.map(c => (c.packTags.includes(packId) ? 24 : 10));
+    return _pickWeightedDie(pool, weights);
   }
 
-  function _rollTier(minTier, maxTier, boostHigh = false) {
-    const tiers = [];
-    const weights = [];
-    for (let t = minTier; t <= maxTier; t++) {
-      tiers.push(t);
-      let w = RARITIES[t].weight;
-      if (boostHigh && t >= 4) w *= 1.85;
-      if (boostHigh && t === 3) w *= 1.4;
-      weights.push(w);
+  function _rollSlotTier(slotNum, nextEx, nextStar) {
+    const d = CE.rollDie(100);
+    if (slotNum <= 2) return d <= 65 ? 1 : 2;
+    if (slotNum === 3) return d <= 45 ? 1 : d <= 82 ? 2 : 3;
+    if (slotNum === 4) return d <= 55 ? 2 : d <= 85 ? 3 : 4;
+    if (nextStar >= 10) return CE.rollDie(4) === 4 ? 6 : 5;
+    if (nextEx >= 5) return d <= 60 ? 4 : d <= 88 ? 5 : 6;
+    for (const row of D100_SLOT5_TABLE) {
+      if (d >= row.min && d <= row.max) return row.tier;
     }
-    return CE.randChoices(tiers, weights);
+    return 2;
   }
 
-  /**
-   * Opens a 5-card booster pack using pity counters & God Pack chance.
-   * Returns { cards, isGodPack, newPityEx, newPityStar }
-   */
   function openBoosterPack(packId, pityEx = 0, pityStar = 0) {
     const nextEx = pityEx + 1;
     const nextStar = pityStar + 1;
-    const isGodPack = Math.random() < 0.02;
+    const godRoll = CE.rollDie(100);
+    const isGodPack = godRoll >= 99;
 
     if (isGodPack) {
       const cards = [
@@ -351,202 +339,87 @@
         _pickCardOfTier(4, packId),
         _pickCardOfTier(5, packId),
         _pickCardOfTier(5, packId),
-        _pickCardOfTier(Math.random() < 0.45 ? 6 : 5, packId),
+        _pickCardOfTier(CE.rollDie(6) >= 4 ? 6 : 5, packId),
       ];
-      return { cards, isGodPack: true, newPityEx: 0, newPityStar: 0 };
+      return { cards, isGodPack: true, godRoll, newPityEx: 0, newPityStar: 0 };
     }
 
-    const slots = [
-      _pickCardOfTier(_rollTier(1, 2, false), packId),
-      _pickCardOfTier(_rollTier(1, 2, false), packId),
-      _pickCardOfTier(_rollTier(1, 3, false), packId),
-      _pickCardOfTier(_rollTier(2, 4, false), packId),
-    ];
-
-    // Slot 5: Hit slot with pity protection
-    let slot5Tier;
-    if (nextStar >= 10) {
-      slot5Tier = Math.random() < 0.25 ? 6 : 5;
-    } else if (nextEx >= 5) {
-      slot5Tier = _rollTier(4, 6, true);
-    } else {
-      slot5Tier = _rollTier(2, 6, true);
-    }
-    slots.push(_pickCardOfTier(slot5Tier, packId));
-
+    const slots = [1, 2, 3, 4, 5].map(n => _pickCardOfTier(_rollSlotTier(n, nextEx, nextStar), packId));
     const hitEx = slots.some(c => c.rarityTier >= 4);
     const hitStar = slots.some(c => c.rarityTier >= 5);
 
     return {
       cards: slots,
       isGodPack: false,
+      godRoll,
       newPityEx: hitEx ? 0 : nextEx,
       newPityStar: hitStar ? 0 : nextStar,
     };
   }
 
-  // ---------- 7 Campaign Stages ----------
   const CAMPAIGN_STAGES = [
-    {
-      id: 'st_1', num: 1, title: 'Mossy Courtyard', subtitle: 'Starter Trial',
-      enemyIds: ['c_001', 'c_002'],
-      rewardDust: 60, rewardPacks: 1,
-    },
-    {
-      id: 'st_2', num: 2, title: 'Alchemist’s Bridge', subtitle: 'Venom & Steel',
-      enemyIds: ['c_005', 'c_003', 'c_004'],
-      rewardDust: 90, rewardPacks: 1,
-    },
-    {
-      id: 'st_3', num: 3, title: 'Lantern Duelists', subtitle: 'Uncommon Vanguard',
-      enemyIds: ['c_007', 'c_008', 'c_012'],
-      rewardDust: 120, rewardPacks: 1,
-    },
-    {
-      id: 'st_4', num: 4, title: 'Ink & Shadow Shrine', subtitle: 'Rare Champions',
-      enemyIds: ['c_013', 'c_014', 'c_015'],
-      rewardDust: 160, rewardPacks: 1,
-    },
-    {
-      id: 'st_5', num: 5, title: 'Dawn vs Abyss Gate', subtitle: 'Angel & Demon',
-      enemyIds: ['c_016', 'c_017', 'c_020'],
-      rewardDust: 220, rewardPacks: 2,
-    },
-    {
-      id: 'st_6', num: 6, title: 'Caldera Summit', subtitle: 'Titan & Wyrm EX',
-      enemyIds: ['c_018', 'c_019', 'c_022'],
-      rewardDust: 300, rewardPacks: 2,
-    },
-    {
-      id: 'st_7', num: 7, title: 'The Crown Pavilion', subtitle: 'Grand Finale',
-      enemyIds: ['c_023', 'c_024', 'c_025'],
-      rewardDust: 500, rewardPacks: 3,
-    },
+    { id: 'st_1', num: 1, title: 'Mossy Courtyard',    subtitle: 'Starter Trial',     enemyIds: ['c_001', 'c_002'],          rewardDust: 60,  rewardPacks: 1 },
+    { id: 'st_2', num: 2, title: 'Alchemist’s Bridge', subtitle: 'Venom & Steel',     enemyIds: ['c_005', 'c_003', 'c_004'], rewardDust: 90,  rewardPacks: 1 },
+    { id: 'st_3', num: 3, title: 'Lantern Duelists',   subtitle: 'Uncommon Vanguard', enemyIds: ['c_007', 'c_008', 'c_012'], rewardDust: 120, rewardPacks: 1 },
+    { id: 'st_4', num: 4, title: 'Ink & Shadow Shrine',subtitle: 'Rare Champions',    enemyIds: ['c_013', 'c_014', 'c_015'], rewardDust: 160, rewardPacks: 1 },
+    { id: 'st_5', num: 5, title: 'Dawn vs Abyss Gate', subtitle: 'Angel & Demon',     enemyIds: ['c_016', 'c_017', 'c_020'], rewardDust: 220, rewardPacks: 2 },
+    { id: 'st_6', num: 6, title: 'Caldera Summit',     subtitle: 'Titan & Wyrm EX',   enemyIds: ['c_018', 'c_019', 'c_022'], rewardDust: 300, rewardPacks: 2 },
+    { id: 'st_7', num: 7, title: 'The Crown Pavilion', subtitle: 'Grand Finale',      enemyIds: ['c_023', 'c_024', 'c_025'], rewardDust: 500, rewardPacks: 3 },
   ];
 
-  // ---------- Classic Sandbox Matchups (Preserved from original repo!) ----------
-  function makeOriginalEntity(type) {
-    const map = {
-      Fighter: () => new CE.Entity({
-        name: 'Fighter', artKey: 'fighter', affinity: 'martial', rarityTier: 3,
-        physical_attack: 150, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 50, magic_defense: 100, speed: 100,
-        attacks: ['Strike', 'Mega Strike', 'Reckless Strike', 'Strenuous Strike'],
-        traits: ['Huge Attack', 'Rage', 'Helmet', 'Armor', 'Boots', 'Gloves', "Sky Demon's Sword"],
-      }),
-      Wizard: () => new CE.Entity({
-        name: 'Wizard', artKey: 'wizard', affinity: 'arcane', rarityTier: 2,
-        physical_attack: 50, physical_defense: 90, health: 100, mana: 120,
-        magic_attack: 150, magic_defense: 90, speed: 100,
-        attacks: ['Blast'], traits: ['Healer 1'],
-      }),
-      Speedster: () => new CE.Entity({
-        name: 'Speedster', artKey: 'speedster', affinity: 'martial', rarityTier: 2,
-        physical_attack: 160, physical_defense: 70, health: 100, mana: 50,
-        magic_attack: 0, magic_defense: 70, speed: 250,
-        attacks: ['Strike'], traits: ['Huge Speed', 'Huge Speed', 'Huge Speed'],
-      }),
-      Trickster: () => new CE.Entity({
-        name: 'Trickster', artKey: 'trickster', affinity: 'arcane', rarityTier: 3,
-        physical_attack: 100, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 100, magic_defense: 100, speed: 100,
-        traits: ['Trait Copy'], attacks: ['Strike', 'Counter'], attack_style: 'Trickster',
-      }),
-      Poisoner: () => new CE.Entity({
-        name: 'Poisoner', artKey: 'poisoner', affinity: 'venom', rarityTier: 2,
-        physical_attack: 100, physical_defense: 90, health: 100, mana: 120,
-        magic_attack: 100, magic_defense: 90, speed: 100,
-        traits: ['Poison 1', 'Healer 1'],
-        attacks: ['Strike', 'Poison', 'Poison Strike', 'Poison Mega Strike'],
-        attack_style: 'Random',
-      }),
-      Tanker: () => new CE.Entity({
-        name: 'Tanker', artKey: 'tanker', affinity: 'colossal', rarityTier: 2,
-        physical_attack: 100, physical_defense: 100, health: 175, mana: 100,
-        magic_attack: 75, magic_defense: 100, speed: 50,
-        attacks: ['Healing Strike'],
-      }),
-      Demigod: () => new CE.Entity({
-        name: 'Demigod', artKey: 'demigod', affinity: 'radiant', rarityTier: 6,
-        physical_attack: 130, physical_defense: 130, health: 130, mana: 130,
-        magic_attack: 130, magic_defense: 130, speed: 130,
-        traits: ['Omniheal', 'Omniboost'],
-        attacks: ['Mega Blast', 'Mega Strike', 'Mega Smash'],
-      }),
-      Zombie: () => new CE.Entity({
-        name: 'Zombie', artKey: 'zombie', affinity: 'venom', rarityTier: 1,
-        physical_attack: 100, physical_defense: 50, health: 50, mana: 50,
-        magic_attack: 50, magic_defense: 50, speed: 50,
-        attacks: ['Poison Strike'],
-      }),
-      Angel: () => new CE.Entity({
-        name: 'Angel', artKey: 'angel', affinity: 'radiant', rarityTier: 4,
-        physical_attack: 100, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 100, magic_defense: 100, speed: 100,
-        attacks: ['Holy Smash'],
-      }),
-      Demon: () => new CE.Entity({
-        name: 'Demon', artKey: 'demon', affinity: 'infernal', rarityTier: 4,
-        physical_attack: 100, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 100, magic_defense: 100, speed: 100,
-        attacks: ['Demonic Smash'],
-      }),
-      Titan: () => new CE.Entity({
-        name: 'Titan', artKey: 'titan', affinity: 'colossal', rarityTier: 4,
-        physical_attack: 100, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 100, magic_defense: 100, speed: 100,
-        attacks: ['Titanic Strike'],
-      }),
-      Dragon: () => new CE.Entity({
-        name: 'Dragon', artKey: 'dragon', affinity: 'draconic', rarityTier: 4,
-        physical_attack: 100, physical_defense: 100, health: 100, mana: 100,
-        magic_attack: 100, magic_defense: 100, speed: 100,
-        attacks: ['Draco Blast'],
-      }),
-    };
-    return map[type]();
+  function _classic(name, artKey, affinity, rarityTier, hp, atk, def, spd, moves, abilityId) {
+    return new CE.Entity({ name, artKey, affinity, rarityTier, hp, atk, def, spd, moves, abilityId });
   }
-
   const CLASSIC_MATCHUPS = [
     {
-      id: 'zombies_fighter',
-      title: '100 Zombies vs Fighter',
-      subtitle: 'Classic Horde Endurance',
-      build: () => [Array.from({ length: 100 }, () => makeOriginalEntity('Zombie')), [makeOriginalEntity('Fighter')]],
-    },
-    {
-      id: 'angel_demon',
-      title: 'Angel vs Demon',
-      subtitle: 'Radiant / Infernal 2× Clash',
-      build: () => [[makeOriginalEntity('Angel')], [makeOriginalEntity('Demon')]],
-    },
-    {
-      id: 'titan_dragon',
-      title: 'Titan vs Dragon',
-      subtitle: 'Colossal / Draconic 2× Clash',
-      build: () => [[makeOriginalEntity('Titan')], [makeOriginalEntity('Dragon')]],
-    },
-    {
-      id: 'four_horsemen',
-      title: 'Four Legends vs Demigod',
-      subtitle: 'Dragon, Titan, Angel & Demon',
+      id: 'zombies_fighter', title: '12 Zombies vs Champion', subtitle: 'Classic Horde Endurance',
       build: () => [
-        ['Dragon', 'Titan', 'Angel', 'Demon'].map(makeOriginalEntity),
-        [makeOriginalEntity('Demigod')],
+        Array.from({ length: 12 }, () => _classic('Zombie', 'zombie', 'venom', 1, 48, 25, 4, 5, ['Quick Strike', 'Venom Dart'], 'venom_fang')),
+        [_classic('Champion Fighter', 'fighter', 'martial', 4, 215, 45, 13, 12, ['Quick Strike', 'Heavy Cleave'], 'battle_fury')],
       ],
     },
     {
-      id: 'party_demigod',
-      title: 'Party of 6 vs Demigod',
-      subtitle: 'Original Full Party Raid',
+      id: 'angel_demon', title: 'Angel vs Demon', subtitle: 'Radiant / Infernal 1.5× Clash',
       build: () => [
-        ['Poisoner', 'Fighter', 'Wizard', 'Speedster', 'Tanker', 'Trickster'].map(makeOriginalEntity),
-        [makeOriginalEntity('Demigod')],
+        [_classic('Seraphic Angel', 'angel', 'radiant', 4, 150, 44, 13, 12, ['Radiant Spark', 'Holy Lance'], 'divine_aegis')],
+        [_classic('Abyssal Demon', 'demon', 'infernal', 4, 150, 46, 11, 12, ['Ember Claw', 'Hellfire Slam'], 'eclipse_drain')],
+      ],
+    },
+    {
+      id: 'titan_dragon', title: 'Titan vs Dragon', subtitle: 'Colossal / Draconic 1.5× Clash',
+      build: () => [
+        [_classic('Colossus Titan', 'titan', 'colossal', 5, 182, 46, 16, 9, ['Stone Fist', 'Titan Crash'], 'titan_shell')],
+        [_classic('Sovereign Dragon', 'dragon', 'draconic', 5, 174, 53, 13, 14, ['Jade Fang', 'Draco Tempest'], 'dragon_breath')],
+      ],
+    },
+    {
+      id: 'four_horsemen', title: 'Four Legends vs Demigod', subtitle: 'Dragon, Titan, Angel & Demon',
+      build: () => [
+        [
+          _classic('Dragon', 'dragon', 'draconic', 4, 126, 44, 10, 12, ['Jade Fang', 'Draco Tempest'], 'dragon_breath'),
+          _classic('Titan',  'titan',  'colossal', 4, 142, 42, 14, 8,  ['Stone Fist', 'Titan Crash'], 'titan_shell'),
+          _classic('Angel',  'angel',  'radiant',  4, 128, 42, 12, 11, ['Radiant Spark', 'Holy Lance'], 'mend'),
+          _classic('Demon',  'demon',  'infernal', 4, 128, 46, 10, 11, ['Ember Claw', 'Hellfire Slam'], 'battle_fury'),
+        ],
+        [_classic('Ascendant Demigod', 'demigod', 'radiant', 6, 210, 48, 13, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis')],
+      ],
+    },
+    {
+      id: 'party_demigod', title: 'Party of 6 vs Demigod', subtitle: 'Full Classic Raid',
+      build: () => [
+        [
+          _classic('Poisoner',  'poisoner',  'venom',    2, 96, 34, 8, 10, ['Venom Dart', 'Plague Flask'], 'venom_fang'),
+          _classic('Fighter',   'fighter',   'martial',  3, 120, 44, 10, 10, ['Quick Strike', 'Reckless Rush'], 'battle_fury'),
+          _classic('Wizard',    'wizard',    'arcane',   2, 98, 40, 8, 9,  ['Arcane Bolt', 'Starfall Blast'], 'mend'),
+          _classic('Speedster', 'speedster', 'martial',  2, 92, 38, 7, 15, ['Quick Strike', 'Heavy Cleave'], 'windstep'),
+          _classic('Tanker',    'tanker',    'colossal', 2, 132, 32, 14, 6, ['Shield Bash', 'Siphon Strike'], 'iron_guard'),
+          _classic('Trickster', 'trickster', 'arcane',   3, 108, 38, 10, 12, ['Arcane Bolt', 'Heavy Cleave'], 'counter_ward'),
+        ],
+        [_classic('Ascendant Demigod', 'demigod', 'radiant', 6, 215, 46, 12, 14, ['Radiant Spark', 'Crown Judgment'], 'divine_aegis')],
       ],
     },
   ];
 
-  // Starter deck given to every new player
   const STARTER_CARD_IDS = ['c_002', 'c_003', 'c_004'];
 
   global.CardData = {
@@ -556,6 +429,7 @@
     CARD_BY_ID,
     PACK_TYPES,
     PACK_BY_ID,
+    D100_SLOT5_TABLE,
     CAMPAIGN_STAGES,
     CLASSIC_MATCHUPS,
     STARTER_CARD_IDS,

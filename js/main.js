@@ -1,8 +1,8 @@
 /* =================================================================
-   Pocket Arena — Main Application Controller
-   Manages localStorage save state, header HUD, Deck Builder,
-   Collector Binder, Card Inspector (with Flair Ascension),
-   and Pack Points Crafting Exchange.
+   Pocket Arena — Minimal Swipe-First App Shell
+   3 tabs (Packs · Battle · Cards), pointer swipe helper, unified
+   Active Party + 12-card swipeable 156-card Binder, swipeable
+   Card Inspector, and single `?` Studio Drawer (Odds/Craft/Reset).
    ================================================================= */
 (function (global) {
   'use strict';
@@ -14,6 +14,7 @@
   const SFX = global.AudioFX;
 
   const SAVE_KEY = 'pocket_arena_save_v1';
+  const PAGE_SIZE = 12;
 
   function defaultState() {
     const col = {};
@@ -42,17 +43,22 @@
       this.activeTab = 'packs';
       this.gacha = new global.GachaController(this);
       this.battle = new global.BattleController(this);
-      this.binderFilterRarity = 'all';
-      this.binderFilterAff = 'all';
-      this.deckFilterAff = 'all';
+
+      // Unified Cards view state
+      this.binderScope = 'all'; // 'all' | 'owned'
+      this.binderRarity = 'all';
+      this.binderPage = 0;
+
+      // Swipeable inspector context
+      this.inspectList = [];
+      this.inspectIdx = 0;
     }
 
     loadState() {
       try {
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return defaultState();
-        const parsed = JSON.parse(raw);
-        return { ...defaultState(), ...parsed };
+        return { ...defaultState(), ...JSON.parse(raw) };
       } catch {
         return defaultState();
       }
@@ -61,11 +67,53 @@
     saveState() {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
-      } catch { /* ignore quota issues */ }
+      } catch { /* ignore */ }
+    }
+
+    /**
+     * Unified touch + mouse swipe gesture helper.
+     */
+    bindSwipe(el, { onLeft, onRight, onUp, onDrag, onRelease, threshold = 48, ignoreSelector = null } = {}) {
+      if (!el) return;
+      let active = false;
+      let startX = 0;
+      let startY = 0;
+      let moved = false;
+
+      el.addEventListener('pointerdown', (e) => {
+        if (ignoreSelector && e.target.closest(ignoreSelector)) return;
+        active = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!active) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) moved = true;
+        if (onDrag && Math.abs(dx) > Math.abs(dy)) onDrag(dx, dy);
+      });
+      const finish = (e) => {
+        if (!active) return;
+        active = false;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (onRelease) onRelease(dx, dy);
+        if (!moved) return;
+        if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy)) {
+          if (dx < 0 && onLeft) onLeft();
+          else if (dx > 0 && onRight) onRight();
+        } else if (dy <= -threshold && onUp) {
+          onUp();
+        }
+      };
+      el.addEventListener('pointerup', finish);
+      el.addEventListener('pointercancel', finish);
     }
 
     init() {
-      document.querySelectorAll('.nav-tab').forEach(btn => {
+      document.querySelectorAll('.dock-tab').forEach(btn => {
         btn.addEventListener('click', () => {
           SFX.playClick();
           this.switchTab(btn.dataset.tab);
@@ -75,8 +123,7 @@
       const muteBtn = document.getElementById('muteBtn');
       if (muteBtn) {
         muteBtn.addEventListener('click', () => {
-          const muted = SFX.toggleMute();
-          this.state.muted = muted;
+          this.state.muted = SFX.toggleMute();
           this.saveState();
           this.updateHeaderHUD();
         });
@@ -87,20 +134,14 @@
         claimBtn.addEventListener('click', () => this.claimFreePack());
       }
 
-      const resetBtn = document.getElementById('resetSaveBtn');
-      if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-          if (confirm('Reset your collection, deck, and progress back to the starter folio?')) {
-            this.state = defaultState();
-            this.saveState();
-            this.gacha.stage = 'carousel';
-            this.updateHeaderHUD();
-            this.renderCurrentTab();
-          }
+      const infoBtn = document.getElementById('studioInfoBtn');
+      if (infoBtn) {
+        infoBtn.addEventListener('click', () => {
+          SFX.playClick();
+          this.openStudioDrawer('rates');
         });
       }
 
-      // Close modals on backdrop or Esc
       document.querySelectorAll('.modal-backdrop').forEach(mod => {
         mod.addEventListener('click', (e) => {
           if (e.target === mod || e.target.closest('[data-close-modal]')) {
@@ -108,9 +149,13 @@
           }
         });
       });
+
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           document.querySelectorAll('.modal-backdrop').forEach(m => (m.hidden = true));
+        } else if (!document.getElementById('cardModal').hidden) {
+          if (e.key === 'ArrowRight') this._stepInspect(1);
+          if (e.key === 'ArrowLeft') this._stepInspect(-1);
         }
       });
 
@@ -119,48 +164,41 @@
     }
 
     claimFreePack() {
-      const cooldownMs = 60 * 1000 * 10; // 10 min studio gift timer
+      const cooldownMs = 10 * 60 * 1000;
       const now = Date.now();
-      if (now - (this.state.lastFreeClaim || 0) < cooldownMs && this.state.lastFreeClaim !== 0) {
-        return;
-      }
+      if (this.state.lastFreeClaim && now - this.state.lastFreeClaim < cooldownMs) return;
       SFX.playRarityChime(3);
       this.state.packs += 1;
       this.state.lastFreeClaim = now;
       this.saveState();
       this.updateHeaderHUD();
-      if (this.activeTab === 'packs' && this.gacha.stage === 'carousel') {
-        this.renderCurrentTab();
-      }
+      if (this.activeTab === 'packs' && this.gacha.stage === 'carousel') this.renderCurrentTab();
     }
 
     updateHeaderHUD() {
       const s = this.state;
-      const ownedCount = Object.keys(s.collection).filter(id => s.collection[id] > 0).length;
       const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-
-      setText('hudDust', String(s.stardust));
       setText('hudPacks', String(s.packs));
-      setText('hudCollection', `${ownedCount}/${CD.CARD_CATALOG.length}`);
-      setText('navPackBadge', String(s.packs));
+      setText('hudDust', String(s.stardust));
+      setText('dockPackBadge', String(s.packs));
+
+      const dockBadge = document.getElementById('dockPackBadge');
+      if (dockBadge) dockBadge.hidden = s.packs <= 0;
 
       const muteBtn = document.getElementById('muteBtn');
-      if (muteBtn) muteBtn.textContent = s.muted ? 'Sound Off' : 'Sound On';
+      if (muteBtn) muteBtn.textContent = s.muted ? '🔇' : '🔊';
 
       const claimBtn = document.getElementById('claimFreePackBtn');
       if (claimBtn) {
         const ready = !s.lastFreeClaim || (Date.now() - s.lastFreeClaim >= 10 * 60 * 1000);
-        claimBtn.disabled = !ready;
-        claimBtn.textContent = ready ? '+1 Gift Pack' : 'Gift Cooling';
+        claimBtn.hidden = !ready;
       }
     }
 
     switchTab(tab) {
-      if (this.activeTab === 'battle' && tab !== 'battle') {
-        this.battle.abort();
-      }
+      if (this.activeTab === 'battle' && tab !== 'battle') this.battle.abort();
       this.activeTab = tab;
-      document.querySelectorAll('.nav-tab').forEach(b => {
+      document.querySelectorAll('.dock-tab').forEach(b => {
         b.classList.toggle('is-active', b.dataset.tab === tab);
       });
       document.querySelectorAll('.view-panel').forEach(p => {
@@ -174,231 +212,203 @@
       if (!container) return;
       if (this.activeTab === 'packs') this.gacha.render(container);
       else if (this.activeTab === 'battle') this.battle.render(container);
-      else if (this.activeTab === 'deck') this.renderDeckView(container);
-      else if (this.activeTab === 'binder') this.renderBinderView(container);
+      else if (this.activeTab === 'cards') this.renderCardsView(container);
     }
 
-    // ---------- Deck Builder ----------
-    renderDeckView(container) {
+    // ---------- Unified Cards Screen: Party Strip + Swipeable 156-Card Binder ----------
+    _filteredCards() {
       const s = this.state;
+      return CD.CARD_CATALOG.filter(c => {
+        if (this.binderScope === 'owned' && !(s.collection[c.id] > 0)) return false;
+        if (this.binderRarity !== 'all' && String(c.rarityTier) !== this.binderRarity) return false;
+        return true;
+      });
+    }
+
+    renderCardsView(container) {
+      const s = this.state;
+      const ownedUnique = CD.CARD_CATALOG.filter(c => (s.collection[c.id] || 0) > 0).length;
       const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
       const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
 
-      const ownedCards = CD.CARD_CATALOG
-        .filter(c => (s.collection[c.id] || 0) > 0)
-        .filter(c => this.deckFilterAff === 'all' || c.affinity === this.deckFilterAff)
-        .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0));
+      const list = this._filteredCards();
+      const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+      this.binderPage = Math.max(0, Math.min(totalPages - 1, this.binderPage));
+      const slice = list.slice(this.binderPage * PAGE_SIZE, (this.binderPage + 1) * PAGE_SIZE);
 
-      const affButtons = ['all', ...Object.keys(CD.AFFINITIES)].map(key => {
-        const lbl = key === 'all' ? 'All Types' : CD.AFFINITIES[key].label;
-        return `<button class="chip-btn ${this.deckFilterAff === key ? 'is-active' : ''}" data-aff="${key}" type="button">${lbl}</button>`;
-      }).join('');
+      const rarChips = [
+        { k: 'all', l: 'All' },
+        { k: '1', l: '◊' },
+        { k: '2', l: '◊◊' },
+        { k: '3', l: '◊◊◊' },
+        { k: '4', l: 'EX' },
+        { k: '5', l: '★' },
+        { k: '6', l: '👑' },
+      ].map(r => `<button class="chip-btn ${this.binderRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
 
       container.innerHTML = `
-        <section class="deck-view">
-          <div class="section-intro">
-            <div>
-              <p class="eyebrow">Party Builder • 3-Card Folio</p>
-              <h2 class="section-title">Assemble Your Active Deck</h2>
+        <section class="cards-unified-view">
+          <!-- Compact Pinned Party Strip -->
+          <div class="party-bar">
+            <div class="party-bar-left">
+              <div class="party-minis" id="partyMinis"></div>
+              <div class="party-meta">
+                <span class="pm-label">PARTY</span>
+                <strong>${totalCP} CP</strong>
+              </div>
             </div>
-            <div class="deck-stats-bar">
-              <div class="pity-chip"><span>Total Party CP</span><strong>${totalCP}</strong></div>
-              <button class="btn btn-gold" id="autoBuildBtn" type="button">Auto-Build Strongest</button>
-              <button class="btn btn-primary" id="deckToBattleBtn" type="button">Enter Arena →</button>
+            <div class="party-bar-right">
+              <span class="binder-mini-count">${ownedUnique}/${CD.CARD_CATALOG.length}</span>
+              <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Best</button>
             </div>
           </div>
 
-          <div class="party-tray" id="partyTray"></div>
-
-          <div class="filter-bar">
-            <span class="filter-label">Owned Cards (${ownedCards.length})</span>
-            <div class="chip-row">${affButtons}</div>
+          <!-- Minimal Filter + Pager Row -->
+          <div class="binder-bar">
+            <div class="segmented seg-sm">
+              <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.CARD_CATALOG.length}</button>
+              <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned (${ownedUnique})</button>
+            </div>
+            <div class="chip-row">${rarChips}</div>
+            <div class="pager-controls">
+              <button class="pager-btn" id="pagePrevBtn" type="button" ${this.binderPage <= 0 ? 'disabled' : ''}>‹</button>
+              <span class="pager-label">${this.binderPage + 1} / ${totalPages}</span>
+              <button class="pager-btn" id="pageNextBtn" type="button" ${this.binderPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
+            </div>
           </div>
 
-          <div class="card-grid" id="deckOwnedGrid"></div>
+          <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
+          <p class="binder-swipe-tip">Tap owned card to toggle Party · Tap <strong>i</strong> to inspect · Swipe left/right to turn page</p>
         </section>
       `;
 
-      const tray = container.querySelector('#partyTray');
+      // Render 3 live party mini-cards
+      const minis = container.querySelector('#partyMinis');
       for (let i = 0; i < 3; i++) {
-        const id = s.deck[i];
-        const card = id ? CD.CARD_BY_ID[id] : null;
-        const slot = document.createElement('div');
-        slot.className = 'party-slot';
-        slot.innerHTML = `<div class="party-slot-head">${i === 0 ? 'LEAD CONTENDER' : `BENCH SLOT ${i}`}</div>`;
-
+        const card = deckCards[i];
+        const wrap = document.createElement('div');
+        wrap.className = 'party-mini-slot';
         if (card) {
-          const el = CR.createCardElement(card, {
-            variant: 'grid',
+          wrap.appendChild(CR.createCardElement(card, {
+            variant: 'mini',
             flair: s.flair[card.id] || 0,
             onClick: () => {
               if (s.deck.length > 1) {
                 SFX.playClick();
                 s.deck.splice(i, 1);
                 this.saveState();
-                this.renderDeckView(container);
+                this.renderCardsView(container);
               }
             },
-          });
-          slot.appendChild(el);
-          const hint = document.createElement('button');
-          hint.className = 'btn-link slot-action';
-          hint.textContent = i === 0 ? 'Click card to remove' : 'Promote to Lead';
-          hint.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (i > 0) {
-              SFX.playClick();
-              const tmp = s.deck[0];
-              s.deck[0] = s.deck[i];
-              s.deck[i] = tmp;
-              this.saveState();
-              this.renderDeckView(container);
-            }
-          });
-          slot.appendChild(hint);
+          }));
         } else {
-          const empty = document.createElement('div');
-          empty.className = 'empty-party-slot';
-          empty.textContent = 'Select a card below';
-          slot.appendChild(empty);
+          wrap.innerHTML = '<div class="party-mini-empty">+</div>';
         }
-        tray.appendChild(slot);
+        minis.appendChild(wrap);
       }
 
-      const grid = container.querySelector('#deckOwnedGrid');
-      ownedCards.forEach(card => {
-        const inDeck = s.deck.includes(card.id);
-        const el = CR.createCardElement(card, {
-          variant: 'grid',
-          flair: s.flair[card.id] || 0,
-          count: s.collection[card.id],
-          inDeck,
-          onClick: () => {
-            SFX.playClick();
-            const idx = s.deck.indexOf(card.id);
-            if (idx !== -1) {
-              if (s.deck.length > 1) s.deck.splice(idx, 1);
-            } else if (s.deck.length < 3) {
-              s.deck.push(card.id);
-            } else {
-              s.deck[2] = card.id;
-            }
-            this.saveState();
-            this.renderDeckView(container);
-          },
+      // Render current binder page (12 cards)
+      const grid = container.querySelector('#unifiedCardGrid');
+      if (slice.length === 0) {
+        grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter yet — open packs!</div>';
+      } else {
+        slice.forEach(card => {
+          const count = s.collection[card.id] || 0;
+          const owned = count > 0;
+          const inDeck = s.deck.includes(card.id);
+          grid.appendChild(CR.createCardElement(card, {
+            variant: 'grid',
+            count: owned ? count : null,
+            flair: s.flair[card.id] || 0,
+            inDeck,
+            locked: !owned,
+            tilt: owned,
+            onClick: () => {
+              SFX.playClick();
+              if (!owned) {
+                this.openInspectModal(card, list);
+                return;
+              }
+              const idx = s.deck.indexOf(card.id);
+              if (idx !== -1) {
+                if (s.deck.length > 1) s.deck.splice(idx, 1);
+              } else if (s.deck.length < 3) {
+                s.deck.push(card.id);
+              } else {
+                s.deck[2] = card.id;
+              }
+              this.saveState();
+              this.renderCardsView(container);
+            },
+            onInspect: () => {
+              SFX.playClick();
+              this.openInspectModal(card, list);
+            },
+          }));
         });
-        grid.appendChild(el);
+      }
+
+      const turnPage = (dir) => {
+        const next = this.binderPage + dir;
+        if (next < 0 || next >= totalPages) return;
+        SFX.playClick();
+        this.binderPage = next;
+        this.renderCardsView(container);
+      };
+
+      container.querySelector('#pagePrevBtn').addEventListener('click', () => turnPage(-1));
+      container.querySelector('#pageNextBtn').addEventListener('click', () => turnPage(1));
+      this.bindSwipe(grid, {
+        onLeft: () => turnPage(1),
+        onRight: () => turnPage(-1),
+        ignoreSelector: '.card-inspect-btn',
       });
 
-      container.querySelectorAll('.chip-btn').forEach(b => {
+      container.querySelectorAll('[data-scope]').forEach(b => {
         b.addEventListener('click', () => {
           SFX.playClick();
-          this.deckFilterAff = b.dataset.aff;
-          this.renderDeckView(container);
+          this.binderScope = b.dataset.scope;
+          this.binderPage = 0;
+          this.renderCardsView(container);
         });
       });
 
-      container.querySelector('#autoBuildBtn').addEventListener('click', () => {
+      container.querySelectorAll('[data-rar]').forEach(b => {
+        b.addEventListener('click', () => {
+          SFX.playClick();
+          this.binderRarity = b.dataset.rar;
+          this.binderPage = 0;
+          this.renderCardsView(container);
+        });
+      });
+
+      container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
         const sorted = CD.CARD_CATALOG
           .filter(c => (s.collection[c.id] || 0) > 0)
           .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0));
         s.deck = sorted.slice(0, 3).map(c => c.id);
         this.saveState();
-        this.renderDeckView(container);
-      });
-
-      container.querySelector('#deckToBattleBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.switchTab('battle');
+        this.renderCardsView(container);
       });
     }
 
-    // ---------- Collector Binder ----------
-    renderBinderView(container) {
-      const s = this.state;
-      const ownedUnique = CD.CARD_CATALOG.filter(c => (s.collection[c.id] || 0) > 0).length;
-      const pct = Math.round((ownedUnique / CD.CARD_CATALOG.length) * 100);
-
-      const filtered = CD.CARD_CATALOG.filter(c => {
-        if (this.binderFilterRarity !== 'all' && String(c.rarityTier) !== this.binderFilterRarity) return false;
-        if (this.binderFilterAff !== 'all' && c.affinity !== this.binderFilterAff) return false;
-        return true;
-      });
-
-      const rarChips = [
-        { k: 'all', l: 'All Rarities' },
-        { k: '1', l: '◊ Common' },
-        { k: '2', l: '◊◊ Uncommon' },
-        { k: '3', l: '◊◊◊ Rare' },
-        { k: '4', l: '◊◊◊◊ EX' },
-        { k: '5', l: '★ Illustration' },
-        { k: '6', l: '👑 Crown' },
-      ].map(r => `<button class="chip-btn rar-chip ${this.binderFilterRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
-
-      container.innerHTML = `
-        <section class="binder-view">
-          <div class="section-intro">
-            <div>
-              <p class="eyebrow">First Edition Catalog • 26 Plates</p>
-              <h2 class="section-title">Collector Binder</h2>
-            </div>
-            <div class="binder-progress">
-              <div class="prog-meta">
-                <span>${ownedUnique} / ${CD.CARD_CATALOG.length} Collected (${pct}%)</span>
-                <button class="btn btn-gold btn-sm" id="binderCraftBtn" type="button">Craft ({${s.packPoints}} pts)</button>
-              </div>
-              <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
-            </div>
-          </div>
-
-          <div class="filter-bar">
-            <div class="chip-row">${rarChips}</div>
-          </div>
-
-          <div class="card-grid binder-grid" id="binderGrid"></div>
-        </section>
-      `;
-
-      // Clean curly braces in craft button text
-      container.querySelector('#binderCraftBtn').textContent = `Craft Exchange (${s.packPoints} pts)`;
-      container.querySelector('#binderCraftBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.openCraftModal();
-      });
-
-      container.querySelectorAll('.rar-chip').forEach(b => {
-        b.addEventListener('click', () => {
-          SFX.playClick();
-          this.binderFilterRarity = b.dataset.rar;
-          this.renderBinderView(container);
-        });
-      });
-
-      const grid = container.querySelector('#binderGrid');
-      filtered.forEach(card => {
-        const count = s.collection[card.id] || 0;
-        const owned = count > 0;
-        const el = CR.createCardElement(card, {
-          variant: 'grid',
-          count: owned ? count : null,
-          flair: s.flair[card.id] || 0,
-          locked: !owned,
-          tilt: owned,
-          onClick: () => {
-            SFX.playClick();
-            this.openInspectModal(card);
-          },
-        });
-        grid.appendChild(el);
-      });
+    // ---------- Swipeable Card Inspector Modal ----------
+    _stepInspect(dir) {
+      if (!this.inspectList.length) return;
+      SFX.playClick();
+      const n = this.inspectList.length;
+      this.inspectIdx = (this.inspectIdx + dir + n) % n;
+      this.openInspectModal(this.inspectList[this.inspectIdx], this.inspectList);
     }
 
-    // ---------- Card Inspector Modal ----------
-    openInspectModal(card) {
+    openInspectModal(card, list = null) {
       const modal = document.getElementById('cardModal');
       const body = document.getElementById('cardModalBody');
       if (!modal || !body) return;
+
+      this.inspectList = list && list.length ? list : CD.CARD_CATALOG;
+      this.inspectIdx = Math.max(0, this.inspectList.findIndex(c => c.id === card.id));
 
       const s = this.state;
       const count = s.collection[card.id] || 0;
@@ -408,10 +418,11 @@
       const aff = CD.AFFINITIES[card.affinity];
       const stats = CD.getScaledStats(card, flair);
       const cp = CD.computeCardPower(card, flair);
+      const ab = CE.ABILITIES[card.abilityId] || CE.ABILITIES.iron_guard;
       const canFlair = owned && count >= 2 && flair < 3;
 
       body.innerHTML = `
-        <div class="inspect-layout">
+        <div class="inspect-layout" id="inspectSwipeRoot">
           <div class="inspect-card-stage" id="inspectCardStage"></div>
           <div class="inspect-details">
             <div class="inspect-badges">
@@ -425,52 +436,59 @@
             <div class="inspect-stat-grid">
               <div><span>Power</span><strong>${cp} CP</strong></div>
               <div><span>Health</span><strong>${stats.hp} HP</strong></div>
-              <div><span>Mana</span><strong>${stats.mp} MP</strong></div>
+              <div><span>Attack</span><strong>${stats.atk}</strong></div>
+              <div><span>Defense</span><strong>${stats.def}</strong></div>
               <div><span>Speed</span><strong>${stats.spd}</strong></div>
-              <div><span>Phys ATK</span><strong>${stats.pAtk}</strong></div>
-              <div><span>Phys DEF</span><strong>${stats.pDef}</strong></div>
-              <div><span>Mag ATK</span><strong>${stats.mAtk}</strong></div>
-              <div><span>Mag DEF</span><strong>${stats.mDef}</strong></div>
             </div>
 
             <div class="inspect-section">
-              <h4>Moves &amp; Dice Scaling</h4>
+              <h4>Ability</h4>
+              <div class="inspect-ability-card tone-${ab.tone}">
+                <div class="ability-head">
+                  <span class="ability-trigger">${ab.trigger}</span>
+                  <strong>${ab.name}</strong>
+                  <span class="ability-die-req">${ab.diceRule}</span>
+                </div>
+                <p>${ab.fullText}</p>
+              </div>
+            </div>
+
+            <div class="inspect-section">
+              <h4>Moves (1d6)</h4>
               <ul class="inspect-moves">
-                ${card.attacks.map(a => {
-                  const def = CE.attacks_dict[a] || {};
+                ${card.moves.map((mName, idx) => {
+                  const def = CE.MOVES[mName] || { name: mName, mult: 1, shortDesc: '' };
                   return `<li>
-                    <strong>${a}</strong>
-                    <span class="mono">${Math.round(def.mana_cost || 0)} MP • Acc ${Math.round((def.accuracy || 1) * 100)}% • 2d6 Crit 11+</span>
+                    <span><span class="move-die-tag ${idx === 1 ? 'is-sig' : ''}">${idx === 0 ? '1–3' : '4–6'}</span> <strong>${def.name}</strong></span>
+                    <span class="mono">~${Math.round(stats.atk * def.mult)} · ${def.shortDesc}</span>
                   </li>`;
                 }).join('')}
               </ul>
             </div>
 
-            ${card.traits.length ? `
-              <div class="inspect-section">
-                <h4>Traits &amp; Relics</h4>
-                <div class="inspect-traits">
-                  ${card.traits.map(t => {
-                    const td = CE.traits_dict[t];
-                    return `<div class="inspect-trait-item"><strong>${t}</strong>${td && td.desc ? `<span>${td.desc}</span>` : ''}</div>`;
-                  }).join('')}
-                </div>
-              </div>
-            ` : ''}
-
             <div class="inspect-actions">
-              <span class="owned-note">${owned ? `Owned: ×${count} • Flair ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}` : `Not yet pulled • Craft for ${rar.craftCost} pts`}</span>
+              <span class="owned-note">${owned ? `Owned ×${count} · Flair ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}` : `Uncollected · ${rar.craftCost} pts to craft`}</span>
               <div class="inspect-btn-row">
-                ${canFlair ? `<button class="btn btn-gold" id="ascendFlairBtn">Ascend Flair (+4% Power)</button>` : ''}
-                ${!owned ? `<button class="btn btn-primary" id="craftThisBtn" ${s.packPoints < rar.craftCost ? 'disabled' : ''}>Craft (${rar.craftCost} pts)</button>` : ''}
+                <button class="pager-btn" id="inspPrevBtn" type="button" aria-label="Previous card">‹</button>
+                ${canFlair ? `<button class="btn btn-gold btn-sm" id="ascendFlairBtn">Flair +4%</button>` : ''}
+                ${!owned ? `<button class="btn btn-primary btn-sm" id="craftThisBtn" ${s.packPoints < rar.craftCost ? 'disabled' : ''}>Craft (${rar.craftCost} pts)</button>` : ''}
+                <button class="pager-btn" id="inspNextBtn" type="button" aria-label="Next card">›</button>
               </div>
             </div>
           </div>
         </div>
       `;
 
-      const stage = body.querySelector('#inspectCardStage');
-      stage.appendChild(CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true }));
+      body.querySelector('#inspectCardStage').appendChild(
+        CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true })
+      );
+
+      body.querySelector('#inspPrevBtn').addEventListener('click', () => this._stepInspect(-1));
+      body.querySelector('#inspNextBtn').addEventListener('click', () => this._stepInspect(1));
+      this.bindSwipe(body.querySelector('#inspectSwipeRoot'), {
+        onLeft: () => this._stepInspect(1),
+        onRight: () => this._stepInspect(-1),
+      });
 
       const flairBtn = body.querySelector('#ascendFlairBtn');
       if (flairBtn) {
@@ -479,7 +497,7 @@
           s.flair[card.id] = (s.flair[card.id] || 0) + 1;
           this.saveState();
           SFX.playRarityChime(5);
-          this.openInspectModal(card);
+          this.openInspectModal(card, this.inspectList);
           this.renderCurrentTab();
         });
       }
@@ -493,7 +511,7 @@
           this.saveState();
           this.updateHeaderHUD();
           SFX.playRarityChime(card.rarityTier);
-          this.openInspectModal(card);
+          this.openInspectModal(card, this.inspectList);
           this.renderCurrentTab();
         });
       }
@@ -501,17 +519,28 @@
       modal.hidden = false;
     }
 
-    // ---------- Pack Points Exchange Modal ----------
-    openCraftModal() {
-      const modal = document.getElementById('craftModal');
-      const body = document.getElementById('craftModalBody');
+    // ---------- Unified Studio Info Drawer (? Button: Rates, Craft, Reset) ----------
+    openStudioDrawer(view = 'rates') {
+      const modal = document.getElementById('studioModal');
+      const body = document.getElementById('studioModalBody');
       if (!modal || !body) return;
       const s = this.state;
 
-      const rows = CD.CARD_CATALOG
-        .slice()
-        .sort((a, b) => a.rarityTier - b.rarityTier)
-        .map(c => {
+      const rangeMap = { 1: 'Slots 1–3', 2: '01–40 (40%)', 3: '41–68 (28%)', 4: '69–86 (18%)', 5: '87–96 (10%)', 6: '97–100 (4%)' };
+      const ratesHtml = `
+        <p class="odds-note">Every pack rolls <strong>d100</strong> for Slot 5 (<strong>99–100 = 2% God Pack</strong>). EX guarantee every 5 packs, ★/👑 every 10. Current pity: EX <strong>${s.pityEx}/5</strong>, ★/👑 <strong>${s.pityStar}/10</strong>.</p>
+        <table class="odds-table">
+          <thead><tr><th>Rarity</th><th>Scale</th><th>d100 Roll</th><th>Dust</th></tr></thead>
+          <tbody>${[6,5,4,3,2,1].map(t => {
+            const r = CD.RARITIES[t];
+            return `<tr><td style="color:${r.color};font-weight:700">${r.symbol} ${r.label}</td><td>×${r.mult.toFixed(2)}</td><td>${rangeMap[t]}</td><td>${r.dustValue}</td></tr>`;
+          }).join('')}</tbody>
+        </table>
+      `;
+
+      const craftHtml = `
+        <p class="odds-note">Balance: <strong>${s.packPoints} Pack Points</strong> (+15 per pack opened).</p>
+        <div class="craft-list">${CD.CARD_CATALOG.slice().sort((a,b) => b.rarityTier - a.rarityTier).map(c => {
           const rar = CD.RARITIES[c.rarityTier];
           const owned = (s.collection[c.id] || 0) > 0;
           const canBuy = s.packPoints >= rar.craftCost;
@@ -519,24 +548,31 @@
             <div class="craft-info">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol}</span>
               <strong>${c.name}</strong>
-              <span class="craft-sub">${CD.computeCardPower(c)} CP ${owned ? '• Owned' : ''}</span>
+              <span class="craft-sub">${c.setNum}${owned ? ' · Owned' : ''}</span>
             </div>
-            <button class="btn btn-sm ${canBuy ? 'btn-gold' : 'btn-ghost'}" data-craft-id="${c.id}" ${!canBuy ? 'disabled' : ''}>
-              ${rar.craftCost} pts
-            </button>
+            <button class="btn btn-sm ${canBuy ? 'btn-gold' : 'btn-ghost'}" data-craft-id="${c.id}" ${!canBuy ? 'disabled' : ''}>${rar.craftCost} pts</button>
           </div>`;
-        }).join('');
+        }).join('')}</div>
+      `;
 
       body.innerHTML = `
-        <div class="craft-header">
-          <div>
-            <p class="eyebrow">Pack Point Exchange</p>
-            <h3>Commission a Missing Folio</h3>
-          </div>
-          <div class="pity-chip"><span>Balance</span><strong>${s.packPoints} pts</strong></div>
+        <div class="drawer-tabs">
+          <button class="seg-btn ${view === 'rates' ? 'is-active' : ''}" data-dtab="rates" type="button">d100 Drop Rates</button>
+          <button class="seg-btn ${view === 'craft' ? 'is-active' : ''}" data-dtab="craft" type="button">Craft (${s.packPoints} pts)</button>
         </div>
-        <div class="craft-list">${rows}</div>
+        <div class="drawer-body">${view === 'rates' ? ratesHtml : craftHtml}</div>
+        <div class="drawer-foot">
+          <span class="mono">Pocket Arena · 156 Cards · 35 Woodblock Prints</span>
+          <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
+        </div>
       `;
+
+      body.querySelectorAll('[data-dtab]').forEach(b => {
+        b.addEventListener('click', () => {
+          SFX.playClick();
+          this.openStudioDrawer(b.dataset.dtab);
+        });
+      });
 
       body.querySelectorAll('[data-craft-id]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -548,9 +584,20 @@
           this.saveState();
           this.updateHeaderHUD();
           SFX.playRarityChime(card.rarityTier);
-          this.openCraftModal();
+          this.openStudioDrawer('craft');
           this.renderCurrentTab();
         });
+      });
+
+      body.querySelector('#resetSaveBtn').addEventListener('click', () => {
+        if (confirm('Reset your collection, deck, and progress?')) {
+          this.state = defaultState();
+          this.saveState();
+          this.gacha.stage = 'carousel';
+          modal.hidden = true;
+          this.updateHeaderHUD();
+          this.renderCurrentTab();
+        }
       });
 
       modal.hidden = false;

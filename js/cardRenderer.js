@@ -1,7 +1,7 @@
 /* =================================================================
-   Pocket Arena — Interactive Card DOM Renderer
-   Supports grid / battle / inspect / mini variants, live 3D tilt,
-   foil shaders (holo / prismatic / rainbow / crown), and flip state.
+   Pocket Arena — Simplified Card DOM Renderer
+   4 stats (CP, ATK, DEF, SPD), 2 Moves with 1–3 / 4–6 dice badges,
+   and a highlighted Ability Box that animates when triggered.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -47,17 +47,6 @@
     el.addEventListener('pointercancel', onLeave);
   }
 
-  function attackBadgeText(atkName) {
-    const def = CE.attacks_dict[atkName];
-    if (!def) return '';
-    const p = Math.round(def.physical_damage);
-    const m = Math.round(def.magic_damage);
-    if (def.types.includes('counter')) return 'SHLD';
-    if (def.types.includes('poison2')) return 'PSN';
-    if (p > 0 && m > 0) return `${p}+${m}`;
-    return String(p || m);
-  }
-
   function createCardElement(card, options = {}) {
     const {
       variant = 'grid',      // 'grid' | 'battle' | 'inspect' | 'mini'
@@ -69,28 +58,31 @@
       faceDown = false,
       tilt = (variant !== 'mini' && !locked),
       onClick = null,
-      entity = null,         // live combat entity for battle variant
+      onInspect = null,
+      entity = null,
     } = options;
 
     const rarity = CD.RARITIES[card.rarityTier];
     const affinity = CD.AFFINITIES[card.affinity];
     const stats = entity
       ? {
-          hp: Math.max(0, Math.round(entity.health)),
-          maxHp: Math.round(entity.original_health),
-          mp: Math.max(0, Math.round(entity.mana)),
-          maxMp: Math.round(entity.original_mana),
-          pAtk: Math.round(entity.physical_attack),
-          pDef: Math.round(entity.physical_defense),
-          mAtk: Math.round(entity.magic_attack),
-          mDef: Math.round(entity.magic_defense),
-          spd: Math.round(entity.speed),
+          hp: Math.max(0, Math.round(entity.hp)),
+          maxHp: Math.round(entity.maxHp),
+          atk: Math.round(entity.atk),
+          def: Math.round(entity.def),
+          spd: Math.round(entity.spd),
+          shield: Math.round(entity.shield || 0),
+          maxShield: Math.round(entity.maxShield || 0),
         }
       : (() => {
           const s = CD.getScaledStats(card, flair);
-          return { ...s, maxHp: s.hp, maxMp: s.mp };
+          return { ...s, maxHp: s.hp, shield: 0, maxShield: 0 };
         })();
+
     const cp = CD.computeCardPower(card, flair);
+    const abilityId = entity ? entity.activeAbilityId : card.abilityId;
+    const ability = CE.ABILITIES[abilityId] || CE.ABILITIES.iron_guard;
+    const moves = entity ? entity.moves : card.moves;
 
     const wrap = document.createElement('div');
     wrap.className = [
@@ -114,16 +106,27 @@
 
     const atkListHtml = variant === 'mini'
       ? ''
-      : card.attacks.slice(0, variant === 'inspect' ? 4 : 2).map(a => {
-          const def = CE.attacks_dict[a] || {};
-          const cost = def.mana_cost ? Math.round(def.mana_cost) : 0;
-          const isMagic = (def.magic_damage || 0) > (def.physical_damage || 0);
-          return `<div class="card-move">
-            <span class="move-cost ${isMagic ? 'is-magic' : ''}" title="${cost} MP">${cost}</span>
-            <span class="move-name">${a}</span>
-            <span class="move-dmg">${attackBadgeText(a)}</span>
+      : moves.slice(0, 2).map((mName, idx) => {
+          const def = CE.MOVES[mName] || { name: mName, mult: 1, isMagic: false, shortDesc: '' };
+          const range = idx === 0 ? '1–3' : '4–6';
+          const est = Math.round(stats.atk * def.mult);
+          return `<div class="card-move" data-move-idx="${idx}" title="${def.shortDesc}">
+            <span class="move-die-tag ${idx === 1 ? 'is-sig' : ''}">${range}</span>
+            <span class="move-name">${def.name}</span>
+            <span class="move-dmg">~${est}</span>
           </div>`;
         }).join('');
+
+    const abilityBoxHtml = variant === 'mini' ? '' : `
+      <div class="card-ability-box tone-${ability.tone}" data-ability-id="${ability.id}" title="${ability.fullText}">
+        <div class="ability-head">
+          <span class="ability-trigger">${ability.trigger}</span>
+          <strong class="ability-name">${ability.name}</strong>
+          ${ability.diceRule !== 'Always' ? `<span class="ability-die-req">${ability.diceRule}</span>` : ''}
+        </div>
+        <div class="ability-text">${ability.shortText}</div>
+      </div>
+    `;
 
     const flairHtml = flair > 0
       ? `<span class="card-flair-pips" title="Flair Rank ${flair}">${'✦'.repeat(Math.min(3, flair))}</span>`
@@ -132,6 +135,7 @@
     const artSvg = Art.renderCardArtwork(card.artKey, {
       fullArt: rarity.fullArt,
       rarityTier: card.rarityTier,
+      plate: card.plate || 'std',
       uid,
     });
 
@@ -140,13 +144,9 @@
         <div class="live-bar hp-bar">
           <div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100))}%"></div>
         </div>
-        ${variant === 'battle' ? `<div class="live-bar mp-bar"><div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.mp / Math.max(1, stats.maxMp)) * 100))}%"></div></div>` : ''}
+        ${variant === 'battle' ? `<div class="live-bar shield-bar" ${stats.shield > 0 ? '' : 'hidden'}><div class="live-bar-fill" style="width:${Math.max(0, Math.min(100, (stats.shield / Math.max(1, stats.maxShield || stats.maxHp * 0.25)) * 100))}%"></div></div>` : ''}
       </div>
     ` : '';
-
-    const traitPillHtml = (variant !== 'mini' && card.traits.length > 0)
-      ? `<div class="card-trait-row">${card.traits.slice(0, variant === 'inspect' ? 4 : 2).map(t => `<span class="card-trait-chip">${t}</span>`).join('')}</div>`
-      : '';
 
     const faceFront = `
       <div class="tcg-card-face tcg-card-front">
@@ -173,24 +173,26 @@
                 ${artSvg}
                 <div class="art-win-foil"></div>
                 ${flairHtml}
+                <span class="shield-chip" data-role="shield-chip" hidden>⛨ 0</span>
+                <span class="poison-chip" data-role="poison-chip" hidden>PSN</span>
               </div>
-            ` : `<div class="card-full-art-spacer">${flairHtml}</div>`}
+            ` : `<div class="card-full-art-spacer">${flairHtml}<span class="shield-chip" data-role="shield-chip" hidden>⛨ 0</span><span class="poison-chip" data-role="poison-chip" hidden>PSN</span></div>`}
 
             ${hpBarHtml}
 
             ${variant !== 'mini' ? `
               <div class="card-stat-ribbon">
                 <span title="Power Rating">CP <b>${cp}</b></span>
-                <span title="Physical Attack">ATK <b data-role="atk-val">${stats.pAtk}</b></span>
-                <span title="Magic Attack">mATK <b data-role="matk-val">${stats.mAtk}</b></span>
+                <span title="Attack">ATK <b data-role="atk-val">${stats.atk}</b></span>
+                <span title="Defense">DEF <b data-role="def-val">${stats.def}</b></span>
                 <span title="Speed">SPD <b data-role="spd-val">${stats.spd}</b></span>
               </div>
+              ${abilityBoxHtml}
               <div class="card-moves">${atkListHtml}</div>
-              ${traitPillHtml}
               <div class="card-footer">
                 <span class="card-set-num">${card.setNum}</span>
                 <span class="card-rarity-sigil" title="${rarity.label}">${rarity.symbol}</span>
-                <span class="card-weakness" title="Weak to ${CD.AFFINITIES[affinity.weakTo].label}">WK ${Art.renderAffinityIconSVG(affinity.weakTo, 11)}</span>
+                <span class="card-weakness" title="1.5× weak to ${CD.AFFINITIES[affinity.weakTo].label}">WK ${Art.renderAffinityIconSVG(affinity.weakTo, 11)}</span>
               </div>
             ` : `
               <div class="mini-cp-row">
@@ -219,8 +221,16 @@
       ${isNew ? '<span class="card-badge badge-new">NEW</span>' : ''}
       ${inDeck ? '<span class="card-badge badge-deck">DECK</span>' : ''}
       ${(count !== null && count > 1 && variant === 'grid') ? `<span class="card-badge badge-count">×${count}</span>` : ''}
+      ${onInspect ? '<button class="card-inspect-btn" type="button" aria-label="Inspect card">i</button>' : ''}
     `;
 
+    if (onInspect) {
+      const btn = wrap.querySelector('.card-inspect-btn');
+      if (btn) btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onInspect(card, wrap, e);
+      });
+    }
     if (tilt) attachTiltHandlers(wrap);
     if (typeof onClick === 'function') {
       wrap.addEventListener('click', (e) => onClick(card, wrap, e));
@@ -229,14 +239,12 @@
   }
 
   /**
-   * Smoothly updates a live battle card DOM node's HP, MP, and stats.
+   * Smoothly updates a live battle card DOM node's HP, Shield, Stats & Statuses.
    */
   function updateBattleCardHUD(cardEl, entity) {
     if (!cardEl || !entity) return;
-    const hp = Math.max(0, Math.round(entity.health));
-    const maxHp = Math.max(1, Math.round(entity.original_health));
-    const mp = Math.max(0, Math.round(entity.mana));
-    const maxMp = Math.max(1, Math.round(entity.original_mana));
+    const hp = Math.max(0, Math.round(entity.hp));
+    const maxHp = Math.max(1, Math.round(entity.maxHp));
 
     const hpVal = cardEl.querySelector('[data-role="hp-val"]');
     if (hpVal) hpVal.textContent = String(hp);
@@ -249,27 +257,81 @@
       hpFill.style.width = `${pct}%`;
       hpFill.dataset.state = pct < 25 ? 'low' : pct < 55 ? 'mid' : 'high';
     }
-    const mpFill = cardEl.querySelector('.mp-bar .live-bar-fill');
-    if (mpFill) {
-      mpFill.style.width = `${Math.max(0, Math.min(100, (mp / maxMp) * 100))}%`;
+
+    const shieldBar = cardEl.querySelector('.shield-bar');
+    const shieldChip = cardEl.querySelector('[data-role="shield-chip"]');
+    const sh = Math.max(0, Math.round(entity.shield || 0));
+    if (shieldBar) {
+      shieldBar.hidden = sh <= 0;
+      const f = shieldBar.querySelector('.live-bar-fill');
+      if (f) f.style.width = `${Math.max(0, Math.min(100, (sh / Math.max(1, entity.maxShield || maxHp * 0.25)) * 100))}%`;
+    }
+    if (shieldChip) {
+      shieldChip.hidden = sh <= 0;
+      shieldChip.textContent = `⛨ ${sh}`;
     }
 
+    const poisonChip = cardEl.querySelector('[data-role="poison-chip"]');
+    if (poisonChip) poisonChip.hidden = !entity.poisoned;
+
     const atkEl = cardEl.querySelector('[data-role="atk-val"]');
-    if (atkEl) atkEl.textContent = String(Math.round(entity.physical_attack));
-    const matkEl = cardEl.querySelector('[data-role="matk-val"]');
-    if (matkEl) matkEl.textContent = String(Math.round(entity.magic_attack));
+    if (atkEl) atkEl.textContent = String(Math.round(entity.atk));
+    const defEl = cardEl.querySelector('[data-role="def-val"]');
+    if (defEl) defEl.textContent = String(Math.round(entity.def));
     const spdEl = cardEl.querySelector('[data-role="spd-val"]');
-    if (spdEl) spdEl.textContent = String(Math.round(entity.speed));
+    if (spdEl) spdEl.textContent = String(Math.round(entity.spd));
+
+    // Sync copied ability box if Mirror Mask changed activeAbilityId
+    const abBox = cardEl.querySelector('.card-ability-box');
+    const ab = CE.ABILITIES[entity.activeAbilityId];
+    if (abBox && ab && abBox.dataset.abilityId !== ab.id) {
+      abBox.dataset.abilityId = ab.id;
+      abBox.className = `card-ability-box tone-${ab.tone}`;
+      abBox.innerHTML = `
+        <div class="ability-head">
+          <span class="ability-trigger">${ab.trigger}</span>
+          <strong class="ability-name">${ab.name}</strong>
+          ${ab.diceRule !== 'Always' ? `<span class="ability-die-req">${ab.diceRule}</span>` : ''}
+        </div>
+        <div class="ability-text">${ab.shortText}</div>
+      `;
+    }
 
     cardEl.classList.toggle('is-fainted', hp <= 0);
-    cardEl.classList.toggle('is-poisoned', entity.traits.includes('Poison 1'));
-    cardEl.classList.toggle('is-shielded', entity.traits.includes('Counter Shield'));
+    cardEl.classList.toggle('is-poisoned', !!entity.poisoned);
+    cardEl.classList.toggle('is-shielded', sh > 0);
   }
 
   /**
-   * Builds a lightweight Battle Card element directly from an Entity
-   * (used for Classic Sandbox entities not in the 26-card catalog).
+   * Highlights the card's Ability Box and pops an unmistakable animated toast.
    */
+  function triggerAbilityHighlight(cardEl, { name, toast, tone = 'gold', succeeded = true } = {}) {
+    if (!cardEl) return;
+    const abBox = cardEl.querySelector('.card-ability-box');
+    if (abBox) {
+      abBox.classList.remove('is-ability-firing', 'is-ability-missed');
+      void abBox.offsetWidth; // restart CSS animation cleanly
+      abBox.classList.add(succeeded ? 'is-ability-firing' : 'is-ability-missed');
+      setTimeout(() => abBox.classList.remove('is-ability-firing', 'is-ability-missed'), 950);
+    }
+
+    const banner = document.createElement('div');
+    banner.className = `ability-toast tone-${tone} ${succeeded ? '' : 'is-missed'}`;
+    banner.innerHTML = `<strong>${succeeded ? '✦ ' : ''}${name}</strong>${toast ? `<span>${toast}</span>` : ''}`;
+    cardEl.appendChild(banner);
+    setTimeout(() => banner.remove(), 1100);
+  }
+
+  function highlightActiveMove(cardEl, moveIdx) {
+    if (!cardEl) return;
+    cardEl.querySelectorAll('.card-move').forEach(el => {
+      el.classList.toggle('is-move-active', Number(el.dataset.moveIdx) === moveIdx);
+    });
+    setTimeout(() => {
+      cardEl.querySelectorAll('.card-move').forEach(el => el.classList.remove('is-move-active'));
+    }, 850);
+  }
+
   function createEntityCardElement(entity, variant = 'battle') {
     const catalogCard = entity.cardId && CD.CARD_BY_ID[entity.cardId];
     if (catalogCard) {
@@ -279,23 +341,13 @@
       id: `syn_${entity.name}`,
       setNum: 'CL/00',
       name: entity.name,
-      archetype: entity.name,
       artKey: entity.artKey || 'human',
       rarityTier: entity.rarityTier || 2,
       affinity: entity.affinity || 'martial',
-      stats: {
-        hp: Math.round(entity.original_health),
-        mp: Math.round(entity.original_mana),
-        pAtk: Math.round(entity.physical_attack),
-        pDef: Math.round(entity.physical_defense),
-        mAtk: Math.round(entity.magic_attack),
-        mDef: Math.round(entity.magic_defense),
-        spd: Math.round(entity.speed),
-      },
-      attacks: entity.attacks,
-      traits: entity.traits,
-      attackStyle: entity.attack_style,
-      flavor: 'Classic sandbox contender.',
+      stats: { hp: entity.maxHp, atk: entity.baseStats.atk, def: entity.baseStats.def, spd: entity.baseStats.spd },
+      moves: entity.moves,
+      abilityId: entity.baseAbilityId,
+      flavor: 'Classic arena contender.',
     };
     return createCardElement(synthetic, { variant, entity, tilt: variant === 'battle' });
   }
@@ -304,6 +356,8 @@
     createCardElement,
     createEntityCardElement,
     updateBattleCardHUD,
+    triggerAbilityHighlight,
+    highlightActiveMove,
     attachTiltHandlers,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

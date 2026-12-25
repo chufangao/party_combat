@@ -1,7 +1,7 @@
 /* =================================================================
-   Pocket Arena — TCG Pocket-Style Tabletop Dice Autobattler
-   Bench -> Active layout, 3D animated dice tray, canvas VFX overlay,
-   Campaign progression + Classic Sandbox matchups.
+   Pocket Arena — Streamlined Tabletop Dice Autobattler
+   Clear roll-by-roll explanations (d20 / 1d6 / 2d6), compact 2d6 key,
+   and unmistakable highlighted + animated Ability activations.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -22,7 +22,7 @@
   class BattleController {
     constructor(app) {
       this.app = app;
-      this.mode = 'campaign'; // 'campaign' | 'classic'
+      this.mode = 'campaign';
       this.selectedStageId = CD.CAMPAIGN_STAGES[0].id;
       this.selectedClassicId = CD.CLASSIC_MATCHUPS[0].id;
       this.speedIdx = 0;
@@ -58,59 +58,86 @@
           await new Promise(r => setTimeout(r, 0));
           return;
         }
-        const chunk = 40;
+        const chunk = 35;
         await new Promise(r => setTimeout(r, chunk));
         if (!this.paused) elapsed += chunk;
       }
     }
 
+    _allMatchups() {
+      const s = this.app.state;
+      const campaign = CD.CAMPAIGN_STAGES.map(st => ({
+        kind: 'campaign',
+        id: st.id,
+        label: `Stage ${st.num}: ${st.title}`,
+        sub: (s.clearedStages || []).includes(st.id) ? 'Cleared ✓' : (st.num <= (s.unlockedStage || 1) ? `+${st.rewardDust} Dust` : 'Locked'),
+        locked: st.num > (s.unlockedStage || 1),
+        data: st,
+      }));
+      const classic = CD.CLASSIC_MATCHUPS.map(m => ({
+        kind: 'classic',
+        id: m.id,
+        label: m.title,
+        sub: 'Classic Arena',
+        locked: false,
+        data: m,
+      }));
+      return [...campaign, ...classic];
+    }
+
+    _currentMatchIdx() {
+      const all = this._allMatchups();
+      const targetId = this.mode === 'campaign' ? this.selectedStageId : this.selectedClassicId;
+      const idx = all.findIndex(m => m.id === targetId);
+      return idx >= 0 ? idx : 0;
+    }
+
+    _cycleMatch(dir) {
+      const all = this._allMatchups();
+      let idx = this._currentMatchIdx();
+      for (let step = 0; step < all.length; step++) {
+        idx = (idx + dir + all.length) % all.length;
+        if (!all[idx].locked) break;
+      }
+      const next = all[idx];
+      SFX.playClick();
+      this.mode = next.kind;
+      if (next.kind === 'campaign') this.selectedStageId = next.id;
+      else this.selectedClassicId = next.id;
+      this.render(this.container);
+    }
+
     render(container) {
       this.container = container;
       this.abort();
-      const s = this.app.state;
-
-      const stageOpts = CD.CAMPAIGN_STAGES.map(st => {
-        const unlocked = st.num <= (s.unlockedStage || 1);
-        const cleared = (s.clearedStages || []).includes(st.id);
-        return `<option value="${st.id}" ${st.id === this.selectedStageId ? 'selected' : ''} ${!unlocked ? 'disabled' : ''}>
-          Stage ${st.num}: ${st.title} ${cleared ? '✓' : (!unlocked ? '(Locked)' : '')}
-        </option>`;
-      }).join('');
-
-      const classicOpts = CD.CLASSIC_MATCHUPS.map(m =>
-        `<option value="${m.id}" ${m.id === this.selectedClassicId ? 'selected' : ''}>${m.title}</option>`
-      ).join('');
+      const all = this._allMatchups();
+      const cur = all[this._currentMatchIdx()];
 
       container.innerHTML = `
         <section class="battle-view">
-          <div class="battle-toolbar">
-            <div class="battle-mode-group">
-              <div class="segmented">
-                <button class="seg-btn ${this.mode === 'campaign' ? 'is-active' : ''}" data-mode="campaign" type="button">Campaign</button>
-                <button class="seg-btn ${this.mode === 'classic' ? 'is-active' : ''}" data-mode="classic" type="button">Classic Arena</button>
+          <div class="battle-toolbar-min">
+            <div class="stage-swipe-pill" id="stageSwipePill">
+              <button class="pager-btn" id="stagePrevBtn" type="button" aria-label="Previous stage">‹</button>
+              <div class="stage-swipe-text">
+                <strong>${cur.label}</strong>
+                <span>${cur.sub} · Swipe to switch</span>
               </div>
-              <select class="select-input" id="battleSelect" aria-label="Select battle">
-                ${this.mode === 'campaign' ? stageOpts : classicOpts}
-              </select>
+              <button class="pager-btn" id="stageNextBtn" type="button" aria-label="Next stage">›</button>
             </div>
 
             <div class="battle-controls">
-              <button class="btn btn-primary" id="battleStartBtn">▶ Start Battle</button>
-              <button class="btn btn-ghost" id="battlePauseBtn" disabled>Pause</button>
-              <button class="btn btn-ghost" id="battleSpeedBtn">Speed: ${SPEEDS[this.speedIdx].label}</button>
-              <button class="btn btn-ghost" id="battleLogToggle">${this.logOpen ? 'Hide Log' : 'Combat Log'}</button>
+              <button class="btn btn-primary btn-sm" id="battleStartBtn">▶ Fight</button>
+              <button class="btn btn-ghost btn-sm" id="battleSpeedBtn">${SPEEDS[this.speedIdx].label}</button>
+              <button class="btn btn-ghost btn-sm" id="battleLogToggle">${this.logOpen ? 'Hide Log' : 'Log'}</button>
             </div>
           </div>
 
           <div class="battle-layout ${this.logOpen ? 'has-log' : ''}">
             <div class="playmat" id="playmat">
               <canvas class="playmat-vfx" id="vfxCanvas"></canvas>
-
-              <!-- Corner registration marks -->
               <span class="mat-corner tl"></span><span class="mat-corner tr"></span>
               <span class="mat-corner bl"></span><span class="mat-corner br"></span>
 
-              <!-- Opponent Zone -->
               <div class="mat-side mat-enemy">
                 <div class="bench-tray" id="enemyBench" aria-label="Opponent bench"></div>
                 <div class="active-slot" id="enemyActiveSlot"></div>
@@ -120,32 +147,38 @@
                 </div>
               </div>
 
-              <!-- Center Clash Lane & 3D Dice Tray -->
-              <div class="clash-lane">
-                <div class="callout-pill" id="calloutPill">
-                  <span class="callout-main" id="calloutMain">Ready on the Felt</span>
-                  <span class="callout-sub" id="calloutSub">Select a stage and press Start Battle</span>
+              <div class="clash-wrap">
+                <div class="clash-lane">
+                  <div class="callout-pill" id="calloutPill">
+                    <div class="callout-top-row">
+                      <span class="roll-type-tag" id="rollTypeTag">READY</span>
+                      <span class="callout-main" id="calloutMain">Ready on the Felt</span>
+                    </div>
+                    <span class="callout-sub" id="calloutSub">100% dice: d20 initiative · 1d6 move · 2d6 attack · 1d6 ability</span>
+                  </div>
+
+                  <div class="dice-tray" id="diceTray">
+                    <div class="die-slot" id="diceVisualSlot">
+                      <div class="die-face-box" id="die1Face">${Art.renderDieFaceSVG(6, 36)}</div>
+                      <div class="die-face-box" id="die2Face">${Art.renderDieFaceSVG(5, 36)}</div>
+                    </div>
+                    <div class="dice-readout">
+                      <span class="dice-formula" id="diceFormula">2d6</span>
+                      <strong class="dice-total" id="diceTotal">—</strong>
+                    </div>
+                  </div>
                 </div>
 
-                <div class="dice-tray" id="diceTray">
-                  <div class="die-cube-wrap" id="die1Wrap">
-                    <div class="die-face-box" id="die1Face">${Art.renderDieFaceSVG(6, 40)}</div>
-                  </div>
-                  <div class="die-cube-wrap" id="die2Wrap">
-                    <div class="die-face-box" id="die2Face">${Art.renderDieFaceSVG(5, 40)}</div>
-                  </div>
-                  <div class="dice-readout">
-                    <span class="dice-formula" id="diceFormula">2d6</span>
-                    <strong class="dice-total" id="diceTotal">—</strong>
-                  </div>
-                  <div class="proc-die-badge" id="procDieBadge" hidden>
-                    <span>d6</span>
-                    <strong id="procDieVal">—</strong>
-                  </div>
+                <div class="dice-key-bar" aria-label="2d6 attack roll multipliers">
+                  <span class="dk-title">2d6 KEY:</span>
+                  <span class="dk-item is-fumble"><b>2</b> ×0.5</span>
+                  <span class="dk-item"><b>3–5</b> ×0.8</span>
+                  <span class="dk-item"><b>6–8</b> ×1.0</span>
+                  <span class="dk-item is-strong"><b>9–10</b> ×1.25</span>
+                  <span class="dk-item is-crit"><b>11–12</b> ×1.5 CRIT</span>
                 </div>
               </div>
 
-              <!-- Player Zone -->
               <div class="mat-side mat-player">
                 <div class="side-caption">
                   <span class="side-label">YOUR PARTY</span>
@@ -158,7 +191,7 @@
 
             <aside class="combat-log-drawer" id="combatLogDrawer">
               <div class="log-head">
-                <span>Battle Transcript</span>
+                <span>Battle Log</span>
                 <button class="btn-link" id="clearLogBtn" type="button">Clear</button>
               </div>
               <div class="log-body" id="battleLogBody"></div>
@@ -169,19 +202,11 @@
         </section>
       `;
 
-      // Wire controls
-      container.querySelectorAll('.seg-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          SFX.playClick();
-          this.mode = btn.dataset.mode;
-          this.render(container);
-        });
-      });
-
-      container.querySelector('#battleSelect').addEventListener('change', (e) => {
-        if (this.mode === 'campaign') this.selectedStageId = e.target.value;
-        else this.selectedClassicId = e.target.value;
-        this._previewLineup();
+      container.querySelector('#stagePrevBtn').addEventListener('click', () => this._cycleMatch(-1));
+      container.querySelector('#stageNextBtn').addEventListener('click', () => this._cycleMatch(1));
+      this.app.bindSwipe(container.querySelector('#stageSwipePill'), {
+        onLeft: () => this._cycleMatch(1),
+        onRight: () => this._cycleMatch(-1),
       });
 
       container.querySelector('#battleStartBtn').addEventListener('click', () => {
@@ -189,23 +214,17 @@
         this.startBattle();
       });
 
-      container.querySelector('#battlePauseBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.paused = !this.paused;
-        container.querySelector('#battlePauseBtn').textContent = this.paused ? 'Resume' : 'Pause';
-      });
-
       container.querySelector('#battleSpeedBtn').addEventListener('click', () => {
         SFX.playClick();
         this.speedIdx = (this.speedIdx + 1) % SPEEDS.length;
-        container.querySelector('#battleSpeedBtn').textContent = `Speed: ${SPEEDS[this.speedIdx].label}`;
+        container.querySelector('#battleSpeedBtn').textContent = SPEEDS[this.speedIdx].label;
       });
 
       container.querySelector('#battleLogToggle').addEventListener('click', () => {
         SFX.playClick();
         this.logOpen = !this.logOpen;
         this.container.querySelector('.battle-layout').classList.toggle('has-log', this.logOpen);
-        container.querySelector('#battleLogToggle').textContent = this.logOpen ? 'Hide Log' : 'Combat Log';
+        container.querySelector('#battleLogToggle').textContent = this.logOpen ? 'Hide Log' : 'Log';
       });
 
       container.querySelector('#clearLogBtn').addEventListener('click', () => {
@@ -234,7 +253,6 @@
         const [teamA, teamB] = match.build();
         return { teamA, teamB, meta: match };
       }
-
       const stage = CD.CAMPAIGN_STAGES.find(st => st.id === this.selectedStageId) || CD.CAMPAIGN_STAGES[0];
       const deckIds = (this.app.state.deck || []).slice(0, 3);
       const teamA = deckIds.map(id => {
@@ -251,10 +269,12 @@
       this._renderSide('player', teamA, 0);
       this._renderSide('enemy', teamB, 0);
       this._setCallout(
+        'READY',
         `${teamA[0]?.name || '—'} vs ${teamB[0]?.name || '—'}`,
         this.mode === 'campaign'
           ? `Win for +${CD.CAMPAIGN_STAGES.find(st => st.id === this.selectedStageId).rewardDust} Dust & Packs`
-          : `Classic Sandbox (${teamA.length} vs ${teamB.length})`
+          : `Classic Arena (${teamA.length} vs ${teamB.length})`,
+        ''
       );
       const banner = this.container.querySelector('#battleResultBanner');
       if (banner) banner.hidden = true;
@@ -294,17 +314,17 @@
         pill.textContent = `+${extraCount}`;
         benchEl.appendChild(pill);
       }
-
-      if (badgeEl) {
-        badgeEl.textContent = `${Math.max(0, list.length - activeIdx)} / ${list.length}`;
-      }
+      if (badgeEl) badgeEl.textContent = `${Math.max(0, list.length - activeIdx)} / ${list.length}`;
     }
 
-    _setCallout(main, sub, tone = '') {
+    _setCallout(rollTag, main, sub, tone = '') {
       const pill = this.container.querySelector('#calloutPill');
+      const tag = this.container.querySelector('#rollTypeTag');
       const m = this.container.querySelector('#calloutMain');
       const sb = this.container.querySelector('#calloutSub');
-      if (!pill || !m || !sb) return;
+      if (!pill || !tag || !m || !sb) return;
+      tag.textContent = rollTag;
+      tag.dataset.tone = tone;
       m.textContent = main;
       sb.textContent = sub;
       pill.dataset.tone = tone;
@@ -317,47 +337,87 @@
       line.className = `log-line ${cls}`;
       line.textContent = msg;
       body.appendChild(line);
-      while (body.children.length > 180) body.removeChild(body.firstChild);
+      while (body.children.length > 200) body.removeChild(body.firstChild);
       body.scrollTop = body.scrollHeight;
     }
 
-    async _animateDice(d1, d2, label, totalText, tone = '', procDie = null, sid) {
+    async _showDice({ mode = '2d6', d1 = 1, d2 = 1, formula = '2d6', totalText = '—', tone = '', sid }) {
       const tray = this.container.querySelector('#diceTray');
-      const f1 = this.container.querySelector('#die1Face');
-      const f2 = this.container.querySelector('#die2Face');
+      const slot = this.container.querySelector('#diceVisualSlot');
       const form = this.container.querySelector('#diceFormula');
       const tot = this.container.querySelector('#diceTotal');
-      const procBadge = this.container.querySelector('#procDieBadge');
-      const procVal = this.container.querySelector('#procDieVal');
-      if (!tray || !f1 || !f2) return;
+      if (!tray || !slot || !form || !tot) return;
 
       tray.dataset.tone = '';
+      const renderFrame = (a, b) => {
+        if (mode === 'd20') {
+          slot.innerHTML = `<div class="die-face-box">${Art.renderD20SVG(a, 38)}</div><div class="die-face-box">${Art.renderD20SVG(b, 38)}</div>`;
+        } else if (mode === '1d6') {
+          slot.innerHTML = `<div class="die-face-box">${Art.renderDieFaceSVG(a, 38)}</div>`;
+        } else {
+          slot.innerHTML = `<div class="die-face-box">${Art.renderDieFaceSVG(a, 38)}</div><div class="die-face-box">${Art.renderDieFaceSVG(b, 38)}</div>`;
+        }
+      };
+
       if (this.speedMult < 100) {
         tray.classList.add('is-rolling');
         SFX.playDiceRoll();
-        for (let i = 0; i < 4; i++) {
-          f1.innerHTML = Art.renderDieFaceSVG(1 + Math.floor(Math.random() * 6), 40);
-          f2.innerHTML = Art.renderDieFaceSVG(1 + Math.floor(Math.random() * 6), 40);
-          await this._sleep(65, sid);
+        for (let i = 0; i < 3; i++) {
+          const sides = mode === 'd20' ? 20 : 6;
+          renderFrame(CE.rollDie(sides), CE.rollDie(sides));
+          await this._sleep(58, sid);
           if (sid !== this.sessionId) return;
         }
         tray.classList.remove('is-rolling');
       }
-      f1.innerHTML = Art.renderDieFaceSVG(d1, 40);
-      f2.innerHTML = Art.renderDieFaceSVG(d2, 40);
-      form.textContent = label;
+
+      renderFrame(d1, d2);
+      form.textContent = formula;
       tot.textContent = totalText;
       tray.dataset.tone = tone;
       if (tone === 'crit' && this.speedMult < 100) SFX.playDiceCrit();
+    }
 
-      if (procBadge && procVal) {
-        if (procDie !== null) {
-          procBadge.hidden = false;
-          procVal.textContent = String(procDie);
-        } else {
-          procBadge.hidden = true;
+    async _playAbilityBeat(ev, sid) {
+      const targetEl = ev.side === 'player' ? this.activePlayerEl : this.activeEnemyEl;
+      if (ev.die !== null && ev.die !== undefined) {
+        await this._showDice({
+          mode: '1d6',
+          d1: ev.die,
+          formula: `1d6 NEED ${ev.targetVal}+`,
+          totalText: String(ev.die),
+          tone: ev.succeeded ? (ev.tone === 'crit' ? 'crit' : 'ability') : 'weak',
+          sid,
+        });
+        if (sid !== this.sessionId) return;
+      }
+
+      this._setCallout(
+        `ABILITY • ${ev.trigger}`,
+        `${ev.actor.name}: ${ev.abilityName}`,
+        ev.summary,
+        ev.succeeded ? (ev.tone === 'crit' ? 'crit' : 'ability') : ''
+      );
+      this._log(`  ✦ [${ev.trigger}] ${ev.actor.name}'s ${ev.abilityName}: ${ev.summary}`, ev.succeeded ? 'trait' : 'faint');
+
+      if (this.speedMult < 100 && targetEl) {
+        CR.triggerAbilityHighlight(targetEl, {
+          name: ev.abilityName,
+          toast: ev.toast,
+          tone: ev.tone,
+          succeeded: ev.succeeded,
+        });
+        if (ev.succeeded) {
+          if (ev.tone === 'heal' || ev.tone === 'gold') SFX.playHeal();
+          else if (ev.tone === 'shield') SFX.playShield();
+          else if (ev.tone === 'poison') SFX.playPoison();
+          else SFX.playClick();
+          const burstColor = ({ heal: '#2E7A56', shield: '#2B5B9E', poison: '#2E7A56', gold: '#D9AE42', crit: '#C43E2F', buff: '#C43E2F', spd: '#C4932A', magic: '#6E427A' })[ev.tone] || '#C4932A';
+          this._spawnVfxBurst(targetEl, burstColor, 12);
         }
       }
+
+      await this._sleep(440, sid);
     }
 
     _spawnFloatNumber(targetEl, text, tone = 'dmg') {
@@ -384,14 +444,7 @@
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
         const spd = (2.5 + Math.random() * 5.2) * dpr;
-        this.vfxParticles.push({
-          x: cx, y: cy,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          r: (3 + Math.random() * 4.5) * dpr,
-          color,
-          life: 1,
-        });
+        this.vfxParticles.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: (3 + Math.random() * 4.5) * dpr, color, life: 1 });
       }
       if (!this.vfxRaf) this._tickVfx();
     }
@@ -404,10 +457,8 @@
 
       this.vfxParticles = this.vfxParticles.filter(p => p.life > 0.02);
       for (const p of this.vfxParticles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vx *= 0.93;
-        p.vy *= 0.93;
+        p.x += p.vx; p.y += p.vy;
+        p.vx *= 0.93; p.vy *= 0.93;
         p.life -= 0.045;
         ctx.globalAlpha = Math.max(0, p.life);
         ctx.fillStyle = p.color;
@@ -419,12 +470,8 @@
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-
-      if (this.vfxParticles.length > 0) {
-        this.vfxRaf = requestAnimationFrame(() => this._tickVfx());
-      } else {
-        this.vfxRaf = null;
-      }
+      if (this.vfxParticles.length > 0) this.vfxRaf = requestAnimationFrame(() => this._tickVfx());
+      else this.vfxRaf = null;
     }
 
     async startBattle() {
@@ -451,144 +498,186 @@
         const eEnt = teamB[j];
         this._renderSide('player', teamA, i);
         this._renderSide('enemy', teamB, j);
-
         this._log(`═══ ${pEnt.name} vs ${eEnt.name} ═══`, 'heading');
 
-        // Initiative Roll (d20 + SPD/10)
+        // 1. Initiative Roll (1d20 + SPD)
         const init = CE.rollInitiative(pEnt, eEnt);
-        let attackingInd = init.winner;
-        let attacker = attackingInd === 'e1' ? pEnt : eEnt;
-        let defender = attackingInd === 'e1' ? eEnt : pEnt;
+        let activeSide = init.winner === 'e1' ? 'player' : 'enemy';
+        const firstEnt = activeSide === 'player' ? pEnt : eEnt;
+
+        await this._showDice({
+          mode: 'd20', d1: init.d1, d2: init.d2,
+          formula: `d20+SPD`, totalText: `${init.t1} v ${init.t2}`,
+          tone: 'init', sid,
+        });
+        if (sid !== this.sessionId) return;
 
         this._setCallout(
-          `${attacker.name} Strikes First!`,
-          `Initiative d20: ${pEnt.name} (${init.d1}+${init.b1}=${init.t1}) vs ${eEnt.name} (${init.d2}+${init.b2}=${init.t2})`,
+          'INITIATIVE • d20',
+          `${firstEnt.name} Goes First!`,
+          `${pEnt.name}: ${init.d1}+${init.s1}=${init.t1}  vs  ${eEnt.name}: ${init.d2}+${init.s2}=${init.t2}${init.tieRoll ? ` (tie d6=${init.tieRoll})` : ''}`,
           'init'
         );
-        this._log(`Initiative: ${pEnt.name} ${init.t1} vs ${eEnt.name} ${init.t2} → ${attacker.name}`, 'info');
-
-        // Apply prebattle traits
-        const preEvents = [];
-        attacker.prebattle_traits.slice().forEach(tr => CE.trait_apply(attacker, tr, defender, preEvents));
-        defender.prebattle_traits.slice().forEach(tr => CE.trait_apply(defender, tr, attacker, preEvents));
-        preEvents.forEach(ev => this._log(ev.msg, ev.cls));
-
-        CR.updateBattleCardHUD(this.activePlayerEl, pEnt);
-        CR.updateBattleCardHUD(this.activeEnemyEl, eEnt);
+        this._log(`Initiative d20+SPD: ${pEnt.name} (${init.t1}) vs ${eEnt.name} (${init.t2}) → ${firstEnt.name}`, 'info');
         await this._sleep(560, sid);
         if (sid !== this.sessionId) return;
 
-        let turn = 0;
-        let consecutive = 0;
-
-        while (pEnt.health > 0 && eEnt.health > 0 && turn < 250 && sid === this.sessionId) {
-          turn++;
-          // In-battle traits (Healer 1, Rage, Poison 1)
-          const tickEvents = [];
-          pEnt.inbattle_traits.slice().forEach(tr => CE.trait_apply(pEnt, tr, eEnt, tickEvents));
-          eEnt.inbattle_traits.slice().forEach(tr => CE.trait_apply(eEnt, tr, pEnt, tickEvents));
-          for (const ev of tickEvents) {
-            this._log(ev.msg, ev.cls);
-            if (ev.poisonDamage) {
-              const tEl = ev.target === pEnt ? this.activePlayerEl : this.activeEnemyEl;
-              this._spawnFloatNumber(tEl, `-${Math.round(ev.poisonDamage)} PSN`, 'poison');
-              if (this.speedMult < 100) SFX.playPoison();
-            } else if (ev.heal) {
-              const tEl = ev.target === pEnt ? this.activePlayerEl : this.activeEnemyEl;
-              this._spawnFloatNumber(tEl, `+${Math.round(ev.heal)}`, 'heal');
-              if (this.speedMult < 100) SFX.playHeal();
-            }
-          }
+        // 2. START-of-bout Abilities (animated!)
+        const startEvents = CE.triggerStartAbilities(pEnt, eEnt);
+        for (const ev of startEvents) {
           CR.updateBattleCardHUD(this.activePlayerEl, pEnt);
           CR.updateBattleCardHUD(this.activeEnemyEl, eEnt);
-          if (pEnt.health <= 0 || eEnt.health <= 0) break;
+          await this._playAbilityBeat(ev, sid);
+          if (sid !== this.sessionId) return;
+        }
 
-          const move = attacker.choose_attack();
-          const res = CE.attack_apply(attacker, move, defender);
-          const atkEl = attacker === pEnt ? this.activePlayerEl : this.activeEnemyEl;
-          const defEl = defender === pEnt ? this.activePlayerEl : this.activeEnemyEl;
+        let turn = 0;
+        let bonusUsed = false;
 
-          const rollTone = res.isCrit ? 'crit' : res.isFumble ? 'fumble' : '';
-          await this._animateDice(
-            res.roll.d1, res.roll.d2,
-            res.isCrit ? '2d6 CRIT!' : res.isFumble ? '2d6 FUMBLE' : '2d6 ROLL',
-            String(res.roll.total),
-            rollTone,
-            res.procDie,
-            sid
+        while (pEnt.hp > 0 && eEnt.hp > 0 && turn < 60 && sid === this.sessionId) {
+          turn++;
+          const attacker = activeSide === 'player' ? pEnt : eEnt;
+          const defender = activeSide === 'player' ? eEnt : pEnt;
+          const defSide  = activeSide === 'player' ? 'enemy' : 'player';
+          const atkEl    = activeSide === 'player' ? this.activePlayerEl : this.activeEnemyEl;
+          const defEl    = activeSide === 'player' ? this.activeEnemyEl : this.activePlayerEl;
+
+          // 3. Start-of-turn Poison & Mend ticks
+          const tickEvents = CE.triggerTurnStart(attacker, activeSide);
+          for (const ev of tickEvents) {
+            CR.updateBattleCardHUD(this.activePlayerEl, pEnt);
+            CR.updateBattleCardHUD(this.activeEnemyEl, eEnt);
+            if (ev.kind === 'poison') {
+              this._spawnFloatNumber(atkEl, `−${ev.amount} PSN`, 'poison');
+              this._log(`  ${attacker.name}: ${ev.summary}`, 'damage');
+              if (this.speedMult < 100) SFX.playPoison();
+              await this._sleep(320, sid);
+            } else {
+              await this._playAbilityBeat(ev, sid);
+              this._spawnFloatNumber(atkEl, `+${ev.amount}`, 'heal');
+            }
+            if (sid !== this.sessionId) return;
+          }
+          if (pEnt.hp <= 0 || eEnt.hp <= 0) break;
+
+          // 4. Move Selection Die (1d6: 1–3 Basic, 4–6 Signature)
+          const moveChoice = CE.rollMoveChoice(attacker);
+          await this._showDice({
+            mode: '1d6', d1: moveChoice.die,
+            formula: `MOVE 1d6`, totalText: String(moveChoice.die),
+            tone: moveChoice.slot === 'Signature' ? 'strong' : '',
+            sid,
+          });
+          if (sid !== this.sessionId) return;
+          if (this.speedMult < 100) CR.highlightActiveMove(atkEl, moveChoice.die <= 3 ? 0 : 1);
+          this._setCallout(
+            'MOVE PICK • 1d6',
+            `${attacker.name} rolls ${moveChoice.die} → ${moveChoice.move.name}`,
+            `1–3 = Basic (${attacker.moves[0]})  •  4–6 = Signature (${attacker.moves[1]})`,
+            moveChoice.slot === 'Signature' ? 'strong' : ''
           );
+          await this._sleep(360, sid);
           if (sid !== this.sessionId) return;
 
-          this._setCallout(
-            `${attacker.name} • ${res.attackName}`,
-            res.isCrit
-              ? `2d6 = ${res.roll.total} CRITICAL ×1.5! Dealt ${Math.round(res.totalDamage)} damage!`
-              : res.superEffective
-                ? `SUPER EFFECTIVE 2×! Dealt ${Math.round(res.totalDamage)} damage!`
-                : `2d6 = ${res.roll.total} → Dealt ${Math.round(res.totalDamage)} damage`,
-            res.isCrit ? 'crit' : res.superEffective ? 'super' : ''
-          );
-          this._log(`[T${turn}] ${attacker.name} used ${res.attackName} (2d6=${res.roll.total}) → ${Math.round(res.totalDamage)} dmg`, res.isCrit ? 'win' : 'attack');
-          res.events.forEach(ev => this._log(`  ${ev.msg}`, ev.cls));
+          // 5. Attack Roll (2d6) & Resolve
+          const res = CE.resolveAttack(attacker, defender, activeSide, defSide, moveChoice);
+          await this._showDice({
+            mode: '2d6', d1: res.roll.d1, d2: res.roll.d2,
+            formula: `2d6 ${res.evalRoll.label}`, totalText: String(res.roll.total),
+            tone: res.evalRoll.tone, sid,
+          });
+          if (sid !== this.sessionId) return;
 
-          // Lunge & hit VFX
+          const parts = [
+            `2d6=${res.roll.total} (${res.roll.d1}+${res.roll.d2}) ${res.evalRoll.label} ×${res.evalRoll.mult}`,
+            `Base ${res.baseDmg}`,
+          ];
+          if (res.weakMult > 1) parts.push('WEAK ×1.5');
+          if (res.dragonBonus > 0) parts.push(`+${res.dragonBonus} fire`);
+          if (res.ironGuardCut > 0) parts.push(`−${res.ironGuardCut} guard`);
+          if (res.shieldAbsorbed > 0) parts.push(`${res.shieldAbsorbed} shielded`);
+
+          this._setCallout(
+            `ATTACK • 2d6`,
+            `${attacker.name} • ${res.move.name} → ${res.finalDamage} DMG`,
+            parts.join(' · '),
+            res.evalRoll.tone === 'crit' ? 'crit' : res.weakMult > 1 ? 'super' : res.evalRoll.tone
+          );
+          this._log(`[T${turn}] ${attacker.name} ${res.move.name} (d6=${moveChoice.die}, 2d6=${res.roll.total} ${res.evalRoll.label}) → ${res.finalDamage} dmg`, res.evalRoll.isCrit ? 'win' : 'attack');
+
+          // Lunge & Hit VFX
           if (this.speedMult < 100 && atkEl && defEl) {
-            atkEl.classList.add(attacker === pEnt ? 'anim-lunge-up' : 'anim-lunge-down');
+            atkEl.classList.add(activeSide === 'player' ? 'anim-lunge-up' : 'anim-lunge-down');
             defEl.classList.add('anim-hit-shake');
             const affCol = (CD.AFFINITIES[attacker.affinity] || {}).color || '#C43E2F';
-            this._spawnVfxBurst(defEl, res.isCrit ? '#D9AE42' : affCol, res.isCrit ? 22 : 14);
-            if (res.shielded) SFX.playShield();
-            else SFX.playHit(res.isMagic, res.isCrit);
+            this._spawnVfxBurst(defEl, res.evalRoll.isCrit ? '#D9AE42' : affCol, res.evalRoll.isCrit ? 22 : 14);
+            if (res.shieldAbsorbed > 0) SFX.playShield();
+            else SFX.playHit(res.move.isMagic, res.evalRoll.isCrit);
             setTimeout(() => {
               atkEl.classList.remove('anim-lunge-up', 'anim-lunge-down');
               defEl.classList.remove('anim-hit-shake');
             }, Math.max(120, 320 / this.speedMult));
           }
 
-          if (res.totalDamage > 0) {
-            this._spawnFloatNumber(
-              defEl,
-              `${res.isCrit ? '★ ' : ''}-${Math.round(res.totalDamage)}`,
-              res.isCrit ? 'crit' : 'dmg'
-            );
-          } else if (res.shielded) {
-            this._spawnFloatNumber(atkEl, 'SHIELD', 'shield');
+          this._spawnFloatNumber(
+            defEl,
+            `${res.evalRoll.isCrit ? '★ ' : ''}−${res.finalDamage}`,
+            res.evalRoll.isCrit ? 'crit' : 'dmg'
+          );
+          if (res.healAmt > 0) this._spawnFloatNumber(atkEl, `+${res.healAmt}`, 'heal');
+          if (res.reflectedDamage + res.recoilDamage > 0) {
+            this._spawnFloatNumber(atkEl, `−${res.reflectedDamage + res.recoilDamage}`, 'poison');
+          }
+          if (res.poisonedByMove) {
+            this._log(`  Move Poison Die d6=${res.moveEffectDie} (4+) → Poisoned ${defender.name}!`, 'trait');
           }
 
           CR.updateBattleCardHUD(this.activePlayerEl, pEnt);
           CR.updateBattleCardHUD(this.activeEnemyEl, eEnt);
+          await this._sleep(460, sid);
+          if (sid !== this.sessionId) return;
 
-          // Speed-weighted next turn with cap of 3 consecutive
-          let nextInd = CE.randChoices(['e1', 'e2'], [
-            Math.max(1, pEnt.speed),
-            Math.max(1, eEnt.speed),
-          ]);
-          if (nextInd === attackingInd) {
-            consecutive++;
-            if (consecutive >= 3) {
-              nextInd = nextInd === 'e1' ? 'e2' : 'e1';
-              consecutive = 0;
-            }
-          } else {
-            consecutive = 0;
+          // 6. Animate every Ability activated during the attack!
+          for (const ev of res.abilityEvents) {
+            await this._playAbilityBeat(ev, sid);
+            if (sid !== this.sessionId) return;
           }
-          attackingInd = nextInd;
-          attacker = attackingInd === 'e1' ? pEnt : eEnt;
-          defender = attackingInd === 'e1' ? eEnt : pEnt;
 
-          await this._sleep(540, sid);
+          if (pEnt.hp <= 0 || eEnt.hp <= 0) break;
+
+          // 7. Turn alternation or Windstep 1d6 bonus strike
+          const bonusEv = CE.checkBonusTurn(attacker, activeSide, bonusUsed);
+          if (bonusEv) {
+            await this._playAbilityBeat(bonusEv, sid);
+            if (sid !== this.sessionId) return;
+            if (bonusEv.succeeded) {
+              bonusUsed = true;
+              continue; // same activeSide strikes again!
+            }
+          }
+          bonusUsed = false;
+          activeSide = defSide;
         }
 
-        // Compare by object identity (fixes mirror-match bug in original port!)
-        const playerWonBout = pEnt.health > eEnt.health;
-        pEnt.reset('soft');
-        eEnt.reset('soft');
-
+        // Bout outcome by object health
+        const playerWonBout = pEnt.hp > eEnt.hp;
         if (playerWonBout) {
+          const koEv = CE.checkOnKoHeal(pEnt, 'player');
+          if (koEv) {
+            CR.updateBattleCardHUD(this.activePlayerEl, pEnt);
+            await this._playAbilityBeat(koEv, sid);
+          }
           this._log(`★ ${pEnt.name} defeated ${eEnt.name}!`, 'win');
+          pEnt.resetForNextBout();
           j++;
         } else {
+          const koEv = CE.checkOnKoHeal(eEnt, 'enemy');
+          if (koEv) {
+            CR.updateBattleCardHUD(this.activeEnemyEl, eEnt);
+            await this._playAbilityBeat(koEv, sid);
+          }
           this._log(`✕ ${eEnt.name} defeated ${pEnt.name}.`, 'damage');
+          eEnt.resetForNextBout();
           i++;
         }
         await this._sleep(420, sid);
@@ -601,7 +690,6 @@
       const playerVictory = j >= teamB.length;
       if (playerVictory) SFX.playVictory();
       else SFX.playDefeat();
-
       this._showOutcome(playerVictory, meta);
     }
 
@@ -615,7 +703,6 @@
         const firstClear = !(s.clearedStages || []).includes(meta.id);
         const dustReward = firstClear ? meta.rewardDust : Math.round(meta.rewardDust * 0.45);
         const packReward = firstClear ? meta.rewardPacks : 0;
-
         s.stardust += dustReward;
         s.packs += packReward;
         if (firstClear) {
@@ -633,7 +720,7 @@
         this.app.updateHeaderHUD();
         rewardLine = 'Consolation: +20 Stardust — Open packs or upgrade flair to grow stronger.';
       } else {
-        rewardLine = 'Classic Arena Sandbox Complete — switch matchups or replay anytime.';
+        rewardLine = 'Classic Arena Complete — switch matchups or replay anytime.';
       }
 
       banner.hidden = false;

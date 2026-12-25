@@ -3,57 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pocket Arena — Woodblock Card Battler &amp; Dice Autobattler</title>
-  <meta name="description" content="Open sealed booster packs, collect 26 woodblock-illustrated cards across 6 rarity tiers, build your 3-card party, and battle with live 2d6 and d20 dice rolls." />
+  <title>Pocket Arena — 156-Card Woodblock Dice Battler</title>
+  <meta name="description" content="Swipe to tear booster packs, collect 156 woodblock-illustrated cards across 6 rarity tiers, and battle with 100% dice-based rolls." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C43E2F' stroke='%231C1B18' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='serif' font-size='18' font-weight='bold' fill='%23FBF5E6'%3E%E5%8D%B0%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
+  <!-- Preload all 35 hand-painted woodblock artworks for instant flips -->
   <link rel="preload" as="image" href="assets/art/angel.jpg" />
+  <link rel="preload" as="image" href="assets/art/archer.jpg" />
+  <link rel="preload" as="image" href="assets/art/assassin.jpg" />
   <link rel="preload" as="image" href="assets/art/demigod.jpg" />
   <link rel="preload" as="image" href="assets/art/demon.jpg" />
   <link rel="preload" as="image" href="assets/art/dragon.jpg" />
   <link rel="preload" as="image" href="assets/art/dragon_full.jpg" />
+  <link rel="preload" as="image" href="assets/art/druid.jpg" />
   <link rel="preload" as="image" href="assets/art/eclipse.jpg" />
   <link rel="preload" as="image" href="assets/art/fighter.jpg" />
+  <link rel="preload" as="image" href="assets/art/golem.jpg" />
   <link rel="preload" as="image" href="assets/art/human.jpg" />
+  <link rel="preload" as="image" href="assets/art/monk.jpg" />
+  <link rel="preload" as="image" href="assets/art/necromancer.jpg" />
+  <link rel="preload" as="image" href="assets/art/oni.jpg" />
+  <link rel="preload" as="image" href="assets/art/oni_full.jpg" />
+  <link rel="preload" as="image" href="assets/art/paladin.jpg" />
+  <link rel="preload" as="image" href="assets/art/phoenix.jpg" />
+  <link rel="preload" as="image" href="assets/art/phoenix_full.jpg" />
   <link rel="preload" as="image" href="assets/art/poisoner.jpg" />
+  <link rel="preload" as="image" href="assets/art/samurai.jpg" />
+  <link rel="preload" as="image" href="assets/art/serpent.jpg" />
+  <link rel="preload" as="image" href="assets/art/serpent_full.jpg" />
   <link rel="preload" as="image" href="assets/art/speedster.jpg" />
   <link rel="preload" as="image" href="assets/art/tanker.jpg" />
+  <link rel="preload" as="image" href="assets/art/tengu.jpg" />
   <link rel="preload" as="image" href="assets/art/titan.jpg" />
   <link rel="preload" as="image" href="assets/art/titan_full.jpg" />
   <link rel="preload" as="image" href="assets/art/trickster.jpg" />
   <link rel="preload" as="image" href="assets/art/trickster_full.jpg" />
+  <link rel="preload" as="image" href="assets/art/valkyrie.jpg" />
+  <link rel="preload" as="image" href="assets/art/valkyrie_full.jpg" />
+  <link rel="preload" as="image" href="assets/art/witch.jpg" />
   <link rel="preload" as="image" href="assets/art/wizard.jpg" />
   <link rel="preload" as="image" href="assets/art/zombie.jpg" />
 </head>
-<body>
-  <header class="studio-header">
+<body class="has-bottom-dock">
+  <header class="studio-header slim-header">
     <div class="header-inner">
       <div class="brand">
         <div class="brand-seal" aria-hidden="true">印</div>
-        <div>
-          <h1>Pocket Arena</h1>
-          <div class="brand-sub">First Edition • Dice &amp; Folio</div>
-        </div>
+        <h1>Pocket Arena</h1>
       </div>
 
-      <nav class="nav-tabs" aria-label="Primary navigation">
-        <button class="nav-tab is-active" id="navPacks" data-tab="packs" type="button">
-          Packs <span class="tab-badge" id="navPackBadge">3</span>
-        </button>
-        <button class="nav-tab" id="navBattle" data-tab="battle" type="button">Battle</button>
-        <button class="nav-tab" id="navDeck" data-tab="deck" type="button">Deck</button>
-        <button class="nav-tab" id="navBinder" data-tab="binder" type="button">Binder</button>
-      </nav>
-
       <div class="hud-metrics">
-        <div class="hud-chip" title="Free Packs Ready"><span>Packs</span><strong id="hudPacks">3</strong></div>
-        <div class="hud-chip" title="Stardust Balance"><span>Dust</span><strong id="hudDust">200</strong></div>
-        <div class="hud-chip" title="Unique Cards Collected"><span>Binder</span><strong id="hudCollection">3/26</strong></div>
-        <button class="btn btn-gold btn-sm" id="claimFreePackBtn" type="button">+1 Gift Pack</button>
-        <button class="btn btn-ghost btn-sm" id="muteBtn" type="button">Sound On</button>
+        <div class="hud-chip" title="Free Packs"><span>Packs</span><strong id="hudPacks">3</strong></div>
+        <div class="hud-chip" title="Stardust"><span>Dust</span><strong id="hudDust">200</strong></div>
+        <button class="btn btn-gold btn-sm gift-pill" id="claimFreePackBtn" type="button">+1 Gift</button>
+        <button class="icon-btn" id="muteBtn" type="button" aria-label="Toggle sound">🔊</button>
+        <button class="icon-btn" id="studioInfoBtn" type="button" aria-label="Drop rates and crafting">?</button>
       </div>
     </div>
   </header>
@@ -61,16 +68,27 @@
   <main class="studio-main">
     <div id="view-packs" class="view-panel"></div>
     <div id="view-battle" class="view-panel" hidden></div>
-    <div id="view-deck" class="view-panel" hidden></div>
-    <div id="view-binder" class="view-panel" hidden></div>
+    <div id="view-cards" class="view-panel" hidden></div>
   </main>
 
-  <footer class="studio-footer">
-    <span>Pocket Arena — Woodblock print-studio autobattler built on the original Party Combat engine with 2d6 / d20 dice rolls.</span>
-    <button class="btn-link" id="resetSaveBtn" type="button">Reset Save Data</button>
-  </footer>
+  <!-- Minimal Floating 3-Tab Bottom Dock (TCG Pocket Style) -->
+  <nav class="bottom-dock" aria-label="Main navigation">
+    <button class="dock-tab is-active" id="navPacks" data-tab="packs" type="button">
+      <span class="dock-icon" aria-hidden="true">⬚</span>
+      <span>Packs</span>
+      <span class="dock-badge" id="dockPackBadge">3</span>
+    </button>
+    <button class="dock-tab" id="navBattle" data-tab="battle" type="button">
+      <span class="dock-icon" aria-hidden="true">⚔</span>
+      <span>Battle</span>
+    </button>
+    <button class="dock-tab" id="navCards" data-tab="cards" type="button">
+      <span class="dock-icon" aria-hidden="true">▤</span>
+      <span>Cards</span>
+    </button>
+  </nav>
 
-  <!-- Card Inspector Modal -->
+  <!-- Swipeable Card Inspector Modal -->
   <div class="modal-backdrop" id="cardModal" hidden role="dialog" aria-modal="true" aria-label="Card details">
     <div class="modal-panel">
       <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
@@ -78,11 +96,11 @@
     </div>
   </div>
 
-  <!-- Pack Points Exchange Modal -->
-  <div class="modal-backdrop" id="craftModal" hidden role="dialog" aria-modal="true" aria-label="Craft cards">
-    <div class="modal-panel">
+  <!-- Studio Info Drawer (d100 Drop Rates, Pack Points Craft, Reset) -->
+  <div class="modal-backdrop" id="studioModal" hidden role="dialog" aria-modal="true" aria-label="Rates and crafting">
+    <div class="modal-panel modal-compact">
       <button class="modal-close" type="button" data-close-modal aria-label="Close">×</button>
-      <div id="craftModalBody"></div>
+      <div id="studioModalBody"></div>
     </div>
   </div>
 

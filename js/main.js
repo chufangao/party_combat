@@ -538,6 +538,7 @@
       const n = this.inspectList.length;
       this.inspectIdx = (this.inspectIdx + dir + n) % n;
       this._inspectDir = dir;
+      this._inspectFullArtMode = false;
       this.openInspectModal(this.inspectList[this.inspectIdx], this.inspectList);
     }
 
@@ -545,6 +546,11 @@
       const modal = document.getElementById('cardModal');
       const body = document.getElementById('cardModalBody');
       if (!modal || !body) return;
+
+      if (this._inspectCardId !== card.id) {
+        this._inspectFullArtMode = false;
+        this._inspectCardId = card.id;
+      }
 
       this.inspectList = list && list.length ? list : CD.ALL_CARDS;
       this.inspectIdx = Math.max(0, this.inspectList.findIndex(c => c.id === card.id));
@@ -563,6 +569,8 @@
       const cp = CD.computeCardPower(card, flair, eqItem);
       const baseCost = CE.getBaseCost(card);
       const canFlair = !isItem && owned && count >= 2 && flair < 3;
+      const isFullArt = !isItem && Boolean(rar.fullArt);
+      const fullArtUrl = Art.artUrlFor(card.artKey, isFullArt);
 
       let middleHtml = '';
       if (isItem) {
@@ -685,7 +693,14 @@
 
       body.innerHTML = `
         <div class="inspect-layout" id="inspectSwipeRoot">
-          <div class="inspect-card-stage" id="inspectCardStage"></div>
+          <div class="inspect-card-stage" id="inspectCardStage">
+            <div class="inspect-visual-host" id="inspectVisualHost"></div>
+            <div class="inspect-art-toggle-row">
+              <button class="btn btn-ghost btn-sm inspect-art-toggle-btn" id="toggleFullArtBtn" type="button">
+                ${this._inspectFullArtMode ? '🃏 Show Card Frame' : '🖼️ View Full Art'}
+              </button>
+            </div>
+          </div>
           <div class="inspect-details">
             <div class="inspect-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
@@ -710,24 +725,75 @@
         </div>
       `;
 
-      const inspCardEl = CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true, equippedItem: eqItem });
+      const visualHost = body.querySelector('#inspectVisualHost');
+      const toggleBtn = body.querySelector('#toggleFullArtBtn');
       const inspDir = this._inspectDir;
       const celebrate = this._inspectCelebrate;
       this._inspectDir = 0;
       this._inspectCelebrate = false;
-      if (celebrate) {
-        inspCardEl.classList.add('anim-card-ascend');
-      } else if (inspDir !== 0) {
-        inspCardEl.classList.add(inspDir > 0 ? 'anim-inspect-next' : 'anim-inspect-prev');
+
+      const renderVisual = (animateEnter = false) => {
+        if (!visualHost) return;
+        visualHost.innerHTML = '';
+        if (toggleBtn) {
+          toggleBtn.textContent = this._inspectFullArtMode ? '🃏 Show Card Frame' : '🖼️ View Full Art';
+        }
+        if (this._inspectFullArtMode) {
+          const frame = document.createElement('div');
+          frame.className = `raw-full-art-frame ${isFullArt ? 'is-portrait' : 'is-landscape'}`;
+          frame.title = 'Click to return to card frame';
+          frame.innerHTML = `
+            <img class="raw-full-art-img" src="${fullArtUrl}" alt="${card.name}" />
+            <div class="raw-art-caption">
+              <strong>${card.name}</strong>
+              <span>${rar.symbol} ${rar.label} · Click art to return to card</span>
+            </div>
+          `;
+          frame.addEventListener('click', (e) => {
+            e.stopPropagation();
+            SFX.playClick();
+            this._inspectFullArtMode = false;
+            renderVisual(false);
+          });
+          visualHost.appendChild(frame);
+        } else {
+          const inspCardEl = CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true, equippedItem: eqItem });
+          if (animateEnter && celebrate) {
+            inspCardEl.classList.add('anim-card-ascend');
+          } else if (animateEnter && inspDir !== 0) {
+            inspCardEl.classList.add(inspDir > 0 ? 'anim-inspect-next' : 'anim-inspect-prev');
+          }
+          const artTapTarget = inspCardEl.querySelector('.card-art-window, .card-full-art-spacer');
+          if (artTapTarget) {
+            artTapTarget.title = 'Click artwork for full uncropped view';
+            artTapTarget.addEventListener('click', (e) => {
+              e.stopPropagation();
+              SFX.playClick();
+              this._inspectFullArtMode = true;
+              renderVisual(false);
+            });
+          }
+          visualHost.appendChild(inspCardEl);
+        }
+      };
+
+      renderVisual(true);
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          SFX.playClick();
+          this._inspectFullArtMode = !this._inspectFullArtMode;
+          renderVisual(false);
+        });
       }
-      body.querySelector('#inspectCardStage').appendChild(inspCardEl);
 
       body.querySelector('#inspPrevBtn').addEventListener('click', () => this._stepInspect(-1));
       body.querySelector('#inspNextBtn').addEventListener('click', () => this._stepInspect(1));
       this.bindSwipe(body.querySelector('#inspectSwipeRoot'), {
         onLeft: () => this._stepInspect(1),
         onRight: () => this._stepInspect(-1),
-        ignoreSelector: '.equip-picker-row, button',
+        ignoreSelector: '.equip-picker-row, .inspect-art-toggle-btn, .raw-full-art-frame, button',
       });
 
       const unequipBtn = body.querySelector('#unequipItemBtn');

@@ -32,6 +32,9 @@
       this.battleStarted = false;
       this._autoLoopRunning = false;
       this.logOpen = false;
+      this.sideTab = 'preview'; // 'preview' | 'log'
+      this._previewTarget = null;
+      this._previewSig = '';
       this.sessionId = 0;
       this.phase = 'idle'; // 'ready' | 'enemy' | 'player' | 'clash' | 'ended'
 
@@ -279,12 +282,20 @@
               </div>
             </div>
 
-            <aside class="combat-log-drawer" id="combatLogDrawer">
-              <div class="log-head">
-                <span>Battle Log</span>
-                <button class="btn-link" id="clearLogBtn" type="button">Clear</button>
+            <aside class="battle-side-panel" id="battleSidePanel">
+              <div class="bsp-tabs">
+                <button class="bsp-tab ${this.sideTab !== 'log' ? 'is-active' : ''}" data-bsp-tab="preview" type="button">🃏 Card Details</button>
+                <button class="bsp-tab ${this.sideTab === 'log' ? 'is-active' : ''}" data-bsp-tab="log" type="button">📜 Battle Log</button>
+                <button class="btn-link bsp-clear-btn" id="clearLogBtn" type="button" ${this.sideTab === 'log' ? '' : 'hidden'}>Clear</button>
               </div>
-              <div class="log-body" id="battleLogBody"></div>
+              <div class="bsp-pane bsp-preview-pane ${this.sideTab !== 'log' ? 'is-active' : ''}" id="battleCardPreview"></div>
+              <div class="bsp-pane bsp-log-pane ${this.sideTab === 'log' ? 'is-active' : ''}" id="battleLogPane">
+                <div class="log-head bsp-mobile-log-head">
+                  <span>Battle Log</span>
+                  <button class="btn-link" id="clearLogBtnMobile" type="button">Clear</button>
+                </div>
+                <div class="log-body" id="battleLogBody"></div>
+              </div>
             </aside>
           </div>
 
@@ -317,17 +328,36 @@
         container.querySelector('#battleSpeedBtn').textContent = SPEEDS[this.speedIdx].label;
       });
 
-      container.querySelector('#battleLogToggle').addEventListener('click', () => {
-        SFX.playClick();
-        this.logOpen = !this.logOpen;
-        this.container.querySelector('.battle-layout').classList.toggle('has-log', this.logOpen);
-        container.querySelector('#battleLogToggle').textContent = this.logOpen ? 'Hide Log' : 'Log';
+      container.querySelectorAll('[data-bsp-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SFX.playClick();
+          this.sideTab = btn.dataset.bspTab === 'log' ? 'log' : 'preview';
+          if (window.innerWidth < 1024 && this.sideTab === 'log') {
+            this.logOpen = true;
+          }
+          this._syncSidePanelTab();
+        });
       });
 
-      container.querySelector('#clearLogBtn').addEventListener('click', () => {
+      container.querySelector('#battleLogToggle').addEventListener('click', () => {
+        SFX.playClick();
+        if (window.innerWidth >= 1024) {
+          this.sideTab = this.sideTab === 'log' ? 'preview' : 'log';
+          this.logOpen = (this.sideTab === 'log');
+        } else {
+          this.logOpen = !this.logOpen;
+          if (this.logOpen) this.sideTab = 'log';
+        }
+        this._syncSidePanelTab();
+      });
+
+      const clearLog = () => {
         const log = container.querySelector('#battleLogBody');
         if (log) log.innerHTML = '';
-      });
+      };
+      container.querySelector('#clearLogBtn').addEventListener('click', clearLog);
+      const clearLogMob = container.querySelector('#clearLogBtnMobile');
+      if (clearLogMob) clearLogMob.addEventListener('click', clearLog);
 
       container.querySelector('#battleRestartBtn').addEventListener('click', () => {
         SFX.playClick();
@@ -340,8 +370,228 @@
         this.resolveClashPhase();
       });
 
+      this._syncSidePanelTab();
+      this._renderCardPreview(null);
       this._resizeCanvas();
       this.prepareEncounter();
+    }
+
+    _syncSidePanelTab() {
+      if (!this.container) return;
+      const layout = this.container.querySelector('.battle-layout');
+      const logBtn = this.container.querySelector('#battleLogToggle');
+      const clearBtn = this.container.querySelector('#clearLogBtn');
+      const isDesktop = window.innerWidth >= 1024;
+      const showLogTab = this.sideTab === 'log';
+
+      if (layout) layout.classList.toggle('has-log', isDesktop ? showLogTab : this.logOpen);
+      this.container.querySelectorAll('[data-bsp-tab]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.bspTab === this.sideTab);
+      });
+      const prevPane = this.container.querySelector('#battleCardPreview');
+      const logPane = this.container.querySelector('#battleLogPane');
+      if (prevPane) prevPane.classList.toggle('is-active', !showLogTab);
+      if (logPane) logPane.classList.toggle('is-active', showLogTab);
+      if (clearBtn) clearBtn.hidden = !showLogTab;
+      if (logBtn) {
+        if (isDesktop) {
+          logBtn.textContent = showLogTab ? 'Card Details' : 'Log';
+        } else {
+          logBtn.textContent = this.logOpen ? 'Hide Log' : 'Log';
+        }
+      }
+    }
+
+    _resolveCardForEntity(ent) {
+      if (!ent) return null;
+      if (ent.card) return ent.card;
+      if (ent.cardId && CD.CARD_BY_ID[ent.cardId]) return CD.CARD_BY_ID[ent.cardId];
+      return {
+        id: `syn_${ent.name || 'unit'}`,
+        setNum: 'CL/00',
+        name: ent.name || 'Fighter',
+        artKey: ent.artKey || 'human',
+        plate: ent.plate || 'std',
+        rarityTier: ent.rarityTier || 2,
+        affinity: ent.affinity || 'martial',
+        archetype: ent.archetype || 'tempo',
+        stats: {
+          hp: ent.maxHp || 100,
+          atk: (ent.baseStats && ent.baseStats.atk) || ent.atk || 30,
+          def: (ent.baseStats && ent.baseStats.def) || ent.def || 8,
+          spd: (ent.baseStats && ent.baseStats.spd) || ent.spd || 8,
+        },
+        kit: (ent.kit || ['atk_strike', 'play_war_cry']).slice(),
+        flavor: 'Arena contender.',
+      };
+    }
+
+    _renderCardPreview(card, entity = null, side = 'player') {
+      this._previewTarget = card ? { card, entity, side } : null;
+      const host = this.container && this.container.querySelector('#battleCardPreview');
+      if (!host) return;
+
+      if (!card) {
+        this._previewSig = '';
+        host.innerHTML = `
+          <div class="bcp-empty">
+            <div class="bcp-empty-icon">🃏</div>
+            <h4>Hover or Tap Any Card</h4>
+            <p>Inspect full uncropped anime artwork, live HP &amp; statuses, every kit slot description, and attached gear right here during battle.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const isItem = card.cardType === 'item';
+      const rar = CD.RARITIES[card.rarityTier] || CD.RARITIES[1];
+      const aff = CD.AFFINITIES[card.affinity] || CD.AFFINITIES.martial;
+      const weakAff = aff.weakTo ? CD.AFFINITIES[aff.weakTo] : null;
+      const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
+      const isFullArt = !isItem && Boolean(rar.fullArt);
+      const artUrl = Art.artUrlFor(card.artKey, isFullArt);
+      const state = this.app.state || {};
+      const flair = (state.flair && state.flair[card.id]) || 0;
+      const preEqId = !isItem && state.equippedItems && state.equippedItems[card.id];
+      const preEqItem = preEqId ? CD.CARD_BY_ID[preEqId] : null;
+      const attachedList = entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length
+        ? entity.attachedItems
+        : (preEqItem ? [preEqItem] : []);
+      const cost = isItem ? CE.getBaseCost(card) : CE.getEffectiveCost(card, this.playerSlots);
+
+      let statsHtml = '';
+      let bodyHtml = '';
+      let sig = '';
+
+      if (isItem) {
+        const up = card.upgrade || {};
+        const chips = [];
+        if (up.atk) chips.push(`<span class="ib-chip is-atk">+${up.atk} ATK</span>`);
+        if (up.hp) chips.push(`<span class="ib-chip is-hp">+${up.hp} HP</span>`);
+        if (up.def) chips.push(`<span class="ib-chip is-def">+${up.def} DEF</span>`);
+        if (up.spd) chips.push(`<span class="ib-chip is-spd">+${up.spd} SPD</span>`);
+        if (up.shield) chips.push(`<span class="ib-chip is-shield">+${up.shield} ⛨</span>`);
+        if (up.heal) chips.push(`<span class="ib-chip is-heal">+${up.heal} HP</span>`);
+        if (up.draw) chips.push(`<span class="ib-chip is-draw">+${up.draw} Draw</span>`);
+        const grantSlot = up.grantSlotId ? CE.KIT_SLOTS[up.grantSlotId] : null;
+        sig = `item:${card.id}:${side}:${cost}`;
+        statsHtml = `<div class="bcp-item-chips">${chips.join('')}</div>`;
+        bodyHtml = `
+          <div class="bcp-item-tip">⚙ <strong>Upgrade Card:</strong> Drag onto any Ally on the board to permanently boost stats${grantSlot ? ' &amp; grant a kit slot' : ''}!</div>
+          ${grantSlot ? `
+            <div class="bcp-kit-list">
+              <div class="bcp-sec-label">Grants Kit Slot (or Overclock +8/+12 on 4/4)</div>
+              <div class="bcp-kit-card tone-${grantSlot.tone}">
+                <div class="bcp-kit-head">
+                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <strong>${grantSlot.icon} ${grantSlot.name}</strong>
+                </div>
+                <p>${grantSlot.full}</p>
+              </div>
+            </div>
+          ` : ''}
+        `;
+      } else {
+        const baseStats = CD.getScaledStats(card, flair, preEqItem);
+        const curHp = entity ? Math.max(0, Math.round(entity.hp)) : baseStats.hp;
+        const maxHp = entity ? Math.max(1, Math.round(entity.maxHp)) : baseStats.hp;
+        const atk = entity ? Math.round(entity.atk) : baseStats.atk;
+        const def = entity ? Math.round(entity.def) : baseStats.def;
+        const spd = entity ? Math.round(entity.spd) : baseStats.spd;
+        const shield = entity ? Math.round(entity.shield || 0) : 0;
+        const poison = entity ? Math.round(entity.poison || 0) : 0;
+        const burn = entity ? Math.round(entity.burn || 0) : 0;
+        const vuln = entity ? Math.round(entity.vuln || 0) : 0;
+        const kitIds = (entity && Array.isArray(entity.kit) && entity.kit.length)
+          ? entity.kit.slice()
+          : (card.kit || ['atk_strike', 'play_war_cry']).slice();
+        if (!entity && preEqItem && preEqItem.upgrade && preEqItem.upgrade.grantSlotId && kitIds.length < 4 && !kitIds.includes(preEqItem.upgrade.grantSlotId)) {
+          kitIds.push(preEqItem.upgrade.grantSlotId);
+        }
+
+        sig = `${entity ? entity.uid : card.id}:${side}:${curHp}/${maxHp}:${atk}:${def}:${spd}:${shield}:${poison}:${burn}:${vuln}:${kitIds.join(',')}:${attachedList.map(i => i.id).join(',')}`;
+        const statusChips = [];
+        if (shield > 0) statusChips.push(`<span class="bcp-status is-shield">⛨ ${shield} Shield</span>`);
+        if (poison > 0) statusChips.push(`<span class="bcp-status is-poison">☠ ${poison} Poison</span>`);
+        if (burn > 0) statusChips.push(`<span class="bcp-status is-burn">🔥 ${burn} Burn</span>`);
+        if (vuln > 0) statusChips.push(`<span class="bcp-status is-vuln">⚡ Vulnerable ${vuln}</span>`);
+
+        statsHtml = `
+          <div class="bcp-stat-grid">
+            <div><span>HP</span><strong>${entity ? `${curHp}/${maxHp}` : maxHp}</strong></div>
+            <div><span>ATK</span><strong>${atk}</strong></div>
+            <div><span>DEF</span><strong>${def}</strong></div>
+            <div><span>SPD</span><strong>${spd}</strong></div>
+          </div>
+          ${statusChips.length ? `<div class="bcp-status-row">${statusChips.join('')}</div>` : ''}
+        `;
+
+        const kitHtml = kitIds.map((slId, idx) => {
+          const sl = CE.KIT_SLOTS[slId];
+          if (!sl) return '';
+          return `
+            <div class="bcp-kit-card tone-${sl.tone}">
+              <div class="bcp-kit-head">
+                <span class="ability-trigger">${sl.kind}</span>
+                <strong>${sl.icon} ${sl.name}</strong>
+              </div>
+              <p>${sl.full}</p>
+            </div>
+          `;
+        }).join('');
+
+        const gearHtml = attachedList.length ? `
+          <div class="bcp-gear-list">
+            <div class="bcp-sec-label">⚙ Attached Gear (${attachedList.length})</div>
+            ${attachedList.map(it => `<div class="bcp-gear-item"><span>${it.icon || '⚙'}</span><strong>${it.name}</strong><small>${it.shortEffect || ''}</small></div>`).join('')}
+          </div>
+        ` : '';
+
+        bodyHtml = `
+          <div class="bcp-kit-list">
+            <div class="bcp-sec-label">Kit Abilities (${kitIds.length}/4 Slots)${weakAff ? ` · 1.5× weak to ${weakAff.label}` : ''}</div>
+            ${kitHtml}
+          </div>
+          ${gearHtml}
+        `;
+      }
+
+      if (sig === this._previewSig && host.querySelector('.bcp-wrap')) return;
+      this._previewSig = sig;
+
+      const sideLabel = side === 'enemy' ? 'FOE' : side === 'hand' ? 'IN HAND' : side === 'item' ? 'ITEM' : 'ALLY';
+
+      host.innerHTML = `
+        <div class="bcp-wrap">
+          <div class="bcp-art-stage ${isFullArt ? 'is-full-art' : ''}" id="bcpArtStage" title="Click to open Full Card Inspector">
+            <img class="bcp-art-img" src="${artUrl}" alt="${card.name}" />
+            <span class="bcp-side-badge is-${side}">${sideLabel}</span>
+            <span class="bcp-cost-badge">⚡${cost}E</span>
+            <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Full View 🔍</button>
+          </div>
+          <div class="bcp-content">
+            <div class="bcp-badges">
+              <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
+              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item' : arch.shortLabel}</span>
+              <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 12)} ${aff.label}</span>
+            </div>
+            <h3 class="bcp-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h3>
+            <p class="bcp-flavor">“${card.flavor}”</p>
+            ${statsHtml}
+            ${bodyHtml}
+          </div>
+        </div>
+      `;
+
+      const openFull = (e) => {
+        if (e) e.stopPropagation();
+        SFX.playClick();
+        this.app.openInspectModal(card);
+      };
+      const artStage = host.querySelector('#bcpArtStage');
+      const openBtn = host.querySelector('#bcpOpenInspectBtn');
+      if (artStage) artStage.addEventListener('click', openFull);
+      if (openBtn) openBtn.addEventListener('click', openFull);
     }
 
     _resizeCanvas() {
@@ -474,6 +724,8 @@
       this.autoPlay = false;
       this._autoLoopRunning = false;
       this.roundNum = 1;
+      this._previewTarget = null;
+      this._previewSig = '';
       this.playerSlots = [null, null, null];
       this.enemySlots = [null, null, null];
       this.drawPile = this._buildPlayerDrawDeck();
@@ -551,6 +803,8 @@
       this.battleStarted = false;
       this.autoPlay = false;
       this._autoLoopRunning = false;
+      this._previewTarget = null;
+      this._previewSig = '';
       this._syncModeHUD();
 
       this._log(`═══ 10v10 DUEL: ${this.meta.title} (${this.meta.deckLabel}) ═══`, 'heading');
@@ -1632,6 +1886,26 @@
         b.classList.toggle('is-acting', this.activeTurnKey === key);
       };
 
+      const bindBoardPreview = (cardEl, ent, side) => {
+        cardEl._previewData = { card: this._resolveCardForEntity(ent), entity: ent, side };
+        if (cardEl.dataset.previewBound === '1') return;
+        cardEl.dataset.previewBound = '1';
+        const show = () => {
+          const d = cardEl._previewData;
+          if (!d) return;
+          if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
+            this.sideTab = 'preview';
+            this._syncSidePanelTab();
+          }
+          this._renderCardPreview(d.card, d.entity, d.side);
+        };
+        cardEl.addEventListener('pointerenter', show);
+        cardEl.addEventListener('click', (e) => {
+          if (e.target && e.target.closest('button')) return;
+          show();
+        });
+      };
+
       // Enemy 3-Slot Row (Persistent DOM by entityUid)
       for (let i = 0; i < 3; i++) {
         const slot = this.container.querySelector(`#enemySlot${i}`);
@@ -1643,6 +1917,7 @@
           const sameEnt = existingCard && existingCard.dataset.entityUid === ent.uid;
           if (sameEnt) {
             CR.updateBattleCardHUD(existingCard, ent);
+            bindBoardPreview(existingCard, ent, 'enemy');
             let pill = slot.querySelector('.intent-pill');
             if (intent) {
               if (!pill) {
@@ -1668,6 +1943,7 @@
             }
             const cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
+            bindBoardPreview(cEl, ent, 'enemy');
             slot.appendChild(cEl);
             syncOrderBadge(slot, 'enemy', i);
           }
@@ -1685,11 +1961,13 @@
         if (ent && ent.hp > 0) {
           if (existingCard && existingCard.dataset.entityUid === ent.uid) {
             CR.updateBattleCardHUD(existingCard, ent);
+            bindBoardPreview(existingCard, ent, 'player');
             syncOrderBadge(slot, 'player', i);
           } else {
             slot.innerHTML = '';
             const cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
+            bindBoardPreview(cEl, ent, 'player');
             slot.appendChild(cEl);
             syncOrderBadge(slot, 'player', i);
           }
@@ -1766,6 +2044,14 @@
           cardEl.dataset.fanLift = String(lift);
           cardEl.style.transform = `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)`;
 
+          cardEl.addEventListener('pointerenter', () => {
+            if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
+              this.sideTab = 'preview';
+              this._syncSidePanelTab();
+            }
+            this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
+          });
+
           if (playable || canPitch) {
             cardEl.addEventListener('pointerenter', () => {
               if (this.phase !== 'player' || this.actionBusy || !playable) return;
@@ -1813,6 +2099,30 @@
             ], { duration: 220, easing: 'cubic-bezier(.22,1,.36,1)' });
           }
         });
+      }
+
+      // Live refresh or smart default preview for desktop Card Details side-panel
+      if (this._previewTarget) {
+        if (this._previewTarget.entity) {
+          const uid = this._previewTarget.entity.uid;
+          const liveEnt = [...this.playerSlots, ...this.enemySlots].find(u => u && u.uid === uid && u.hp > 0);
+          if (liveEnt) {
+            this._renderCardPreview(this._resolveCardForEntity(liveEnt), liveEnt, this._previewTarget.side);
+          } else {
+            this._previewTarget = null;
+          }
+        }
+      }
+      if (!this._previewTarget) {
+        if (this.hand && this.hand.length) {
+          const c0 = this.hand[0];
+          this._renderCardPreview(c0, null, c0.cardType === 'item' ? 'item' : 'hand');
+        } else {
+          const p0 = this.playerSlots.find(u => u && u.hp > 0);
+          const e0 = this.enemySlots.find(u => u && u.hp > 0);
+          if (p0) this._renderCardPreview(this._resolveCardForEntity(p0), p0, 'player');
+          else if (e0) this._renderCardPreview(this._resolveCardForEntity(e0), e0, 'enemy');
+        }
       }
 
       this._syncModeHUD();

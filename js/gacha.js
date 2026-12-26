@@ -213,6 +213,88 @@
       this.app.updateHeaderHUD();
     }
 
+    _buildRevealInfoHtml(card) {
+      const isItem = card.cardType === 'item';
+      const rar = CD.RARITIES[card.rarityTier] || CD.RARITIES[1];
+      const aff = CD.AFFINITIES[card.affinity] || CD.AFFINITIES.martial;
+      const CE = global.CombatEngine;
+      const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
+      const cost = CE.getBaseCost(card);
+      const cp = CD.computeCardPower(card, 0);
+
+      let statsHtml = '';
+      let kitsHtml = '';
+      if (isItem) {
+        const up = card.upgrade || {};
+        const chips = [];
+        if (up.atk) chips.push(`<span class="ib-chip is-atk">+${up.atk} ATK</span>`);
+        if (up.hp) chips.push(`<span class="ib-chip is-hp">+${up.hp} HP</span>`);
+        if (up.def) chips.push(`<span class="ib-chip is-def">+${up.def} DEF</span>`);
+        if (up.spd) chips.push(`<span class="ib-chip is-spd">+${up.spd} SPD</span>`);
+        if (up.shield) chips.push(`<span class="ib-chip is-shield">+${up.shield} ⛨</span>`);
+        if (up.heal) chips.push(`<span class="ib-chip is-heal">+${up.heal} HP</span>`);
+        if (up.draw) chips.push(`<span class="ib-chip is-draw">+${up.draw} Draw</span>`);
+        statsHtml = `<div class="bcp-item-chips">${chips.join('')}</div>`;
+        const grantSlot = up.grantSlotId ? CE.KIT_SLOTS[up.grantSlotId] : null;
+        if (grantSlot) {
+          kitsHtml = `
+            <div class="bcp-kit-list">
+              <div class="bcp-sec-label">Grants Kit Slot (or +8/+12 on 4/4)</div>
+              <div class="bcp-kit-card tone-${grantSlot.tone}">
+                <div class="bcp-kit-head">
+                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <strong>${grantSlot.icon} ${grantSlot.name}</strong>
+                </div>
+                <p>${grantSlot.full}</p>
+              </div>
+            </div>
+          `;
+        }
+      } else {
+        const st = CD.getScaledStats(card, 0);
+        statsHtml = `
+          <div class="bcp-stat-grid">
+            <div><span>HP</span><strong>${st.hp}</strong></div>
+            <div><span>ATK</span><strong>${st.atk}</strong></div>
+            <div><span>DEF</span><strong>${st.def}</strong></div>
+            <div><span>SPD</span><strong>${st.spd}</strong></div>
+          </div>
+        `;
+        const kitIds = (card.kit || ['atk_strike', 'play_war_cry']).slice();
+        kitsHtml = `
+          <div class="bcp-kit-list">
+            <div class="bcp-sec-label">4-Slot Kit (${kitIds.length}/4) · ${cp} CP</div>
+            ${kitIds.map(slId => {
+              const sl = CE.KIT_SLOTS[slId];
+              if (!sl) return '';
+              return `
+                <div class="bcp-kit-card tone-${sl.tone}">
+                  <div class="bcp-kit-head">
+                    <span class="ability-trigger">${sl.kind}</span>
+                    <strong>${sl.icon} ${sl.name}</strong>
+                  </div>
+                  <p>${sl.full}</p>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bcp-badges">
+          <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
+          <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item Upgrade' : arch.shortLabel}</span>
+          <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 12)} ${aff.label}</span>
+          <span class="cost-badge-inline">⚡${cost}E</span>
+        </div>
+        <h3 class="bcp-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h3>
+        <p class="bcp-flavor">“${card.flavor}”</p>
+        ${statsHtml}
+        ${kitsHtml}
+      `;
+    }
+
     _renderRevealStage(container) {
       const pull = this.currentPull;
       const item = pull.items[this.revealIndex];
@@ -227,7 +309,10 @@
           <span class="swipe-hint">${item.revealed ? 'Swipe or tap for next →' : 'Tap to flip · Swipe to skip'}</span>
         </div>
 
-        <div class="reveal-stack-area" id="revealStackArea"></div>
+        <div class="reveal-desktop-wrap">
+          <div class="reveal-stack-area" id="revealStackArea"></div>
+          <aside class="reveal-info-panel ${item.revealed ? 'is-visible' : ''}" id="revealInfoPanel">${this._buildRevealInfoHtml(item.card)}</aside>
+        </div>
 
         <div class="reveal-progress-dots">
           ${pull.items.map((it, idx) => `<span class="rev-dot ${idx === this.revealIndex ? 'is-active' : ''}" style="${idx <= this.revealIndex && it.revealed ? `background:${CD.RARITIES[it.card.rarityTier].color}` : ''}"></span>`).join('')}
@@ -240,6 +325,7 @@
 
       container.appendChild(el);
       const area = el.querySelector('#revealStackArea');
+      const infoPanel = el.querySelector('#revealInfoPanel');
       const deck = document.createElement('div');
       deck.className = 'reveal-stack-deck';
       const underCount = Math.min(4, Math.max(0, remaining - 1));
@@ -298,6 +384,7 @@
           item.revealed = true;
           cardEl.classList.remove('is-face-down');
           cardEl.classList.add('is-revealed');
+          if (infoPanel) infoPanel.classList.add('is-visible');
           SFX.playCardFlip();
           SFX.playRarityChime(item.card.rarityTier);
           if (item.card.rarityTier >= 3) {

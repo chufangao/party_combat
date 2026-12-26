@@ -243,9 +243,9 @@
                   <div class="callout-pill sts-callout" id="calloutPill">
                     <div class="callout-top-row">
                       <span class="roll-type-tag" id="rollTypeTag">TURN 1</span>
-                      <span class="callout-main" id="calloutMain">10v10 Deck Duel</span>
+                      <span class="callout-main" id="calloutMain">10v10 Duel</span>
                     </div>
-                    <span class="callout-sub" id="calloutSub">Play to slot, drag to DISC to Pitch (+1⚡+1🃏), or 📌 Pin 1 card!</span>
+                    <span class="callout-sub" id="calloutSub">Play cards, Pitch to DISC, or Clash.</span>
                   </div>
 
                   <div class="sts-right-actions">
@@ -257,15 +257,15 @@
                   </div>
                 </div>
                 <div class="dice-key-bar">
-                  <span class="dk-item"><b>2d6:</b> 2 ×0.5 · 6–8 ×1 · 9–10 ×1.25 · <b class="is-crit">11–12 CRIT</b></span>
+                  <span class="dk-item"><b>2d6:</b> 11–12 <b class="is-crit">CRIT</b></span>
                   <span class="dk-sep">·</span>
                   <span class="dk-item"><b>Match</b> −1E</span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item"><b>Drag→DISC:</b> Pitch +1⚡+1🃏</span>
+                  <span class="dk-item"><b>DISC:</b> Pitch +1⚡+1🃏</span>
                   <span class="dk-sep">·</span>
                   <span class="dk-item"><b>📌</b> Keep 1</span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item is-crit"><b>First to 3★ KOs</b></span>
+                  <span class="dk-item is-crit"><b>First to 3★</b></span>
                 </div>
               </div>
 
@@ -436,8 +436,8 @@
         host.innerHTML = `
           <div class="bcp-empty">
             <div class="bcp-empty-icon">🃏</div>
-            <h4>Hover or Tap Any Card</h4>
-            <p>Inspect full uncropped anime artwork, live HP &amp; statuses, every kit slot description, and attached gear right here during battle.</p>
+            <h4>Card Details</h4>
+            <p>Hover or tap a card to inspect.</p>
           </div>
         `;
         return;
@@ -477,10 +477,10 @@
         sig = `item:${card.id}:${side}:${cost}`;
         statsHtml = `<div class="bcp-item-chips">${chips.join('')}</div>`;
         bodyHtml = `
-          <div class="bcp-item-tip">⚙ <strong>Upgrade Card:</strong> Drag onto any Ally on the board to permanently boost stats${grantSlot ? ' &amp; grant a kit slot' : ''}!</div>
+          <div class="bcp-item-tip">⚙ Drag onto an Ally to upgrade.</div>
           ${grantSlot ? `
             <div class="bcp-kit-list">
-              <div class="bcp-sec-label">Grants Kit Slot (or Overclock +8/+12 on 4/4)</div>
+              <div class="bcp-sec-label">Bonus Slot (+8/+12 if full)</div>
               <div class="bcp-kit-card tone-${grantSlot.tone}">
                 <div class="bcp-kit-head">
                   <span class="ability-trigger">+${grantSlot.kind}</span>
@@ -549,7 +549,7 @@
 
         bodyHtml = `
           <div class="bcp-kit-list">
-            <div class="bcp-sec-label">Kit Abilities (${kitIds.length}/4 Slots)${weakAff ? ` · 1.5× weak to ${weakAff.label}` : ''}</div>
+            <div class="bcp-sec-label">Kit (${kitIds.length}/4)${weakAff ? ` · Weak to ${weakAff.label}` : ''}</div>
             ${kitHtml}
           </div>
           ${gearHtml}
@@ -567,7 +567,7 @@
             <img class="bcp-art-img" src="${artUrl}" alt="${card.name}" />
             <span class="bcp-side-badge is-${side}">${sideLabel}</span>
             <span class="bcp-cost-badge">⚡${cost}E</span>
-            <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Full View 🔍</button>
+            <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Inspect</button>
           </div>
           <div class="bcp-content">
             <div class="bcp-badges">
@@ -756,7 +756,7 @@
       const logBody = this.container.querySelector('#battleLogBody');
       if (logBody) logBody.innerHTML = '';
 
-      this._setCallout('READY', '10v10 Deck Duel', 'Press Start Battle to begin!', '');
+      this._setCallout('READY', '10v10 Duel', 'Press Start Battle', '');
       this._renderBoardAndHand();
 
       const mat = this.container.querySelector('#playmat');
@@ -779,7 +779,7 @@
             <span class="ready-vs">VS</span>
             <span class="ready-arch-chip is-foe"><span>${foeArch.icon}</span> ${meta.deckLabel}</span>
           </div>
-          <p class="ready-subcopy">Manual Battle Mode · Auto unlocks after battle animation starts</p>
+          <p class="ready-subcopy">10v10 Duel · First to 3★ KOs</p>
           <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
         </div>
       `;
@@ -1126,7 +1126,7 @@
       this.activeTurnKey = null;
       this.playerSlots.forEach(u => u && u.clearTempBuffs());
 
-      this._showPhaseBanner(`TURN ${this.roundNum}`, 'Play · Pitch 1× (DISC) · Pin 1 (📌)', 'turn', 580, sid);
+      this._showPhaseBanner(`TURN ${this.roundNum}`, 'Your Turn', 'turn', 580, sid);
 
       const fate = CE.rollFateEnergyDie();
       this.fateDie = fate.die;
@@ -1169,7 +1169,7 @@
       this._setCallout(
         `TURN ${this.roundNum}`,
         `Fate d6=${fate.die} → ⚡${this.energy} Energy`,
-        prevHandLen > 0 ? `Kept your 📌 pinned card + drew ${drawRes.drawn}!` : 'Drag to S1–S3, drag to DISC to Pitch (+1⚡+1🃏), or 📌 Pin 1!',
+        prevHandLen > 0 ? `Kept 📌 card + drew ${drawRes.drawn}` : 'Play cards, Pitch to DISC, or Clash.',
         fate.bonus > 0 ? 'crit' : ''
       );
       this._log(`— Turn ${this.roundNum}: Fate d6=${fate.die} → ⚡${this.energy}, Hand=${this.hand.length} —`, 'info');
@@ -1271,7 +1271,7 @@
         }
 
         this._log(`♻ Pitched ${card.name} → +1⚡ Energy & Drew +${dr.drawn}!`, 'info');
-        this._setCallout('PITCHED!', `${card.name} → +1⚡ & +${dr.drawn} Draw`, 'Keep chaining or hit Clash! ⚔', 'init');
+        this._setCallout('PITCHED!', `${card.name} → +1⚡ & +${dr.drawn} Draw`, 'Continue or Clash.', 'init');
       } finally {
         this.actionBusy = false;
         this._syncModeHUD();
@@ -1287,7 +1287,7 @@
         const eOrb = this.container.querySelector('#energyOrb');
         if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
         this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
-        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit Clash! ⚔ to battle!' : 'Drag a card to DISC to Pitch +1⚡!', 'fumble');
+        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit Clash! ⚔' : 'Pitch to DISC for +1⚡', 'fumble');
         return;
       }
 
@@ -1455,7 +1455,7 @@
         this._setCallout(
           this.stormCount >= 3 ? `STORM ×${this.stormCount}!` : isComboCast ? 'COMBO CAST!' : playEv.name.toUpperCase(),
           `${card.name}${isComboCast ? '' : ` → S${deployIdx + 1}`}: ${playEv.detail}`,
-          this.energy > 0 ? 'Play another card, Pitch (DISC), or Clash! ⚔' : 'Hit Clash! ⚔ to resolve combat!',
+          this.energy > 0 ? 'Play another card or Clash.' : 'Ready to Clash.',
           this.stormCount >= 3 ? 'crit' : 'ability'
         );
 
@@ -1476,7 +1476,7 @@
         const eOrb = this.container.querySelector('#energyOrb');
         if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
         this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
-        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit Clash! ⚔ to battle!' : 'Drag a card to DISC to Pitch +1⚡!', 'fumble');
+        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit Clash! ⚔' : 'Pitch to DISC for +1⚡', 'fumble');
         return;
       }
 
@@ -1497,7 +1497,7 @@
         }
       }
       if (tIdx < 0) {
-        this._setCallout('NO ALLY', 'Deploy a Fighter first!', 'Item upgrades attach onto a living ally card.', 'fumble');
+        this._setCallout('NO ALLY', 'Deploy a fighter first', '', 'fumble');
         return;
       }
 
@@ -2029,7 +2029,7 @@
               this._setCallout(
                 this.pinnedHandKey ? 'PINNED 📌' : 'UNPINNED',
                 this.pinnedHandKey ? `Holding ${card.name} for next turn!` : `${card.name} will flush to DISC.`,
-                'You can keep 1 card across end-of-turn discard.',
+                this.pinnedHandKey ? 'Kept for next turn.' : 'Discards at turn end.',
                 this.pinnedHandKey ? 'init' : ''
               );
             } : null,
@@ -2178,7 +2178,7 @@
             }
             halo = document.createElement('div');
             halo.className = 'combo-drop-halo is-item-halo';
-            halo.textContent = `⚙ DROP ON AN ALLY CARD TO UPGRADE`;
+            halo.textContent = `⚙ DROP ON ALLY`;
             mat.appendChild(halo);
           } else {
             const boardFull = this.playerSlots.every(u => u && u.hp > 0);
@@ -2688,7 +2688,7 @@
         this.app.state.stardust += 25;
         this.app.saveState();
         this.app.updateHeaderHUD();
-        rewardLine = '+25 Consolation Dust · Pitch dead cards & chain Catalyst/Entrench!';
+        rewardLine = '+25 Dust';
       } else {
         rewardLine = `Defeated ${this.meta.deckLabel}!`;
       }

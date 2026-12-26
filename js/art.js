@@ -88,7 +88,7 @@
    */
   function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);
-    const alt = `${artKey} anime illustration`;
+    const alt = `${artKey} illustration`;
     const plateCls = plate && plate !== 'std' ? `plate-${plate}` : '';
 
     if (!fullArt) {
@@ -139,7 +139,7 @@
         <circle cx="28" cy="308" r="3.5"/><circle cx="212" cy="308" r="3.5"/>
       </g>
       <text x="120" y="64" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="14" letter-spacing="3" fill="#F0D488" font-weight="600">POCKET ARENA</text>
-      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">ANIME EDITION • 168</text>
+      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">SERIES I • 168</text>
     </svg>`;
   }
 

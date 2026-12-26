@@ -350,7 +350,7 @@
           <div class="chip-row arch-filter-row">${archChips}</div>
 
           <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
-          <p class="binder-swipe-tip">Tap owned card to add/remove (6+ Fighters, max 4 ⚙ Items) · Tap <strong>i</strong> to equip permanent <strong>Gear Upgrades</strong> on any Fighter!</p>
+          <p class="binder-swipe-tip">Tap to edit deck · Tap <strong>i</strong> for details &amp; gear</p>
         </section>
       `;
 
@@ -404,7 +404,7 @@
       this._binderTurnDir = 0;
 
       if (slice.length === 0) {
-        grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter yet — open packs!</div>';
+        grid.innerHTML = '<div class="empty-binder-msg">No cards found.</div>';
       } else {
         slice.forEach((card, cardIdx) => {
           const isItem = card.cardType === 'item';
@@ -594,7 +594,7 @@
 
         const quickEquipHtml = owned && deckFighters.length ? `
           <div class="inspect-equip-section">
-            <h4>Quick-Equip to Deck Fighter (${equippedOnFighters.length ? 'Equipped' : 'Unassigned'})</h4>
+            <h4>Equip to Fighter</h4>
             <div class="equip-picker-row">
               ${deckFighters.map(f => {
                 const isHere = s.equippedItems[f.id] === card.id;
@@ -613,7 +613,7 @@
           <div class="inspect-stat-grid">${effectsRows.join('')}<div><span>Upgrade Value</span><strong>+${cp} CP</strong></div></div>
           ${grantSlot ? `
             <div class="inspect-section">
-              <h4>Grants Extra Kit Slot (Or Overclock +8 ATK / +12 HP on 4/4!)</h4>
+              <h4>Bonus Slot (+8 ATK / +12 HP if full)</h4>
               <div class="inspect-ability-card tone-${grantSlot.tone}">
                 <div class="ability-head">
                   <span class="ability-trigger">+${grantSlot.kind}</span>
@@ -634,13 +634,12 @@
           const slId = kitIds[slotIdx];
           const sl = slId ? CE.KIT_SLOTS[slId] : null;
           if (!sl) {
-            const req = slotIdx === 2 ? 'Uncommon (◊◊)+ or Gear' : 'EX+ or Gear Upgrade';
             return `<div class="inspect-ability-card is-empty-kit-slot">
               <div class="ability-head">
                 <span class="ability-trigger">SLOT ${slotIdx + 1}</span>
                 <strong>Empty Slot</strong>
               </div>
-              <p>Unlocked on ${req}.</p>
+              <p>Unlocks via rarity or gear.</p>
             </div>`;
           }
           const fromGear = eqItem && eqItem.upgrade && eqItem.upgrade.grantSlotId === slId && !(card.kit || []).includes(slId);
@@ -657,8 +656,8 @@
         const equipWorkshopHtml = owned ? `
           <div class="inspect-equip-section">
             <div class="equip-sec-head">
-              <h4>⚙ Equipped Gear (${eqItem ? '1/1' : '0/1'})</h4>
-              ${eqItem ? `<button class="btn btn-ghost btn-sm" id="unequipItemBtn" type="button">Unequip ${eqItem.icon}</button>` : '<span class="equip-hint">Tap an item below to permanently boost this card!</span>'}
+              <h4>⚙ Gear</h4>
+              ${eqItem ? `<button class="btn btn-ghost btn-sm" id="unequipItemBtn" type="button">Unequip ${eqItem.icon}</button>` : '<span class="equip-hint">Tap an item to equip</span>'}
             </div>
             <div class="equip-picker-row">
               ${ownedItems.map(it => {
@@ -684,7 +683,7 @@
             <div><span>Speed</span><strong>${stats.spd}</strong></div>
           </div>
           <div class="inspect-section">
-            <h4>4-Slot Kit (${kitIds.length}/4 Filled) · ${arch.pitch}</h4>
+            <h4>Kit (${kitIds.length}/4)</h4>
             <div class="inspect-kit-grid">${slotCardsHtml}</div>
           </div>
           ${equipWorkshopHtml}
@@ -697,7 +696,7 @@
             <div class="inspect-visual-host" id="inspectVisualHost"></div>
             <div class="inspect-art-toggle-row">
               <button class="btn btn-ghost btn-sm inspect-art-toggle-btn" id="toggleFullArtBtn" type="button">
-                ${this._inspectFullArtMode ? '🃏 Show Card Frame' : '🖼️ View Full Art'}
+                ${this._inspectFullArtMode ? '🃏 Card' : '🖼️ Full Art'}
               </button>
             </div>
           </div>
@@ -713,7 +712,7 @@
             <p class="inspect-flavor">“${card.flavor}”</p>
             ${middleHtml}
             <div class="inspect-actions">
-              <span class="owned-note">${owned ? `Owned ×${count}${isItem ? ' · Put in Deck or Equip to Fighter!' : ` · Flair ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}`}` : `Uncollected · ${rar.craftCost} pts to craft`}</span>
+              <span class="owned-note">${owned ? `Owned ×${count}${isItem ? '' : ` · ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}`}` : `${rar.craftCost} pts to craft`}</span>
               <div class="inspect-btn-row">
                 <button class="pager-btn" id="inspPrevBtn" type="button" aria-label="Previous card">‹</button>
                 ${canFlair ? `<button class="btn btn-gold btn-sm" id="ascendFlairBtn">Flair +4%</button>` : ''}
@@ -736,7 +735,7 @@
         if (!visualHost) return;
         visualHost.innerHTML = '';
         if (toggleBtn) {
-          toggleBtn.textContent = this._inspectFullArtMode ? '🃏 Show Card Frame' : '🖼️ View Full Art';
+          toggleBtn.textContent = this._inspectFullArtMode ? '🃏 Card' : '🖼️ Full Art';
         }
         if (this._inspectFullArtMode) {
           const frame = document.createElement('div');
@@ -746,7 +745,7 @@
             <img class="raw-full-art-img" src="${fullArtUrl}" alt="${card.name}" />
             <div class="raw-art-caption">
               <strong>${card.name}</strong>
-              <span>${rar.symbol} ${rar.label} · Click art to return to card</span>
+              <span>${rar.symbol} ${rar.label}</span>
             </div>
           `;
           frame.addEventListener('click', (e) => {
@@ -765,7 +764,7 @@
           }
           const artTapTarget = inspCardEl.querySelector('.card-art-window, .card-full-art-spacer');
           if (artTapTarget) {
-            artTapTarget.title = 'Click artwork for full uncropped view';
+            artTapTarget.title = 'View full art';
             artTapTarget.addEventListener('click', (e) => {
               e.stopPropagation();
               SFX.playClick();
@@ -892,7 +891,7 @@
 
       const rangeMap = { 1: 'Slots 1–3', 2: '01–40 (40%)', 3: '41–68 (28%)', 4: '69–86 (18%)', 5: '87–96 (10%)', 6: '97–100 (4%)' };
       const ratesHtml = `
-        <p class="odds-note">Every pack rolls <strong>d100</strong> for Slot 5 (<strong>99–100 = 2% God Pack</strong>) and <strong>d6</strong> for Slot 4 (<strong>5–6 = ⚙ Item Upgrade!</strong>). EX guarantee every 5 packs, ★/👑 every 10. Current pity: EX <strong>${s.pityEx}/5</strong>, ★/👑 <strong>${s.pityStar}/10</strong>.</p>
+        <p class="odds-note">Slot 5: <strong>d100</strong> (99–100 God Pack) · Slot 4: <strong>d6</strong> (5–6 Gear). Pity: EX <strong>${s.pityEx}/5</strong> · ★/👑 <strong>${s.pityStar}/10</strong>.</p>
         <table class="odds-table">
           <thead><tr><th>Rarity</th><th>Scale</th><th>d100 Roll</th><th>Dust</th></tr></thead>
           <tbody>${[6,5,4,3,2,1].map(t => {
@@ -903,7 +902,7 @@
       `;
 
       const craftHtml = `
-        <p class="odds-note">Balance: <strong>${s.packPoints} Pack Points</strong> (+15 per pack opened). Includes all 156 Anime Fighters &amp; 12 ⚙ Item Upgrades.</p>
+        <p class="odds-note"><strong>${s.packPoints} Pack Points</strong> (+15/pack)</p>
         <div class="craft-list">${CD.ALL_CARDS.slice().sort((a,b) => (b.cardType === 'item' ? 1 : 0) - (a.cardType === 'item' ? 1 : 0) || b.rarityTier - a.rarityTier).map(c => {
           const rar = CD.RARITIES[c.rarityTier];
           const owned = (s.collection[c.id] || 0) > 0;
@@ -926,7 +925,7 @@
         </div>
         <div class="drawer-body">${view === 'rates' ? ratesHtml : craftHtml}</div>
         <div class="drawer-foot">
-          <span class="mono">Pocket Arena · 156 Anime Fighters + 12 Gear Upgrades</span>
+          <span class="mono">Pocket Arena · 168 Cards</span>
           <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
         </div>
       `;

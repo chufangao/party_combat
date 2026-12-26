@@ -239,7 +239,7 @@
         if (grantSlot) {
           kitsHtml = `
             <div class="bcp-kit-list">
-              <div class="bcp-sec-label">Grants Kit Slot (or +8/+12 on 4/4)</div>
+              <div class="bcp-sec-label">Bonus Slot (+8/+12 if full)</div>
               <div class="bcp-kit-card tone-${grantSlot.tone}">
                 <div class="bcp-kit-head">
                   <span class="ability-trigger">+${grantSlot.kind}</span>
@@ -263,7 +263,7 @@
         const kitIds = (card.kit || ['atk_strike', 'play_war_cry']).slice();
         kitsHtml = `
           <div class="bcp-kit-list">
-            <div class="bcp-sec-label">4-Slot Kit (${kitIds.length}/4) · ${cp} CP</div>
+            <div class="bcp-sec-label">Kit (${kitIds.length}/4) · ${cp} CP</div>
             ${kitIds.map(slId => {
               const sl = CE.KIT_SLOTS[slId];
               if (!sl) return '';
@@ -306,7 +306,7 @@
         ${pull.isGodPack ? `<div class="god-pack-banner">✦ GOD PACK (d100=${pull.godRoll}) ✦</div>` : ''}
         <div class="reveal-top-meta">
           <span class="rev-count">${this.revealIndex + 1} / ${pull.items.length}</span>
-          <span class="swipe-hint">${item.revealed ? 'Swipe or tap for next →' : 'Tap to flip · Swipe to skip'}</span>
+          <span class="swipe-hint">${item.revealed ? 'Tap for next →' : 'Tap to flip'}</span>
         </div>
 
         <div class="reveal-desktop-wrap">
@@ -395,7 +395,7 @@
             setTimeout(() => burst.remove(), 560);
           }
           const hint = el.querySelector('.swipe-hint');
-          if (hint) hint.textContent = remaining > 1 ? 'Swipe or tap for next →' : 'Tap for Summary →';
+          if (hint) hint.textContent = remaining > 1 ? 'Tap for next →' : 'Summary →';
         } else {
           advance(-1);
         }

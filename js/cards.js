@@ -205,7 +205,7 @@
     ['Abyssal Oni Lord 👑', 'oni', 6, 'infernal', 'std', 'abyss', [128,46,12,11], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Crowned in lacquer crimson above roaring volcanic waves.'],
     ['Leviathan Sovereign 👑', 'serpent', 6, 'draconic', 'std', 'crown', [124,45,13,13], ['Jade Fang','Draco Tempest'], 'dragon_breath', 'Commands every tide between the moon and coastal torii.'],
     ['Valkyrie Empress 👑', 'valkyrie', 6, 'radiant', 'std', 'abyss', [124,44,14,13], ['Radiant Spark','Holy Lance'], 'divine_aegis', 'Holds the brass sun halo high above frosted mountain peaks.'],
-    ['Starbound Demigod 👑', 'demigod', 6, 'arcane', 'aizuri', 'iron', [122,44,13,14], ['Arcane Bolt','Crown Judgment'], 'mirror_mask', 'A Prussian-blue edition of the pocket pantheon ruler.'],
+    ['Starbound Demigod 👑', 'demigod', 6, 'arcane', 'aizuri', 'iron', [122,44,13,14], ['Arcane Bolt','Crown Judgment'], 'mirror_mask', 'Prussian-blue aspect of the pocket pantheon.'],
     ['Crimson Sovereign 👑', 'eclipse', 6, 'infernal', 'benizuri', 'abyss', [122,47,12,13], ['Ember Claw','Eclipse Ruin'], 'eclipse_drain', 'Where lacquer shadow swallows daylight, every die lands six.'],
   ];
 
@@ -367,7 +367,7 @@
       plate: 'std', packTags: ['abyss'],
       upgrade: { atk: 10, grantSlotId: 'trg_wildfire' },
       shortEffect: '+10 ATK · +Wildfire',
-      flavor: 'One bite gives your breath its own dramatic anime fireball cutscene.',
+      flavor: 'One bite turns your breath into a fireball.',
     },
     {
       id: 'i_006', setNum: 'UPG 06/12', cardType: 'item', icon: '🍵',
@@ -511,20 +511,20 @@
   // ---------- 3 Booster Packs ----------
   const PACK_TYPES = [
     {
-      id: 'iron', name: 'Iron & Arcana', subtitle: 'Edition I • Goofy Blades, Mages & Gear',
-      description: 'Clumsy Wizards, Deadpan Samurai, Fox Tricksters & Battle Ramen gear!',
+      id: 'iron', name: 'Iron & Arcana', subtitle: 'Blades, Mages & Gear',
+      description: 'Swords, spells & battle gear.',
       featuredCardId: 'c_024',
       palette: { bg: '#203F36', accent: '#D5B15B', trim: '#E8DEC7', ink: '#FBF9F4' },
     },
     {
-      id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Edition II • Idols, Demons & Oni',
-      description: 'Clumsy Angels, Chuuni Demons, Sneezing Phoenixes & Eclipse Empress 👑!',
+      id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Angels, Demons & Oni',
+      description: 'Celestials, demons & eclipse.',
       featuredCardId: 'c_020',
       palette: { bg: '#5B1E28', accent: '#E0BA62', trim: '#F4E9D6', ink: '#FBF9F4' },
     },
     {
-      id: 'crown', name: 'Primordial Crown', subtitle: 'Edition III • Dragons, Titans & Dice',
-      description: 'Smug Dragon Girls, Mountain Maidens, Loaded Dice & Crown Goddess 👑!',
+      id: 'crown', name: 'Primordial Crown', subtitle: 'Dragons, Titans & Dice',
+      description: 'Dragons, titans & crown rares.',
       featuredCardId: 'c_025',
       palette: { bg: '#1F2329', accent: '#E4BA4E', trim: '#F5E8C3', ink: '#FBF9F4' },
     },

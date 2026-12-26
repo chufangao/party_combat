@@ -1,9 +1,8 @@
 /* =================================================================
-   Pocket Arena — Card DOM Renderer (4-Slot Kit Edition)
+   Pocket Arena — Card DOM Renderer (Unified Energy Moves v22)
    Variants: 'grid' | 'slot' | 'hand' | 'inspect' | 'mini'
-   Supports 3D tilt, foil shaders, Energy Cost Gems, Resonance
-   discount glow, Retain Pin button, numeric status chips (⛨/☠/🔥/VULN),
-   delayed HP damage trail, and 4-slot Kit Rack highlights.
+   Every move displays its Energy cost (⚡1 / ⚡2) and target/effect.
+   Zero Resonance discount clutter, zero Pin buttons, zero Combo Cast tags.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -49,7 +48,7 @@
   }
 
   function renderKitPips(kitLen) {
-    let html = '<span class="kit-pips" title="' + kitLen + ' / 4 Kit Slots Filled">';
+    let html = '<span class="kit-pips" title="' + kitLen + ' Moves">';
     for (let i = 0; i < 4; i++) {
       html += `<span class="kit-pip ${i < kitLen ? 'is-filled' : ''}"></span>`;
     }
@@ -57,11 +56,21 @@
     return html;
   }
 
-  function _kindTag(kind) {
-    if (kind === 'ATK') return 'ATK';
-    if (kind === 'PLAY') return 'PLAY';
-    if (kind === 'TRIGGER') return 'TRG';
-    return 'ULT';
+  function _moveCostTag(sl) {
+    const c = (sl && sl.cost) ? sl.cost : 1;
+    return `⚡${c}`;
+  }
+
+  function _renderSlotChipHtml(sl, entity = null) {
+    const used = Boolean(entity && Array.isArray(entity.usedMoveIds) && entity.usedMoveIds.includes(sl.id));
+    const tgtLabel = sl.targetType === 'ally' ? 'Ally' : 'Enemy';
+    return `
+      <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone} ${used ? 'is-move-used' : ''}" data-slot-id="${sl.id}" data-target-type="${sl.targetType || 'enemy'}" title="⚡${sl.cost || 1} · ${sl.name} (Target: ${tgtLabel}) — ${sl.full}">
+        <span class="sk-cost">⚡${sl.cost || 1}</span>
+        <span class="sk-ico">${sl.icon}</span>
+        <span class="sk-lbl">${sl.chip || sl.name.split(' ')[0]}</span>
+      </span>
+    `;
   }
 
   function createCardElement(card, options = {}) {
@@ -76,12 +85,9 @@
       tilt = (variant === 'grid' || variant === 'inspect') && !locked,
       onClick = null,
       onInspect = null,
-      onPinToggle = null,
-      pinned = false,
       entity = null,
       effectiveCost = null,
       baseCost = null,
-      discounted = false,
       playable = true,
       selected = false,
       equippedItem = null,
@@ -123,7 +129,7 @@
           return baseKit;
         })();
     const kitObjs = kitIds.map(id => CE.KIT_SLOTS[id]).filter(Boolean);
-    const playSlot = kitObjs.find(s => s.kind === 'PLAY') || CE.KIT_SLOTS.play_war_cry;
+    const atkSlot = kitObjs[0] || CE.KIT_SLOTS.atk_strike;
     const bCost = baseCost !== null ? baseCost : CE.getBaseCost(card);
     const eCost = effectiveCost !== null ? effectiveCost : bCost;
 
@@ -139,7 +145,6 @@
       inDeck ? 'is-in-deck' : '',
       faceDown ? 'is-face-down' : '',
       variant === 'hand' && !playable ? 'is-unplayable' : '',
-      variant === 'hand' && pinned ? 'is-pinned' : '',
       selected ? 'is-selected-hand' : '',
       eqItem ? 'has-equipped-item' : '',
     ].filter(Boolean).join(' ');
@@ -196,7 +201,7 @@
       } else if (variant === 'hand') {
         innerBody = `
           <div class="card-header">
-            <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''} ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="${discounted ? `Match Icon −1⚡ (base ⚡${bCost})` : 'Gear Energy Cost'}">⚡${eCost}${discounted ? '<small class="cost-save">−1</small>' : ''}</span>
+            <span class="hand-cost-gem ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="Play Energy Cost">⚡${eCost}</span>
             <span class="item-banner-tag is-sm">GEAR</span>
             <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 11)}</span>
           </div>
@@ -204,15 +209,15 @@
           <div class="hand-card-name">${card.icon || '⚙'} ${card.name}</div>
           <div class="hand-item-effect">${card.shortEffect || 'Upgrade Ally'}</div>
           ${blockedReason === 'no-ally'
-            ? `<div class="hand-onplay is-blocked-tip" title="Deploy a Fighter to S1–S3 first to equip Gear."><span>⚙</span> <strong>NEED ALLY</strong></div>`
-            : `<div class="hand-onplay tone-gold" title="Tap or drag onto any ally to equip."><span>⚙</span> <strong>EQUIP ALLY</strong></div>`
+            ? `<div class="hand-onplay is-blocked-tip" title="Drag a Fighter to S1–S3 first to attach Gear."><span>⚙</span> <strong>NEED ALLY</strong></div>`
+            : `<div class="hand-onplay tone-gold" title="Drag onto an Ally in S1–S3 (⚡${eCost})."><span>⚙</span> <strong>DRAG TO ALLY</strong></div>`
           }
         `;
       } else {
         innerBody = `
           <div class="card-header">
             <div class="card-title-group">
-              <span class="cost-badge-inline is-item-cost" title="Gear Energy Cost">⚡${bCost}</span>
+              <span class="cost-badge-inline is-item-cost" title="Play Energy Cost">⚡${bCost}</span>
               <span class="card-name">${card.icon || '⚙'} ${card.name}</span>
             </div>
             <span class="item-banner-tag">GEAR</span>
@@ -222,14 +227,14 @@
           <div class="kit-rack item-kit-rack">
             ${grantSlot ? `
               <div class="kit-slot-row kind-${grantSlot.kind.toLowerCase()} tone-${grantSlot.tone}" title="${grantSlot.full}">
-                <span class="ks-kind">+${_kindTag(grantSlot.kind)}</span>
+                <span class="ks-kind">+${_moveCostTag(grantSlot)}</span>
                 <strong class="ks-name">${grantSlot.icon} ${grantSlot.name}</strong>
                 <span class="ks-short">${grantSlot.short}</span>
               </div>
             ` : `
-              <div class="kit-slot-row kind-play tone-gold">
-                <span class="ks-kind">BUFF</span>
-                <strong class="ks-name">${card.icon || '⚙'} Permanent Boost</strong>
+              <div class="kit-slot-row kind-skill tone-gold">
+                <span class="ks-kind">GEAR</span>
+                <strong class="ks-name">${card.icon || '⚙'} Stat Upgrade</strong>
                 <span class="ks-short">${card.shortEffect}</span>
               </div>
             `}
@@ -251,9 +256,12 @@
         <div class="mini-cp-row"><span class="card-rarity-sigil">${rarity.symbol}</span></div>
       `;
     } else if (variant === 'hand') {
+      const statusPill = boardFull
+        ? `<div class="hand-onplay is-blocked-tip" title="All 3 lanes are full."><span>⛨</span> <strong>LANES FULL</strong></div>`
+        : `<div class="hand-onplay tone-${atkSlot.tone}" title="Drag to S1–S3 (⚡${eCost}) · ${kitObjs.length} Moves"><span>${atkSlot.icon}</span> <strong>${kitObjs.length} MOVES</strong></div>`;
       innerBody = `
         <div class="card-header">
-          <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''} ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="${discounted ? `Match Icon −1⚡ (base ⚡${bCost})` : 'Energy Cost'}">⚡${eCost}${discounted ? '<small class="cost-save">−1</small>' : ''}</span>
+          <span class="hand-cost-gem ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="Play Cost: ⚡${eCost}">⚡${eCost}</span>
           ${renderKitPips(kitObjs.length)}
           <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 12)}</span>
         </div>
@@ -263,19 +271,11 @@
           <span><b>${stats.atk}</b> ATK</span>
           <span><b>${stats.hp}</b> HP</span>
         </div>
-        ${boardFull && playable
-          ? `<div class="hand-onplay is-combo-cast tone-${playSlot.tone}" title="Combo Cast (${playSlot.name}): ${playSlot.full}"><span>✦</span> <strong>CAST: ${playSlot.short}</strong></div>`
-          : `<div class="hand-onplay tone-${playSlot.tone}" title="On Play (${playSlot.name}): ${playSlot.full}"><span>${playSlot.icon}</span> <strong>${playSlot.short}</strong></div>`
-        }
+        ${statusPill}
       `;
     } else if (variant === 'slot') {
       const pct = Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100));
-      const kitStripHtml = kitObjs.map(sl => `
-        <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
-          <span class="sk-ico">${sl.icon}</span>
-          <span class="sk-lbl">${sl.chip || sl.name.split(' ')[0]}</span>
-        </span>
-      `).join('');
+      const kitStripHtml = kitObjs.map(sl => _renderSlotChipHtml(sl, entity)).join('');
       const gearHtml = (entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length)
         ? entity.attachedItems.map(it => `<span class="slot-gear-chip" style="border-color:${it.color || '#C79A24'}" title="${it.name}: ${it.shortEffect || 'Upgrade'}">${it.icon || '⚙'}</span>`).join('')
         : '';
@@ -293,7 +293,7 @@
           ${flairHtml}
           <div class="slot-gear-bar" data-role="gear-bar" ${gearHtml ? '' : 'hidden'}>${gearHtml}</div>
           <div class="art-status-stack">
-            <span class="shield-chip" data-role="shield-chip" title="Shield: blocks incoming damage (decays 30% at round end unless Barricade)" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
+            <span class="shield-chip" data-role="shield-chip" title="Shield: blocks incoming damage" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
             <span class="poison-chip" data-role="poison-chip" title="Poison: deals ${stats.poison * 3} HP at turn start (pierces Shield)" ${stats.poison > 0 ? '' : 'hidden'}>☠${stats.poison}</span>
             <span class="burn-chip" data-role="burn-chip" title="Burn: deals ${stats.burn * 3} DMG at round end, then −2 Burn" ${stats.burn > 0 ? '' : 'hidden'}>🔥${stats.burn}</span>
             <span class="vuln-chip" data-role="vuln-chip" title="Vulnerable: takes +40% DMG (${stats.vulnerable}t left)" ${stats.vulnerable > 0 ? '' : 'hidden'}>VULN ${stats.vulnerable}</span>
@@ -316,10 +316,10 @@
         <div class="slot-kit-strip" data-role="kit-strip">${kitStripHtml}</div>
       `;
     } else {
-      // 'grid' or 'inspect' — crisp 4-Slot Kit Rack!
+      // 'grid' or 'inspect' — crisp Active Moves Rack with Energy Cost badges!
       const rackRows = kitObjs.map(sl => `
         <div class="kit-slot-row kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.full}">
-          <span class="ks-kind">${_kindTag(sl.kind)}</span>
+          <span class="ks-kind">${_moveCostTag(sl)}</span>
           <strong class="ks-name">${sl.icon} ${sl.name}</strong>
           <span class="ks-short">${sl.short}</span>
         </div>
@@ -328,7 +328,7 @@
       innerBody = `
         <div class="card-header">
           <div class="card-title-group">
-            <span class="cost-badge-inline" title="Deploy Energy Cost">⚡${bCost}</span>
+            <span class="cost-badge-inline" title="Play Energy Cost">⚡${bCost}</span>
             <span class="card-name">${card.name}</span>
             ${rarity.tier === 4 ? '<span class="card-ex-tag">EX</span>' : ''}
           </div>
@@ -374,20 +374,11 @@
       <div class="tcg-card-face tcg-card-back">${Art.renderCardBackSVG(`${uid}_bk`)}</div>
     ` : '';
 
-    const pinBtnHtml = (variant === 'hand' && typeof onPinToggle === 'function')
-      ? `<button class="hand-pin-btn ${pinned ? 'is-active' : ''}" type="button" title="${pinned ? 'Unpin (will flush at end of turn)' : 'Pin 1 card to keep for next turn'}" aria-label="Pin card">📌</button>`
-      : '';
-    const keptTagHtml = (variant === 'hand' && pinned)
-      ? '<span class="hand-kept-tag" title="Kept for next turn">KEPT</span>'
-      : '';
-
     wrap.innerHTML = `
       <div class="tcg-card-inner">${faceFront}${faceBack}</div>
       ${isNew ? '<span class="card-badge badge-new">NEW</span>' : ''}
       ${inDeck ? '<span class="card-badge badge-deck">DECK</span>' : ''}
       ${(count !== null && count > 1 && variant === 'grid') ? `<span class="card-badge badge-count">×${count}</span>` : ''}
-      ${pinBtnHtml}
-      ${keptTagHtml}
       ${onInspect ? '<button class="card-inspect-btn" type="button" aria-label="Inspect card">i</button>' : ''}
     `;
 
@@ -397,20 +388,6 @@
         e.stopPropagation();
         onInspect(card, wrap, e);
       });
-    }
-    if (onPinToggle) {
-      const pbtn = wrap.querySelector('.hand-pin-btn');
-      if (pbtn) {
-        const stop = (e) => { e.stopPropagation(); };
-        pbtn.addEventListener('pointerdown', stop);
-        pbtn.addEventListener('mousedown', stop);
-        pbtn.addEventListener('pointerup', stop);
-        pbtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onPinToggle(card, wrap, e);
-        });
-      }
     }
     if (tilt) attachTiltHandlers(wrap);
     if (typeof onClick === 'function') {
@@ -507,18 +484,15 @@
 
     const kitStrip = cardEl.querySelector('[data-role="kit-strip"]');
     if (kitStrip && Array.isArray(entity.kit)) {
-      const nextKitSig = entity.kit.join('|');
+      const usedSig = Array.isArray(entity.usedMoveIds) ? entity.usedMoveIds.join(',') : '';
+      const nextKitSig = `${entity.kit.join('|')}::${usedSig}`;
       if (kitStrip.dataset.sig !== nextKitSig) {
         kitStrip.dataset.sig = nextKitSig;
         kitStrip.innerHTML = entity.kit
           .map(id => CE.KIT_SLOTS[id])
           .filter(Boolean)
-          .map(sl => `
-            <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
-              <span class="sk-ico">${sl.icon}</span>
-              <span class="sk-lbl">${sl.chip || sl.name.split(' ')[0]}</span>
-            </span>
-          `).join('');
+          .map(sl => _renderSlotChipHtml(sl, entity))
+          .join('');
       }
     }
 
@@ -545,7 +519,6 @@
     setTimeout(() => banner.remove(), 1000);
   }
 
-  // Backwards-compatible alias
   function triggerAbilityHighlight(cardEl, opts = {}) {
     return triggerSlotHighlight(cardEl, opts);
   }

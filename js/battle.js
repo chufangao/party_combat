@@ -1,10 +1,14 @@
 /* =================================================================
-   Pocket Arena — 10v10 Deck Duel Controller (4-Slot Kit Edition)
-   - Symmetric 10-card player deck vs 10-card opponent deck
-   - Real hand cycling: Pin 1 card, Pitch 1×/turn (+1⚡+1🃏), Flush rest
-   - Drag-to-Lane (S1–S3), Drag-to-Center Combo Cast, Drag-to-DISC Pitch
-   - First to 3★ KOs (Prize Stars) or empty enemy board + deck wins!
-   - Full rigid-body zero-distortion animations for BOTH sides
+   Pocket Arena — Simplified Drag-Only 10v10 Duel Controller (v22)
+   ONE Unified Mechanic:
+   1. Spend Energy (⚡) by CLICK-AND-DRAGGING cards from Hand onto S1–S3
+      (Fighters onto empty lanes, Gear onto living Allies).
+   2. Click any Ally on board to open its Move Tray, choose an Ability
+      (⚡1–⚡2), and CLICK-AND-DRAG that ability onto its target!
+   3. Hit End Turn → Opponent spends its ⚡ on plays & moves.
+      First to 3★ KOs wins.
+   Zero Auto Mode, zero tap-to-auto-play, zero free on-play blasts,
+   zero Pitch, zero Combo Cast, zero Pin, zero Resonance discounts.
    ================================================================= */
 (function (global) {
   'use strict';
@@ -28,15 +32,13 @@
       this.selectedStageId = CD.CAMPAIGN_STAGES[0].id;
       this.selectedClassicId = CD.CLASSIC_MATCHUPS[0].id;
       this.speedIdx = 0;
-      this.autoPlay = false;
       this.battleStarted = false;
-      this._autoLoopRunning = false;
       this.logOpen = false;
       this.sideTab = 'preview'; // 'preview' | 'log'
       this._previewTarget = null;
       this._previewSig = '';
       this.sessionId = 0;
-      this.phase = 'idle'; // 'ready' | 'enemy' | 'player' | 'clash' | 'ended'
+      this.phase = 'idle'; // 'ready' | 'player' | 'enemy' | 'ended'
 
       // Symmetric 10-card duel state
       this.enemySlots = [null, null, null];
@@ -45,15 +47,20 @@
       this.hand = [];
       this.handKeys = [];
       this.discardPile = [];
-      this.pinnedHandKey = null;
       this.selectedHandKey = null;
-      this._emptyClashWarnedTurn = -1;
+
+      // Active Move Tray & Drag-Targeting State
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
+      this._dragMoveState = null; // { actorSlotIdx, slotId, targetType }
       this._activeDragCleanup = null;
+
+      this._emptyClashWarnedTurn = -1;
+      this._unusedEnergyWarnedTurn = -1;
       this._tutorialStep = null;
-      this.pitchUsedTurn = false;
-      this.energy = 3;
-      this.maxEnergy = 3;
-      this.bonusEnergyNextTurn = 0;
+
+      this.energy = 4;
+      this.maxEnergy = 4;
       this.stormCount = 0;
       this.fateDie = 6;
       this.playerPrizes = 0;
@@ -61,8 +68,7 @@
       this.enemyDrawPile = [];
       this.enemyHand = [];
       this.enemyDiscardPile = [];
-      this.enemyEnergy = 3;
-      this.enemyBonusEnergyNextTurn = 0;
+      this.enemyEnergy = 4;
       this.enemyStormCount = 0;
       this.enemyPrizes = 0;
 
@@ -79,14 +85,11 @@
       this.actionBusy = false;
       this.turnOrderMap = {};
       this.activeTurnKey = null;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
-      this._unattackedWarnedTurn = -1;
       this.meta = null;
     }
 
     _freshTelemetry() {
-      return { peakPoison: 0, peakShield: 0, peakBurn: 0, peakStorm: 0, pitchesUsed: 0, comboCastsUsed: 0, upgradesApplied: 0 };
+      return { peakPoison: 0, peakShield: 0, peakBurn: 0, peakStorm: 0, upgradesApplied: 0 };
     }
 
     _recordTelemetry() {
@@ -118,15 +121,14 @@
       this.sessionId++;
       this.phase = 'idle';
       this.battleStarted = false;
-      this.autoPlay = false;
-      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.selectedHandKey = null;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
+      this._dragMoveState = null;
       this._tutorialStep = null;
       this._emptyClashWarnedTurn = -1;
-      this._unattackedWarnedTurn = -1;
+      this._unusedEnergyWarnedTurn = -1;
       this.activeArrow = null;
       this.hoverArrow = null;
       this.vfxSlashes = [];
@@ -140,17 +142,14 @@
       if (this.vfxRaf) { cancelAnimationFrame(this.vfxRaf); this.vfxRaf = null; }
       if (this.container) {
         const mat = this.container.querySelector('#playmat');
-        if (mat) {
-          delete mat.dataset.phase;
-          delete mat.dataset.controlMode;
-        }
-        const hab = this.container.querySelector('#handActionBar');
-        if (hab) hab.hidden = true;
+        if (mat) delete mat.dataset.phase;
+        const tray = this.container.querySelector('#allyMoveTray');
+        if (tray) { tray.hidden = true; tray.innerHTML = ''; }
         const tut = this.container.querySelector('#tutCoachBar');
         if (tut) tut.hidden = true;
-        this.container.querySelectorAll('.battle-ready-overlay, .flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout, .ally-ready-badge, .target-dmg-badge').forEach(el => el.remove());
-        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over, .is-tap-target, .is-hover-target, .is-ready-attacker, .is-selected-attacker, .is-acted-ally, .is-attack-target, .is-drag-target-hot, .tut-spotlight, .is-ready-pulse, .anim-nudge-card').forEach(el => {
-          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over', 'is-tap-target', 'is-hover-target', 'is-ready-attacker', 'is-selected-attacker', 'is-acted-ally', 'is-attack-target', 'is-drag-target-hot', 'tut-spotlight', 'is-ready-pulse', 'anim-nudge-card');
+        this.container.querySelectorAll('.battle-ready-overlay, .flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .dragging-move-ghost, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout, .ally-ready-badge, .target-dmg-badge').forEach(el => el.remove());
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-equip-target, .is-equip-over, .is-hover-target, .is-ready-attacker, .is-selected-attacker, .is-acted-ally, .is-attack-target, .is-ally-move-target, .is-drag-target-hot, .tut-spotlight, .is-ready-pulse, .anim-nudge-card').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-equip-target', 'is-equip-over', 'is-hover-target', 'is-ready-attacker', 'is-selected-attacker', 'is-acted-ally', 'is-attack-target', 'is-ally-move-target', 'is-drag-target-hot', 'tut-spotlight', 'is-ready-pulse', 'anim-nudge-card');
         });
       }
     }
@@ -226,11 +225,10 @@
             </div>
 
             <div class="battle-controls">
-              <span class="battle-mode-pill" id="battleModePill" data-state="ready">READY · MANUAL</span>
-              <button class="btn btn-sm btn-ghost" id="autoToggleBtn" type="button" disabled title="Start battle first to manually enable Auto mode">Auto: OFF</button>
+              <span class="battle-mode-pill" id="battleModePill" data-state="ready">READY</span>
               <button class="btn btn-ghost btn-sm" id="battleSpeedBtn">${SPEEDS[this.speedIdx].label}</button>
               <button class="btn btn-ghost btn-sm" id="battleLogToggle">${this.logOpen ? 'Hide Log' : 'Log'}</button>
-              <button class="btn btn-ghost btn-sm" id="battleRestartBtn" type="button" title="Reset duel to Ready screen">↻</button>
+              <button class="btn btn-ghost btn-sm" id="battleRestartBtn" type="button" title="Reset duel">↻</button>
             </div>
           </div>
 
@@ -241,7 +239,7 @@
               <span class="mat-corner tl"></span><span class="mat-corner tr"></span>
               <span class="mat-corner bl"></span><span class="mat-corner br"></span>
 
-              <!-- Compact Opponent 10-Card Deck Strip + Prize Score -->
+              <!-- Opponent Deck Strip + Prize Score -->
               <div class="enemy-dock" id="enemyDock">
                 <div class="pile-badge is-enemy-pile" id="enemyDrawBadge" title="Opponent Draw Pile"><span>FOE</span><strong id="enemyDrawCount">10</strong></div>
                 <div class="enemy-hand-fan" id="enemyHandFan"></div>
@@ -258,14 +256,13 @@
                 ${[0, 1, 2].map(i => `<div class="board-slot enemy-slot" id="enemySlot${i}" data-slot="${i}"></div>`).join('')}
               </div>
 
-              <!-- Center Clash / Energy / Storm / Dice / Action Bar -->
+              <!-- Center Energy / Callout / Dice / End Turn Bar -->
               <div class="clash-wrap">
                 <div class="sts-center-bar">
                   <div class="sts-energy-group">
-                    <div class="energy-orb" id="energyOrb" title="Turn Energy: 3⚡ base (+1⚡ on Fate d6 5–6) · Pitch +1⚡">
-                      <span class="e-bolt">⚡</span><strong id="energyVal">3/3</strong>
+                    <div class="energy-orb" id="energyOrb" title="Turn Energy: Spend ⚡ to drag cards onto lanes and drag abilities onto targets!">
+                      <span class="e-bolt">⚡</span><strong id="energyVal">4/4</strong>
                     </div>
-                    <span class="combo-chip" id="comboChip" hidden>STORM ×0</span>
                   </div>
 
                   <div class="callout-pill sts-callout" id="calloutPill">
@@ -273,18 +270,18 @@
                       <span class="roll-type-tag" id="rollTypeTag">TURN 1</span>
                       <span class="callout-main" id="calloutMain">10v10 Duel</span>
                     </div>
-                    <span class="callout-sub" id="calloutSub">Play cards, Attack with allies, then End Turn.</span>
+                    <span class="callout-sub" id="calloutSub">Drag cards to lanes, then open allies to drag abilities!</span>
                   </div>
 
                   <div class="sts-right-actions">
-                    <div class="dice-tray compact-dice" id="diceTray" title="2d6 Attack: 2=×0.5 · 3–5=×0.8 · 6–8=×1.0 · 9–10=×1.25 · 11–12=×1.5 CRIT | Fate d6: 1–4=3⚡ · 5–6=4⚡">
+                    <div class="dice-tray compact-dice" id="diceTray" title="2d6 Attack: 2=×0.5 · 3–5=×0.8 · 6–8=×1.0 · 9–10=×1.25 · 11–12=×1.5 CRIT | Fate d6: 1–4=4⚡ · 5–6=5⚡">
                       <div class="die-slot" id="diceVisualSlot">${Art.renderDieFaceSVG(6, 26)}${Art.renderDieFaceSVG(5, 26)}</div>
                       <div class="dice-readout"><span class="dice-formula" id="diceFormula">2d6</span><strong class="dice-total" id="diceTotal">—</strong></div>
                     </div>
                     <button class="btn btn-primary clash-btn" id="clashBtn" type="button">End Turn →</button>
                   </div>
                 </div>
-                <div class="turn-hint-strip" id="turnHintStrip">Play cards with ⚡ · Tap your glowing fighters to Attack · First to 3★ KOs wins</div>
+                <div class="turn-hint-strip" id="turnHintStrip">Drag a card to S1–S3 (⚡) · Click an ally to drag an Ability (⚡) onto a target</div>
               </div>
 
               <!-- Player 3-Slot Row -->
@@ -292,13 +289,12 @@
                 ${[0, 1, 2].map(i => `<div class="board-slot player-slot" id="playerSlot${i}" data-slot="${i}"></div>`).join('')}
               </div>
 
-              <!-- Fanned Player Hand Tray -->
+              <!-- Fanned Player Hand Tray + Floating Ally Move Tray -->
               <div class="hand-dock" id="handDock">
-                <!-- Selected Hand Card / Attacker Quick Action Bar -->
-                <div class="hand-action-bar" id="handActionBar" hidden></div>
+                <div class="ally-move-tray" id="allyMoveTray" hidden></div>
                 <div class="pile-badge" id="drawPileBadge" title="Draw Pile"><span>DRAW</span><strong id="drawCount">10</strong></div>
                 <div class="hand-fan" id="handFan"></div>
-                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile — Drag or tap a card here to Pitch (+1⚡ & Draw +1) once/turn"><span>DISC</span><strong id="discardCount">0</strong><em class="pitch-drop-lbl" id="pitchDropLbl">PITCH</em></div>
+                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile"><span>DISC</span><strong id="discardCount">0</strong></div>
               </div>
             </div>
 
@@ -330,24 +326,6 @@
         onRight: () => this._cycleMatch(-1),
       });
 
-      container.querySelector('#autoToggleBtn').addEventListener('click', () => {
-        if (!this.battleStarted || (this.phase !== 'player' && this.phase !== 'enemy' && this.phase !== 'clash')) return;
-        SFX.playClick();
-        this.autoPlay = !this.autoPlay;
-        if (this.autoPlay) {
-          this.selectedHandKey = null;
-          this.selectedAttackerSlot = null;
-          this._renderHandActionBar();
-          if (this._tutorialStep !== null) this._endTutorial(true);
-        }
-        this._syncModeHUD();
-        const pill = container.querySelector('#battleModePill');
-        if (pill) this._pulseEl(pill, 'anim-chip-pop', 300);
-        if (this.autoPlay && this.phase === 'player' && !this._autoLoopRunning) {
-          this._runAutoPlayerTurn();
-        }
-      });
-
       container.querySelector('#battleSpeedBtn').addEventListener('click', () => {
         SFX.playClick();
         this.speedIdx = (this.speedIdx + 1) % SPEEDS.length;
@@ -358,9 +336,7 @@
         btn.addEventListener('click', () => {
           SFX.playClick();
           this.sideTab = btn.dataset.bspTab === 'log' ? 'log' : 'preview';
-          if (window.innerWidth < 1024 && this.sideTab === 'log') {
-            this.logOpen = true;
-          }
+          if (window.innerWidth < 1024 && this.sideTab === 'log') this.logOpen = true;
           this._syncSidePanelTab();
         });
       });
@@ -390,88 +366,49 @@
         this.prepareEncounter();
       });
 
-      // Tap-to-deploy / tap-to-equip on player slots when a hand card is selected
-      [0, 1, 2].forEach(slotIdx => {
-        const slotEl = container.querySelector(`#playerSlot${slotIdx}`);
-        if (!slotEl) return;
-        slotEl.addEventListener('click', (e) => {
-          if (this.phase !== 'player' || this.actionBusy || this.autoPlay || !this.selectedHandKey) return;
-          const hIdx = this.handKeys.indexOf(this.selectedHandKey);
-          if (hIdx < 0) return;
-          const card = this.hand[hIdx];
-          if (!card) return;
-          const isItem = card.cardType === 'item';
-          const u = this.playerSlots[slotIdx];
-          const isOccupied = Boolean(u && u.hp > 0);
-          if (isItem && isOccupied && (u.attachedItems || []).length < 3) {
-            e.stopPropagation();
-            this._equipItemToSlot(hIdx, slotIdx);
-          } else if (!isItem && !isOccupied) {
-            e.stopPropagation();
-            this._playHandCardToSlot(hIdx, slotIdx);
-          }
-        });
-      });
-
-      // Tap DISC badge or Pitch chip to pitch currently selected hand card
-      const tryPitchSelected = () => {
-        if (this.phase !== 'player' || this.actionBusy || this.autoPlay || this.pitchUsedTurn) return;
-        if (!this.selectedHandKey) {
-          this._setCallout('PITCH', 'Select or drag a card to DISC', '1×/turn: +1⚡ Energy & Draw +1 card.', 'init');
-          return;
-        }
-        const hIdx = this.handKeys.indexOf(this.selectedHandKey);
-        if (hIdx >= 0) this._pitchHandCard(hIdx);
-      };
-      const discBadgeClick = container.querySelector('#discardPileBadge');
-      if (discBadgeClick) discBadgeClick.addEventListener('click', tryPitchSelected);
-
       container.querySelector('#clashBtn').addEventListener('click', () => {
-        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
-        // Guard against accidentally ending turn with 0 fighters on board
+        if (this.phase !== 'player' || this.actionBusy) return;
         const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
-        const hasPlayableFighter = this.hand.some(c => c.cardType !== 'item' && CE.getEffectiveCost(c, this.playerSlots) <= this.energy);
-        const canPitchToDig = !this.pitchUsedTurn && this.hand.length > 0;
-        if (!hasBoardFighter && (hasPlayableFighter || canPitchToDig) && this._emptyClashWarnedTurn !== this.roundNum) {
+        const hasPlayableFighter = this.hand.some(c => c && c.cardType !== 'item' && CE.getBaseCost(c) <= this.energy);
+        if (!hasBoardFighter && hasPlayableFighter && this._emptyClashWarnedTurn !== this.roundNum) {
           this._emptyClashWarnedTurn = this.roundNum;
           SFX.playClick();
           const fan = container.querySelector('#handFan');
           if (fan) {
             fan.querySelectorAll('.variant-hand').forEach((el, i) => {
               const c = this.hand[i];
-              if (c && c.cardType !== 'item' && CE.getEffectiveCost(c, this.playerSlots) <= this.energy) {
+              if (c && c.cardType !== 'item' && CE.getBaseCost(c) <= this.energy) {
                 this._pulseEl(el, 'anim-nudge-card', 500);
               }
             });
           }
           const s0 = container.querySelector('#playerSlot0 .empty-board-slot');
           if (s0) this._pulseEl(s0, 'is-drop-preview', 900);
-          this._setCallout('PLAY A FIGHTER!', 'Tap or drag a card to S1–S3 first!', 'Or tap End Turn again to pass.', 'fumble');
+          this._setCallout('DRAG A FIGHTER!', 'Drag a fighter from hand onto S1–S3 first!', 'Or tap End Turn again to pass.', 'fumble');
           return;
         }
-        // Guard against accidentally ending turn while fighters can still attack
-        const hasLivingEnemy = this.enemySlots.some(u => u && u.hp > 0);
-        const readySlots = [0, 1, 2].filter(i => this.playerSlots[i] && this.playerSlots[i].hp > 0 && !this.playerSlots[i].hasAttacked);
-        if (readySlots.length > 0 && hasLivingEnemy && this._unattackedWarnedTurn !== this.roundNum) {
-          this._unattackedWarnedTurn = this.roundNum;
+
+        // Gentle 1-tap reminder if allies still have affordable moves left
+        const readyAllies = [0, 1, 2].filter(i => this._allyHasAffordableMove(this.playerSlots[i]));
+        if (readyAllies.length > 0 && this._unusedEnergyWarnedTurn !== this.roundNum) {
+          this._unusedEnergyWarnedTurn = this.roundNum;
           SFX.playClick();
-          readySlots.forEach(i => {
+          readyAllies.forEach(i => {
             const cEl = this._getSlotCardEl('player', i);
             if (cEl) this._pulseEl(cEl, 'anim-nudge-card', 500);
           });
           this._setCallout(
-            'FIGHTERS READY!',
-            `${readySlots.length} ally can still attack!`,
-            'Tap a glowing ally to attack, or tap End Turn again.',
+            `⚡${this.energy} ENERGY LEFT`,
+            'Click an ally to choose & drag an Ability!',
+            'Or click End Turn → again to finish your turn.',
             'init'
           );
           return;
         }
+
         SFX.playClick();
         if (this._tutorialStep !== null) this._endTutorial(true);
-        this.selectedHandKey = null;
-        this.selectedAttackerSlot = null;
-        this._renderHandActionBar();
+        this._closeMoveTray(false);
         this.endPlayerTurn();
       });
 
@@ -479,6 +416,26 @@
       this._renderCardPreview(null);
       this._resizeCanvas();
       this.prepareEncounter();
+    }
+
+    _allyHasAffordableMove(ent) {
+      if (!ent || ent.hp <= 0) return false;
+      const hasEnemy = this.enemySlots.some(f => f && f.hp > 0);
+      const hasAlly = this.playerSlots.some(u => u && u.hp > 0);
+      const used = ent.usedMoveIds || [];
+      return (ent.kit || []).some(id => {
+        if (used.includes(id)) return false;
+        const sl = CE.KIT_SLOTS[id];
+        if (!sl) return false;
+        if ((sl.cost || 1) > this.energy) return false;
+        return sl.targetType === 'ally' ? hasAlly : hasEnemy;
+      });
+    }
+
+    _allyHasAnyUnusedMove(ent) {
+      if (!ent || ent.hp <= 0) return false;
+      const used = ent.usedMoveIds || [];
+      return (ent.kit || []).some(id => CE.KIT_SLOTS[id] && !used.includes(id));
     }
 
     _syncSidePanelTab() {
@@ -499,11 +456,9 @@
       if (logPane) logPane.classList.toggle('is-active', showLogTab);
       if (clearBtn) clearBtn.hidden = !showLogTab;
       if (logBtn) {
-        if (isDesktop) {
-          logBtn.textContent = showLogTab ? 'Card Details' : 'Log';
-        } else {
-          logBtn.textContent = this.logOpen ? 'Hide Log' : 'Log';
-        }
+        logBtn.textContent = isDesktop
+          ? (showLogTab ? 'Card Details' : 'Log')
+          : (this.logOpen ? 'Hide Log' : 'Log');
       }
     }
 
@@ -542,7 +497,7 @@
           <div class="bcp-empty">
             <div class="bcp-empty-icon">🃏</div>
             <h4>Card Details</h4>
-            <p>Hover or tap a card to inspect.</p>
+            <p>Hover or click a card to inspect its moves &amp; costs.</p>
           </div>
         `;
         return;
@@ -562,7 +517,7 @@
       const attachedList = entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length
         ? entity.attachedItems
         : (preEqItem ? [preEqItem] : []);
-      const cost = CE.getEffectiveCost(card, side === 'enemy' ? this.enemySlots : this.playerSlots);
+      const cost = CE.getBaseCost(card);
 
       let statsHtml = '';
       let bodyHtml = '';
@@ -582,13 +537,13 @@
         sig = `item:${card.id}:${side}:${cost}`;
         statsHtml = `<div class="bcp-item-chips">${chips.join('')}</div>`;
         bodyHtml = `
-          <div class="bcp-item-tip">⚙ Drag onto an Ally to upgrade.</div>
+          <div class="bcp-item-tip">⚙ Drag onto an Ally on board (⚡${cost}).</div>
           ${grantSlot ? `
             <div class="bcp-kit-list">
-              <div class="bcp-sec-label">Bonus Slot (+8/+12 if full)</div>
+              <div class="bcp-sec-label">Grants Move (+8/+12 if full)</div>
               <div class="bcp-kit-card tone-${grantSlot.tone}">
                 <div class="bcp-kit-head">
-                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <span class="ability-trigger">⚡${grantSlot.cost || 1} · ${grantSlot.targetType === 'ally' ? 'ALLY' : 'ENEMY'}</span>
                   <strong>${grantSlot.icon} ${grantSlot.name}</strong>
                 </div>
                 <p>${grantSlot.full}</p>
@@ -613,18 +568,10 @@
         if (!entity && preEqItem && preEqItem.upgrade && preEqItem.upgrade.grantSlotId && kitIds.length < 4 && !kitIds.includes(preEqItem.upgrade.grantSlotId)) {
           kitIds.push(preEqItem.upgrade.grantSlotId);
         }
+        const usedIds = (entity && Array.isArray(entity.usedMoveIds)) ? entity.usedMoveIds : [];
+        const allySlotIdx = (side === 'player' && entity) ? this.playerSlots.indexOf(entity) : -1;
 
-        const mySlots = side === 'enemy' ? this.enemySlots : this.playerSlots;
-        const foeSlots = side === 'enemy' ? this.playerSlots : this.enemySlots;
-        const myIdx = entity ? mySlots.indexOf(entity) : -1;
-        const tIdx = (entity && myIdx >= 0 && (side === 'player' || side === 'enemy')) ? CE.pickTargetSlot(myIdx, foeSlots) : -1;
-        const targetEnt = tIdx >= 0 ? foeSlots[tIdx] : null;
-        const tWeak = Boolean(targetEnt && CE.isSuperEffective(entity.affinity, targetEnt.affinity));
-        const targetNoteHtml = targetEnt
-          ? `<div class="bcp-target-note">🎯 Attacks S${tIdx + 1} (${targetEnt.name})${tWeak ? ' · <b>WEAK ×1.5</b>' : ''}${targetEnt.vulnerable > 0 ? ' · <b>VULN ×1.4</b>' : ''}</div>`
-          : '';
-
-        sig = `${entity ? entity.uid : card.id}:${side}:${curHp}/${maxHp}:${atk}:${def}:${spd}:${shield}:${poison}:${burn}:${vuln}:${kitIds.join(',')}:${attachedList.map(i => i.id).join(',')}:${targetEnt ? `${targetEnt.uid}:${targetEnt.hp}:${targetEnt.vulnerable}` : ''}`;
+        sig = `${entity ? entity.uid : card.id}:${side}:${this.phase}:${this.energy}:${this.activeMoveSlotId || ''}:${curHp}/${maxHp}:${atk}:${def}:${spd}:${shield}:${poison}:${burn}:${vuln}:${kitIds.join(',')}:${usedIds.join(',')}:${attachedList.map(i => i.id).join(',')}`;
         const statusChips = [];
         if (shield > 0) statusChips.push(`<span class="bcp-status is-shield">⛨ ${shield} Shield</span>`);
         if (poison > 0) statusChips.push(`<span class="bcp-status is-poison">☠ ${poison} Poison (${poison * 3}/turn)</span>`);
@@ -639,19 +586,26 @@
             <div><span>SPD</span><strong>${spd}</strong></div>
           </div>
           ${statusChips.length ? `<div class="bcp-status-row">${statusChips.join('')}</div>` : ''}
-          ${targetNoteHtml}
         `;
 
-        const kitHtml = kitIds.map((slId, idx) => {
+        const canUseFromSide = side === 'player' && allySlotIdx >= 0 && this.phase === 'player' && !this.actionBusy;
+        const kitHtml = kitIds.map((slId) => {
           const sl = CE.KIT_SLOTS[slId];
           if (!sl) return '';
+          const mCost = sl.cost || 1;
+          const isUsed = usedIds.includes(slId);
+          const canAfford = this.energy >= mCost;
+          const targetLabel = sl.targetType === 'ally' ? 'Target: Ally' : 'Target: Enemy';
+          const isCurrent = allySlotIdx === this.openMoveAllySlot && this.activeMoveSlotId === slId;
+          const draggable = canUseFromSide && !isUsed && canAfford;
           return `
-            <div class="bcp-kit-card tone-${sl.tone}">
+            <div class="bcp-kit-card tone-${sl.tone} ${draggable ? 'is-draggable-bcp-move' : ''} ${isCurrent ? 'is-selected-move' : ''} ${isUsed ? 'is-used-move' : ''}" data-bcp-move="${slId}" data-ally-slot="${allySlotIdx}">
               <div class="bcp-kit-head">
-                <span class="ability-trigger">${sl.kind}</span>
+                <span class="ability-trigger">⚡${mCost} · ${sl.targetType === 'ally' ? 'ALLY' : 'ENEMY'}</span>
                 <strong>${sl.icon} ${sl.name}</strong>
+                ${canUseFromSide ? `<span class="bcp-move-state">${isUsed ? '✓ USED' : !canAfford ? `Need ⚡${mCost}` : `DRAG →`}</span>` : ''}
               </div>
-              <p>${sl.full}</p>
+              <p>${sl.full} <em>(${targetLabel})</em></p>
             </div>
           `;
         }).join('');
@@ -665,7 +619,7 @@
 
         bodyHtml = `
           <div class="bcp-kit-list">
-            <div class="bcp-sec-label">Kit (${kitIds.length}/4)${weakAff ? ` · Weak to ${weakAff.label}` : ''}</div>
+            <div class="bcp-sec-label">Moves (${kitIds.length}/4)${weakAff ? ` · Weak to ${weakAff.label}` : ''}${canUseFromSide ? ' · Drag onto Target' : ''}</div>
             ${kitHtml}
           </div>
           ${gearHtml}
@@ -682,7 +636,7 @@
           <div class="bcp-art-stage ${isFullArt ? 'is-full-art' : ''}" id="bcpArtStage" title="Click to open Full Card Inspector">
             <img class="bcp-art-img" src="${artUrl}" alt="${card.name}" />
             <span class="bcp-side-badge is-${side}">${sideLabel}</span>
-            <span class="bcp-cost-badge">⚡${cost}</span>
+            <span class="bcp-cost-badge" title="Play Cost">⚡${cost}</span>
             <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Inspect</button>
           </div>
           <div class="bcp-content">
@@ -708,6 +662,15 @@
       const openBtn = host.querySelector('#bcpOpenInspectBtn');
       if (artStage) artStage.addEventListener('click', openFull);
       if (openBtn) openBtn.addEventListener('click', openFull);
+
+      // Allow dragging abilities directly from the Card Details pane too!
+      host.querySelectorAll('[data-bcp-move]').forEach(rowEl => {
+        const sIdx = parseInt(rowEl.dataset.allySlot || '-1', 10);
+        const moveId = rowEl.dataset.bcpMove;
+        if (sIdx >= 0 && moveId) {
+          this._bindMoveChipDrag(rowEl, sIdx, moveId);
+        }
+      });
     }
 
     _resizeCanvas() {
@@ -754,55 +717,35 @@
 
     _syncModeHUD() {
       if (!this.container) return;
-      const autoBtn = this.container.querySelector('#autoToggleBtn');
       const pill = this.container.querySelector('#battleModePill');
       const mat = this.container.querySelector('#playmat');
       const clashBtn = this.container.querySelector('#clashBtn');
-      const isActivePhase = this.phase === 'enemy' || this.phase === 'player' || this.phase === 'clash';
-      const autoUnlocked = this.battleStarted && isActivePhase;
-
-      if (autoBtn) {
-        autoBtn.disabled = !autoUnlocked;
-        autoBtn.textContent = (autoUnlocked && this.autoPlay) ? 'Auto: ON' : 'Auto: OFF';
-        autoBtn.className = `btn btn-sm ${(autoUnlocked && this.autoPlay) ? 'btn-gold' : 'btn-ghost'}`;
-        autoBtn.title = !autoUnlocked
-          ? 'Start battle first to manually enable Auto mode'
-          : (this.autoPlay ? 'Switch back to Manual control' : 'Manually enable Auto battle AI');
-      }
 
       let state = 'ready';
-      let label = 'READY · MANUAL';
+      let label = 'READY';
       if (this.phase === 'ended') {
         state = 'ended';
         label = 'DUEL COMPLETE';
       } else if (this.phase === 'ready' || (!this.battleStarted && this.phase === 'idle')) {
         state = 'ready';
-        label = 'READY · MANUAL';
+        label = 'READY';
       } else if (!this.battleStarted) {
         state = 'enemy';
         label = 'STARTING…';
-      } else if (this.autoPlay) {
-        state = 'auto';
-        label = (this.phase === 'clash' || this.phase === 'enemy') ? 'AUTO · FOE TURN' : 'AUTO · PLAYING';
-      } else if (this.phase === 'clash') {
-        state = 'clash';
-        label = 'ENEMY ATTACK';
       } else if (this.phase === 'enemy') {
         state = 'enemy';
-        label = 'MANUAL · FOE TURN';
+        label = 'FOE TURN';
       } else if (this.phase === 'player') {
         state = 'player';
-        label = 'MANUAL · YOUR TURN';
+        label = `YOUR TURN · ⚡${this.energy}`;
       }
 
       if (pill) {
         pill.dataset.state = state;
         pill.textContent = label;
       }
-
       if (mat) {
         mat.dataset.phase = this.phase === 'idle' ? 'ready' : this.phase;
-        mat.dataset.controlMode = (autoUnlocked && this.autoPlay) ? 'auto' : 'manual';
       }
 
       if (clashBtn) {
@@ -815,15 +758,9 @@
         } else if (!this.battleStarted) {
           clashBtn.disabled = true;
           clashBtn.textContent = 'Starting…';
-        } else if (this.phase === 'clash') {
-          clashBtn.disabled = true;
-          clashBtn.textContent = 'Enemy Turn…';
         } else if (this.phase === 'enemy') {
           clashBtn.disabled = true;
           clashBtn.textContent = 'Foe Turn…';
-        } else if (this.autoPlay) {
-          clashBtn.disabled = true;
-          clashBtn.textContent = 'Auto Playing…';
         } else {
           clashBtn.disabled = this.actionBusy;
           clashBtn.textContent = 'End Turn →';
@@ -831,7 +768,7 @@
       }
     }
 
-    // Guarantee an empty board never gets stuck with an all-item / unaffordable hand
+    // Guarantee an empty board never gets stuck with an all-Gear / unaffordable hand
     _ensurePlayableFighterInHand(side) {
       const slots = side === 'player' ? this.playerSlots : this.enemySlots;
       const hand = side === 'player' ? this.hand : this.enemyHand;
@@ -840,7 +777,7 @@
       const energy = side === 'player' ? this.energy : this.enemyEnergy;
 
       if (slots.some(u => u && u.hp > 0)) return { rescued: false, added: 0 };
-      const hasPlayable = () => hand.some(c => c && c.cardType !== 'item' && CE.getEffectiveCost(c, slots) <= energy);
+      const hasPlayable = () => hand.some(c => c && c.cardType !== 'item' && CE.getBaseCost(c) <= energy);
       if (hasPlayable()) return { rescued: false, added: 0 };
 
       const pickLowestFighter = (pile) => {
@@ -849,11 +786,8 @@
         for (let i = 0; i < pile.length; i++) {
           const c = pile[i];
           if (!c || c.cardType === 'item') continue;
-          const cost = CE.getEffectiveCost(c, slots);
-          if (cost < bestCost) {
-            bestCost = cost;
-            bestIdx = i;
-          }
+          const cost = CE.getBaseCost(c);
+          if (cost < bestCost) { bestCost = cost; bestIdx = i; }
         }
         return bestIdx;
       };
@@ -869,14 +803,7 @@
       if (srcIdx >= 0) {
         const picked = srcPile.splice(srcIdx, 1)[0];
         if (hand.length >= 4) {
-          let repIdx = -1;
-          for (let i = hand.length - 1; i >= 0; i--) {
-            if (side !== 'player' || this.handKeys[i] !== this.pinnedHandKey) {
-              repIdx = i;
-              break;
-            }
-          }
-          if (repIdx < 0) repIdx = hand.length - 1;
+          const repIdx = hand.length - 1;
           const replaced = hand.splice(repIdx, 1)[0];
           if (replaced) srcPile.push(replaced);
           hand.splice(repIdx, 0, picked);
@@ -892,12 +819,9 @@
         }
       }
 
-      // Safety floor: if a fighter is in hand but costs more than energy on an empty board, bump energy
       let minFighterCost = 999;
       hand.forEach(c => {
-        if (c && c.cardType !== 'item') {
-          minFighterCost = Math.min(minFighterCost, CE.getEffectiveCost(c, slots));
-        }
+        if (c && c.cardType !== 'item') minFighterCost = Math.min(minFighterCost, CE.getBaseCost(c));
       });
       if (minFighterCost < 999 && minFighterCost > energy) {
         if (side === 'player') {
@@ -910,240 +834,346 @@
       return { rescued: true, added };
     }
 
-    _selectHandCard(handKey, explainIfBlocked = false) {
-      if (!handKey || !this.container) return;
-      const idx = this.handKeys.indexOf(handKey);
-      if (idx < 0) return;
-      const card = this.hand[idx];
-      if (!card) return;
-      const isItem = card.cardType === 'item';
-      const eCost = CE.getEffectiveCost(card, this.playerSlots);
-      const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
-
-      this.selectedHandKey = handKey;
-      this.selectedAttackerSlot = null;
+    // ---------- Open / Close Ally Move Tray (Go Into Card → Pick Ability + Drag onto Target) ----------
+    _openAllyMoveTray(slotIdx, preferredSlotId = null) {
+      if (this.phase !== 'player' || this.actionBusy) return;
+      const ent = this.playerSlots[slotIdx];
+      if (!ent || ent.hp <= 0) return;
       SFX.playClick();
+      this.selectedHandKey = null;
+
+      if (this.openMoveAllySlot === slotIdx && !preferredSlotId) {
+        this._closeMoveTray(true);
+        return;
+      }
+
+      this.openMoveAllySlot = slotIdx;
+      const used = ent.usedMoveIds || [];
+      let pickId = preferredSlotId;
+      if (!pickId || !CE.KIT_SLOTS[pickId]) {
+        // Default to first affordable unused move, or first unused move, or slot 0
+        pickId = (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy)
+          || (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id])
+          || (ent.kit && ent.kit[0])
+          || 'atk_strike';
+      }
+      this.activeMoveSlotId = pickId;
+
       if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
         this.sideTab = 'preview';
         this._syncSidePanelTab();
       }
-      this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
-      this._renderBoardAndHand();
-
-      if (explainIfBlocked) {
-        if (eCost > this.energy) {
-          const eOrb = this.container.querySelector('#energyOrb');
-          if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
-          this._spawnOrbFloat(`Need ⚡${eCost}`, 'spend');
-          this._setCallout(
-            'LOW ENERGY',
-            `Need ⚡${eCost} Energy (${this.energy} left)`,
-            this.pitchUsedTurn ? 'Attack with allies or hit End Turn →' : 'Pitch a card to DISC for +1⚡ & +1 Draw!',
-            'fumble'
-          );
-        } else if (!hasAllyTarget) {
-          const s0 = this.container.querySelector('#playerSlot0 .empty-board-slot');
-          if (s0) this._pulseEl(s0, 'is-drop-preview', 700);
-          this._setCallout('NO ALLY', 'Deploy a Fighter first!', 'Gear attaches onto a living ally in S1–S3.', 'fumble');
-        }
-      }
-    }
-
-    _selectAttackerSlot(slotIdx) {
-      if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
-      const ent = this.playerSlots[slotIdx];
-      if (!ent || ent.hp <= 0 || ent.hasAttacked) return;
-      const hasLivingEnemy = this.enemySlots.some(u => u && u.hp > 0);
-      if (!hasLivingEnemy) return;
-      SFX.playClick();
-      this.selectedHandKey = null;
-      this.selectedAttackerSlot = (this.selectedAttackerSlot === slotIdx) ? null : slotIdx;
-      if (this.selectedAttackerSlot !== null) {
-        if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
-          this.sideTab = 'preview';
-          this._syncSidePanelTab();
-        }
-        this._renderCardPreview(this._resolveCardForEntity(ent), ent, 'player');
+      this._renderCardPreview(this._resolveCardForEntity(ent), ent, 'player');
+      const sl = CE.KIT_SLOTS[pickId];
+      if (sl) {
         this._setCallout(
-          'PICK TARGET 🎯',
-          `${ent.name} ready to attack!`,
-          'Tap any glowing enemy card to strike.',
+          `${ent.name.toUpperCase()}`,
+          `Choose a Move (⚡) & Drag onto its ${sl.targetType === 'ally' ? 'Ally' : 'Enemy'} target!`,
+          `${sl.icon} ${sl.name} (⚡${sl.cost || 1}): ${sl.short}`,
           'init'
         );
       }
+      if (this._tutorialStep === 1) this._advanceTutorial('open-card');
       this._renderBoardAndHand();
     }
 
-    _renderHandActionBar() {
-      const bar = this.container && this.container.querySelector('#handActionBar');
-      if (!bar) return;
-
-      // Clear previous tap targets & matchup badges
-      this.container.querySelectorAll('#playerRow .board-slot.is-tap-target').forEach(el => el.classList.remove('is-tap-target'));
-      this._clearDeployMatchups();
-
-      if (this.phase === 'player' && !this.autoPlay && this.selectedAttackerSlot !== null) {
-        const ent = this.playerSlots[this.selectedAttackerSlot];
-        if (ent && ent.hp > 0 && !ent.hasAttacked && this.enemySlots.some(u => u && u.hp > 0)) {
-          const cardObj = this._resolveCardForEntity(ent);
-          bar.hidden = false;
-          bar.innerHTML = `
-            <div class="hab-info">
-              <strong>⚔ ${ent.name}</strong>
-              <span>Tap any glowing enemy to attack!</span>
-            </div>
-            <div class="hab-actions">
-              <button class="hab-btn" id="habInfoBtn" type="button" aria-label="Inspect card">i</button>
-              <button class="hab-btn" id="habCancelAtkBtn" type="button">× Cancel</button>
-            </div>
-          `;
-          const infoBtn = bar.querySelector('#habInfoBtn');
-          if (infoBtn && cardObj) {
-            infoBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              SFX.playClick();
-              this.app.openInspectModal(cardObj);
-            });
-          }
-          const cancelBtn = bar.querySelector('#habCancelAtkBtn');
-          if (cancelBtn) {
-            cancelBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              SFX.playClick();
-              this.selectedAttackerSlot = null;
-              this._renderBoardAndHand();
-            });
-          }
-          return;
-        }
-        this.selectedAttackerSlot = null;
+    _closeMoveTray(rerender = true) {
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
+      this._dragMoveState = null;
+      const tray = this.container && this.container.querySelector('#allyMoveTray');
+      if (tray) {
+        tray.hidden = true;
+        tray.innerHTML = '';
       }
+      if (rerender) this._renderBoardAndHand();
+    }
 
-      if (this.phase !== 'player' || this.autoPlay || !this.selectedHandKey) {
-        bar.hidden = true;
-        bar.innerHTML = '';
+    _renderAllyMoveTray() {
+      const tray = this.container && this.container.querySelector('#allyMoveTray');
+      if (!tray) return;
+      if (this.phase !== 'player' || this.openMoveAllySlot === null) {
+        tray.hidden = true;
+        tray.innerHTML = '';
         return;
       }
-      const idx = this.handKeys.indexOf(this.selectedHandKey);
-      if (idx < 0 || !this.hand[idx]) {
-        this.selectedHandKey = null;
-        bar.hidden = true;
-        bar.innerHTML = '';
+      const ent = this.playerSlots[this.openMoveAllySlot];
+      if (!ent || ent.hp <= 0) {
+        this.openMoveAllySlot = null;
+        this.activeMoveSlotId = null;
+        tray.hidden = true;
+        tray.innerHTML = '';
         return;
       }
 
-      const card = this.hand[idx];
-      const isItem = card.cardType === 'item';
-      const eCost = CE.getEffectiveCost(card, this.playerSlots);
-      const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
-      const lowEnergy = eCost > this.energy;
-      const playable = !lowEnergy && hasAllyTarget;
-      const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-      const boardFull = emptyIdx < 0;
-
-      // Highlight valid tap targets directly on board slots
-      if (playable) {
-        for (let i = 0; i < 3; i++) {
-          const u = this.playerSlots[i];
-          const isOccupied = Boolean(u && u.hp > 0);
-          const slotEl = this.container.querySelector(`#playerSlot${i}`);
-          if (!slotEl) continue;
-          if ((isItem && isOccupied && (u.attachedItems || []).length < 3) || (!isItem && !isOccupied)) {
-            slotEl.classList.add('is-tap-target');
-          }
-        }
-        if (!isItem && !boardFull) this._showDeployMatchups(card);
+      const cardObj = this._resolveCardForEntity(ent);
+      const used = ent.usedMoveIds || [];
+      const kitObjs = (ent.kit || []).map(id => CE.KIT_SLOTS[id]).filter(Boolean);
+      if (!this.activeMoveSlotId || !ent.kit.includes(this.activeMoveSlotId)) {
+        this.activeMoveSlotId = (kitObjs[0] && kitObjs[0].id) || null;
       }
+      const activeSlot = this.activeMoveSlotId ? CE.KIT_SLOTS[this.activeMoveSlotId] : null;
 
-      let subText = '';
-      let primaryLabel = '';
-      if (lowEnergy) {
-        subText = `Need ⚡${eCost} Energy (${this.energy} left)${this.pitchUsedTurn ? '' : ' · Pitch +1⚡'}`;
-      } else if (!hasAllyTarget) {
-        subText = 'Deploy a Fighter first to attach Gear!';
-      } else if (isItem) {
-        subText = `${card.shortEffect || 'Upgrade Ally'} · Tap an ally or button`;
-        primaryLabel = '⚙ Equip';
-      } else if (boardFull) {
-        const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
-        subText = `Board full → Combo Cast: ${playSlot ? playSlot.short : 'Effect'}`;
-        primaryLabel = '✦ Cast';
-      } else {
-        subText = `⚡${eCost} · Tap S${emptyIdx + 1} or button`;
-        primaryLabel = `⚔ Play S${emptyIdx + 1}`;
-      }
+      const movesHtml = kitObjs.map(sl => {
+        const mCost = sl.cost || 1;
+        const isUsed = used.includes(sl.id);
+        const lowE = mCost > this.energy;
+        const hasTarget = sl.targetType === 'ally'
+          ? this.playerSlots.some(u => u && u.hp > 0)
+          : this.enemySlots.some(f => f && f.hp > 0);
+        const canDrag = !isUsed && !lowE && hasTarget;
+        const isSel = this.activeMoveSlotId === sl.id;
+        const tgtTag = sl.targetType === 'ally' ? '→ ALLY' : '→ FOE';
+        const stateNote = isUsed ? '✓ USED' : lowE ? `NEED ⚡${mCost}` : !hasTarget ? 'NO TARGET' : `DRAG ${tgtTag}`;
+        return `
+          <div class="move-card-chip tone-${sl.tone} ${isSel ? 'is-selected' : ''} ${canDrag ? 'is-draggable' : 'is-disabled'} ${isUsed ? 'is-used' : ''}"
+               data-move-id="${sl.id}" title="${sl.full}">
+            <div class="mcc-top">
+              <span class="mcc-cost ${lowE && !isUsed ? 'is-short' : ''}">⚡${mCost}</span>
+              <strong class="mcc-name">${sl.icon} ${sl.name}</strong>
+              <span class="mcc-tgt is-${sl.targetType}">${stateNote}</span>
+            </div>
+            <div class="mcc-desc">${sl.short}</div>
+          </div>
+        `;
+      }).join('');
 
-      const isPinned = this.pinnedHandKey === this.selectedHandKey;
-      bar.hidden = false;
-      bar.innerHTML = `
-        <div class="hab-info ${playable ? '' : 'is-blocked'}">
-          <strong>${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</strong>
-          <span>${subText}</span>
+      tray.hidden = false;
+      tray.innerHTML = `
+        <div class="amt-head">
+          <div class="amt-title">
+            <span class="amt-lane">S${this.openMoveAllySlot + 1}</span>
+            <strong>${ent.name}</strong>
+            <span class="amt-hint">${activeSlot ? `Drag a move onto a glowing ${activeSlot.targetType === 'ally' ? 'Ally' : 'Enemy'}!` : 'Choose & drag a move'}</span>
+          </div>
+          <div class="amt-actions">
+            <button class="hab-btn" id="amtInspectBtn" type="button" title="Full Card Details">i</button>
+            <button class="hab-btn" id="amtCloseBtn" type="button" title="Close Move Tray">× Close</button>
+          </div>
         </div>
-        <div class="hab-actions">
-          ${playable ? `<button class="hab-btn ${isItem ? 'is-gold' : 'is-primary'}" id="habPlayBtn" type="button">${primaryLabel}</button>` : ''}
-          <button class="hab-btn ${isPinned ? 'is-gold' : ''}" id="habPinBtn" type="button" title="${isPinned ? 'Unpin card' : 'Keep this card for next turn'}">${isPinned ? '📌 Kept' : '📌 Pin'}</button>
-          ${!this.pitchUsedTurn ? `<button class="hab-btn is-pitch" id="habPitchBtn" type="button" title="Discard for +1 Energy & Draw +1">♻ Pitch</button>` : ''}
-          <button class="hab-btn" id="habInfoBtn" type="button" aria-label="Inspect card">i</button>
-          <button class="hab-btn" id="habCloseBtn" type="button" aria-label="Close">×</button>
-        </div>
+        <div class="amt-moves-grid">${movesHtml}</div>
       `;
 
-      const playBtn = bar.querySelector('#habPlayBtn');
-      if (playBtn) {
-        playBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (this.phase !== 'player' || this.actionBusy) return;
-          this.selectedHandKey = null;
-          this._renderHandActionBar();
-          if (isItem) this._equipItemToSlot(idx, -1);
-          else this._playHandCardToSlot(idx, emptyIdx, { forceComboCast: boardFull });
-        });
-      }
-      const pinBtn = bar.querySelector('#habPinBtn');
-      if (pinBtn) {
-        pinBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (this.phase !== 'player' || this.actionBusy) return;
-          SFX.playClick();
-          const hk = this.handKeys[idx];
-          this.pinnedHandKey = (this.pinnedHandKey === hk) ? null : hk;
-          if (this._tutorialStep === 2) this._advanceTutorial('pin');
-          this._renderBoardAndHand();
-          this._setCallout(
-            this.pinnedHandKey ? 'PINNED 📌' : 'UNPINNED',
-            this.pinnedHandKey ? `Holding ${card.name} for next turn!` : `${card.name} will flush to DISC.`,
-            this.pinnedHandKey ? 'Kept for next turn.' : 'Discards at turn end.',
-            this.pinnedHandKey ? 'init' : ''
-          );
-        });
-      }
-      const pitchBtn = bar.querySelector('#habPitchBtn');
-      if (pitchBtn) {
-        pitchBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (this.phase !== 'player' || this.actionBusy || this.pitchUsedTurn) return;
-          this.selectedHandKey = null;
-          this._renderHandActionBar();
-          this._pitchHandCard(idx);
-        });
-      }
-      const infoBtn = bar.querySelector('#habInfoBtn');
-      if (infoBtn) {
+      const infoBtn = tray.querySelector('#amtInspectBtn');
+      if (infoBtn && cardObj) {
         infoBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           SFX.playClick();
-          this.app.openInspectModal(card);
+          this.app.openInspectModal(cardObj);
         });
       }
-      const closeBtn = bar.querySelector('#habCloseBtn');
+      const closeBtn = tray.querySelector('#amtCloseBtn');
       if (closeBtn) {
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.selectedHandKey = null;
-          this._renderBoardAndHand();
+          SFX.playClick();
+          this._closeMoveTray(true);
         });
       }
+
+      const allyIdx = this.openMoveAllySlot;
+      tray.querySelectorAll('.move-card-chip').forEach(chipEl => {
+        const moveId = chipEl.dataset.moveId;
+        this._bindMoveChipDrag(chipEl, allyIdx, moveId);
+      });
+    }
+
+    // ---------- Bind Click-and-Drag on Any Ability Chip (Move Tray, Board Chip, or Side Panel) ----------
+    _bindMoveChipDrag(chipEl, allySlotIdx, slotId) {
+      if (!chipEl || !slotId) return;
+      const sl = CE.KIT_SLOTS[slotId];
+      if (!sl) return;
+
+      let active = false, dragging = false, pointerId = null, startX = 0, startY = 0;
+      let hitTargetIdx = -1;
+      let ghost = null;
+
+      const clearDragUi = () => {
+        this._dragMoveState = null;
+        this.activeArrow = null;
+        if (ghost) { ghost.remove(); ghost = null; }
+        if (this.container) {
+          this.container.querySelectorAll('.board-slot.is-drag-target-hot').forEach(el => el.classList.remove('is-drag-target-hot'));
+        }
+        if (!this.vfxRaf) this._tickVfx();
+      };
+
+      const forceAbort = () => {
+        if (!active) return;
+        active = false;
+        dragging = false;
+        cleanup();
+        clearDragUi();
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        if (this._activeDragCleanup === forceAbort) this._activeDragCleanup = null;
+      };
+
+      const onMove = (e) => {
+        if (!active || e.pointerId !== pointerId) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const actor = this.playerSlots[allySlotIdx];
+        if (!actor || actor.hp <= 0) { forceAbort(); return; }
+
+        if (!dragging) {
+          if (Math.hypot(dx, dy) < 8) return;
+          const used = actor.usedMoveIds || [];
+          const cost = sl.cost || 1;
+          if (used.includes(slotId)) {
+            this._setCallout('ALREADY USED', `${sl.name} was already used this turn.`, 'Pick another move or End Turn →', 'fumble');
+            forceAbort();
+            return;
+          }
+          if (cost > this.energy) {
+            const eOrb = this.container && this.container.querySelector('#energyOrb');
+            if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
+            this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
+            this._setCallout('LOW ENERGY', `${sl.name} costs ⚡${cost} (${this.energy}⚡ left)`, 'Try a ⚡1 move or hit End Turn →', 'fumble');
+            forceAbort();
+            return;
+          }
+          dragging = true;
+          this.openMoveAllySlot = allySlotIdx;
+          this.activeMoveSlotId = slotId;
+          this._dragMoveState = { actorSlotIdx: allySlotIdx, slotId, targetType: sl.targetType || 'enemy' };
+          this._clearHoverTargetArrow();
+          this._renderBoardAndHand();
+
+          const mat = this.container && this.container.querySelector('#playmat');
+          if (mat) {
+            ghost = document.createElement('div');
+            ghost.className = `dragging-move-ghost tone-${sl.tone}`;
+            ghost.innerHTML = `<span class="dmg-cost">⚡${cost}</span><strong>${sl.icon} ${sl.name}</strong>`;
+            mat.appendChild(ghost);
+          }
+        }
+
+        const mat = this.container && this.container.querySelector('#playmat');
+        if (!mat) return;
+        const matR = mat.getBoundingClientRect();
+        if (ghost) {
+          ghost.style.left = `${e.clientX - matR.left}px`;
+          ghost.style.top = `${e.clientY - matR.top}px`;
+        }
+
+        const fromEl = this._getSlotCardEl('player', allySlotIdx);
+        if (!fromEl) return;
+        const [ax, ay] = this._elCenterInMat(fromEl);
+        let bx = e.clientX - matR.left;
+        let by = e.clientY - matR.top;
+
+        hitTargetIdx = -1;
+        this.container.querySelectorAll('.board-slot.is-drag-target-hot').forEach(el => el.classList.remove('is-drag-target-hot'));
+        const isAllyTarget = sl.targetType === 'ally';
+        const pool = isAllyTarget ? this.playerSlots : this.enemySlots;
+        const rowPrefix = isAllyTarget ? 'player' : 'enemy';
+
+        for (let i = 0; i < 3; i++) {
+          const unit = pool[i];
+          if (!unit || unit.hp <= 0) continue;
+          const slotEl = this.container.querySelector(`#${rowPrefix}Slot${i}`);
+          if (!slotEl) continue;
+          const r = slotEl.getBoundingClientRect();
+          if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 10 && e.clientY <= r.bottom + 10) {
+            hitTargetIdx = i;
+            slotEl.classList.add('is-drag-target-hot');
+            const uEl = this._getSlotCardEl(rowPrefix, i);
+            if (uEl) [bx, by] = this._elCenterInMat(uEl);
+            break;
+          }
+        }
+
+        const targetUnit = hitTargetIdx >= 0 ? pool[hitTargetIdx] : null;
+        let color = isAllyTarget ? '#2E7A56' : '#C43E2F';
+        let label = `⚡${sl.cost || 1} ${sl.name}`;
+        if (targetUnit) {
+          const p = CE.previewMoveOutcome(actor, targetUnit, slotId, this.stormCount, this.playerSlots);
+          if (p.isSuper) color = '#D9AE42';
+          label = `${p.badgeText}${p.weakMult > 1 ? ' WEAK!' : p.vulnMult > 1 ? ' VULN!' : p.execMult > 1 ? ' EXEC!' : ''}`;
+        }
+        this.activeArrow = { ax, ay, bx, by, color, label };
+        this._resizeCanvas();
+        if (!this.vfxRaf) this._tickVfx();
+      };
+
+      const finish = (e, canceled) => {
+        if (!active || e.pointerId !== pointerId) return;
+        active = false;
+        cleanup();
+        const wasDrag = dragging;
+        const targetIdx = hitTargetIdx;
+        dragging = false;
+        hitTargetIdx = -1;
+        clearDragUi();
+
+        if (canceled) return;
+
+        if (!wasDrag) {
+          // Clicking a move selects it and highlights valid targets, reminding player to drag onto a target!
+          if (this.phase !== 'player' || this.actionBusy) return;
+          SFX.playClick();
+          this.openMoveAllySlot = allySlotIdx;
+          this.activeMoveSlotId = slotId;
+          const actor = this.playerSlots[allySlotIdx];
+          const used = (actor && actor.usedMoveIds) || [];
+          const cost = sl.cost || 1;
+          if (used.includes(slotId)) {
+            this._setCallout('ALREADY USED', `${sl.name} was already used this turn.`, 'Drag another move onto a target.', 'fumble');
+          } else if (cost > this.energy) {
+            const eOrb = this.container && this.container.querySelector('#energyOrb');
+            if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
+            this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
+            this._setCallout('LOW ENERGY', `${sl.name} needs ⚡${cost} (${this.energy}⚡ left)`, 'Pick a ⚡1 move or hit End Turn →', 'fumble');
+          } else {
+            this._setCallout(
+              `${sl.icon} ${sl.name.toUpperCase()} (⚡${cost})`,
+              `Click and drag this move onto a glowing ${sl.targetType === 'ally' ? 'Ally' : 'Enemy'}!`,
+              sl.full,
+              'init'
+            );
+          }
+          this._renderBoardAndHand();
+          return;
+        }
+
+        if (targetIdx >= 0 && this.phase === 'player' && !this.actionBusy) {
+          this._executePlayerMove(allySlotIdx, slotId, targetIdx);
+        } else {
+          this._setCallout(
+            'DROP ON TARGET',
+            `Drag ${sl.name} directly onto a living ${sl.targetType === 'ally' ? 'Ally (S1–S3)' : 'Enemy (S1–S3)'}!`,
+            sl.short,
+            'init'
+          );
+          this._renderBoardAndHand();
+        }
+      };
+
+      const onUp = (e) => finish(e, false);
+      const onCancel = (e) => finish(e, true);
+
+      chipEl.addEventListener('pointerdown', (e) => {
+        if (this.phase !== 'player' || this.actionBusy) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        e.stopPropagation();
+        this._cleanupActiveDrag();
+        active = true;
+        dragging = false;
+        hitTargetIdx = -1;
+        pointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        this._activeDragCleanup = forceAbort;
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onCancel);
+      });
+      chipEl.addEventListener('click', (e) => e.stopPropagation());
     }
 
     _syncTurnHint() {
@@ -1153,67 +1183,62 @@
         strip.textContent = 'Match complete!';
         return;
       }
-      if (this.phase === 'enemy' || this.phase === 'clash') {
-        strip.textContent = 'Enemy Turn — surviving foes act!';
+      if (this.phase === 'enemy') {
+        strip.textContent = 'Opponent Turn — spending ⚡ on cards & moves…';
         return;
       }
       if (this.phase === 'ready' || this.phase === 'idle') {
-        strip.textContent = 'Play cards with ⚡ · Tap your glowing fighters to Attack · First to 3★ KOs wins';
+        strip.textContent = 'Drag cards to S1–S3 (⚡) · Click an ally to drag an Ability (⚡) onto a target';
         return;
       }
-      if (this.selectedAttackerSlot !== null) {
-        strip.textContent = '🎯 Tap any glowing Enemy to roll 2d6 & attack! (11–12 = CRIT ×1.5)';
-        return;
+      if (this.openMoveAllySlot !== null && this.activeMoveSlotId) {
+        const sl = CE.KIT_SLOTS[this.activeMoveSlotId];
+        if (sl) {
+          strip.textContent = `🎯 Drag ${sl.icon} ${sl.name} (⚡${sl.cost || 1}) onto a glowing ${sl.targetType === 'ally' ? 'Ally' : 'Enemy'}!`;
+          return;
+        }
       }
       const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
-      const hasEnemy = this.enemySlots.some(u => u && u.hp > 0);
-      const readyCount = this.playerSlots.filter(u => u && u.hp > 0 && !u.hasAttacked).length;
+      const anyMoveReady = [0, 1, 2].some(i => this._allyHasAffordableMove(this.playerSlots[i]));
       if (!hasBoardFighter) {
-        strip.textContent = 'Step 1: Play a Fighter into S1–S3 · First to 3★ KOs wins';
-      } else if (readyCount > 0 && hasEnemy) {
-        strip.textContent = '⚔ Tap/drag Ally → Enemy · Or play cards';
-      } else if (!hasEnemy) {
-        strip.textContent = 'Enemy board cleared! Hit End Turn → for next wave';
+        strip.textContent = 'Drag a Fighter from hand onto S1–S3 (costs ⚡)';
+      } else if (anyMoveReady) {
+        strip.textContent = `⚡${this.energy} left · Click an Ally → drag a Move onto a target`;
+      } else if (this.energy > 0 && this.hand.some(c => c && CE.getBaseCost(c) <= this.energy)) {
+        strip.textContent = `⚡${this.energy} left · Drag a card to S1–S3, or End Turn →`;
       } else {
-        strip.textContent = '✓ All fighters acted · Play cards or hit End Turn →';
+        strip.textContent = '✓ Out of ⚡ · Click End Turn →';
       }
     }
 
     _updateTurnGuidance() {
       if (!this.container) return;
       const clashBtn = this.container.querySelector('#clashBtn');
-      const discBadge = this.container.querySelector('#discardPileBadge');
       this._syncTurnHint();
       if (!clashBtn) return;
 
-      const isPlayer = this.phase === 'player' && !this.actionBusy && !this.autoPlay;
+      const isPlayer = this.phase === 'player' && !this.actionBusy;
       const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
-      const hasLivingEnemy = this.enemySlots.some(u => u && u.hp > 0);
-      const readyCount = this.playerSlots.filter(u => u && u.hp > 0 && !u.hasAttacked).length;
-      const playableCount = this.hand.filter(c => {
-        if (!c) return false;
-        const isItem = c.cardType === 'item';
-        const hasAlly = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
-        return hasAlly && CE.getEffectiveCost(c, this.playerSlots) <= this.energy;
-      }).length;
+      const anyMoveReady = [0, 1, 2].some(i => this._allyHasAffordableMove(this.playerSlots[i]));
+      const openLane = this.playerSlots.some(u => !u || u.hp <= 0);
+      const playableHand = this.hand.some(c => {
+        if (!c || CE.getBaseCost(c) > this.energy) return false;
+        if (c.cardType === 'item') return this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
+        return openLane;
+      });
 
-      const shouldPulseEnd = isPlayer && hasBoardFighter && (readyCount === 0 || !hasLivingEnemy) && playableCount === 0;
+      const shouldPulseEnd = isPlayer && hasBoardFighter && !anyMoveReady && !playableHand;
       clashBtn.classList.toggle('is-ready-pulse', shouldPulseEnd);
-      clashBtn.classList.toggle('is-end-muted', isPlayer && readyCount > 0 && hasLivingEnemy);
-
-      if (discBadge) {
-        const urgePitch = isPlayer && playableCount === 0 && !this.pitchUsedTurn && this.hand.length > 0 && readyCount === 0;
-        discBadge.classList.toggle('is-pitch-ready', urgePitch);
-      }
+      clashBtn.classList.toggle('is-end-muted', isPlayer && (anyMoveReady || (!hasBoardFighter && playableHand)));
     }
 
-    // ---------- Non-Blocking 4-Step Interactive Battle Tutorial ----------
+    // ---------- Simplified 3-Step Interactive Tutorial ----------
     _startTutorial(force = false) {
       if (force) {
         this.app.state.tutorialSeen = false;
         this.app.saveState();
       }
-      if (this.app.state.tutorialSeen || this.autoPlay || this.phase !== 'player') return;
+      if (this.app.state.tutorialSeen || this.phase !== 'player') return;
       this._tutorialStep = 0;
       this._renderTutorialStep();
     }
@@ -1224,7 +1249,7 @@
       const bar = this.container.querySelector('#tutCoachBar');
       if (!bar) return;
 
-      if (this._tutorialStep === null || this.phase === 'ended' || this.autoPlay) {
+      if (this._tutorialStep === null || this.phase === 'ended') {
         bar.hidden = true;
         bar.innerHTML = '';
         return;
@@ -1232,33 +1257,25 @@
 
       const steps = [
         {
-          badge: 'STEP 1/4',
-          title: 'Play a Fighter',
-          body: 'Tap or drag a fighter from hand into S1–S3.',
+          badge: 'STEP 1/3',
+          title: 'Drag a Fighter to S1–S3 (⚡)',
+          body: 'Click and drag a fighter card from your hand onto an empty lane (costs ⚡1–⚡2).',
           target: '#handFan',
           pos: 'top',
           nextLabel: 'Next →',
         },
         {
-          badge: 'STEP 2/4',
-          title: 'Attack an Enemy!',
-          body: 'Tap your glowing ⚔ READY fighter, then tap any enemy to roll 2d6 & strike!',
+          badge: 'STEP 2/3',
+          title: 'Open Card & Drag an Ability (⚡)',
+          body: 'Click your fighter on board to see its Moves, then drag a Move (⚡1–⚡2) onto its target!',
           target: '#playerRow',
           pos: 'top',
           nextLabel: 'Next →',
         },
         {
-          badge: 'STEP 3/4',
-          title: 'Gear & Energy ⚡',
-          body: 'Attach ⚙ Gear onto allies, or match top-right icons for −1⚡.',
-          target: '#energyOrb',
-          pos: 'top',
-          nextLabel: 'Next →',
-        },
-        {
-          badge: 'STEP 4/4',
-          title: 'Hit End Turn →',
-          body: 'Surviving enemies strike back on their turn. First to 3★ KOs wins!',
+          badge: 'STEP 3/3',
+          title: 'Spend ⚡, Then End Turn →',
+          body: 'Drag Gear onto allies or use more Moves while you have ⚡. First to 3★ KOs wins!',
           target: '#clashBtn',
           pos: 'top',
           nextLabel: 'Got it ✓',
@@ -1296,7 +1313,7 @@
       bar.querySelector('#tutNextBtn').addEventListener('click', (e) => {
         e.stopPropagation();
         SFX.playClick();
-        if (this._tutorialStep >= 3) this._endTutorial(true);
+        if (this._tutorialStep >= 2) this._endTutorial(true);
         else {
           this._tutorialStep += 1;
           this._renderTutorialStep();
@@ -1309,11 +1326,8 @@
       if (this._tutorialStep === 0 && trigger === 'deploy') {
         this._tutorialStep = 1;
         this._renderTutorialStep();
-      } else if (this._tutorialStep === 1 && trigger === 'attack') {
+      } else if (this._tutorialStep === 1 && trigger === 'use-move') {
         this._tutorialStep = 2;
-        this._renderTutorialStep();
-      } else if (this._tutorialStep === 2 && (trigger === 'second-play' || trigger === 'equip' || trigger === 'pitch' || trigger === 'pin')) {
-        this._tutorialStep = 3;
         this._renderTutorialStep();
       }
     }
@@ -1337,8 +1351,6 @@
       this.meta = meta;
       this.phase = 'ready';
       this.battleStarted = false;
-      this.autoPlay = false;
-      this._autoLoopRunning = false;
       this.roundNum = 1;
       this._previewTarget = null;
       this._previewSig = '';
@@ -1348,24 +1360,21 @@
       this.hand = [];
       this.handKeys = [];
       this.discardPile = [];
-      this.pinnedHandKey = null;
       this.selectedHandKey = null;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
+      this._dragMoveState = null;
       this._emptyClashWarnedTurn = -1;
-      this._unattackedWarnedTurn = -1;
-      this.pitchUsedTurn = false;
-      this.energy = 3;
-      this.maxEnergy = 3;
-      this.bonusEnergyNextTurn = 0;
+      this._unusedEnergyWarnedTurn = -1;
+      this.energy = 4;
+      this.maxEnergy = 4;
       this.stormCount = 0;
       this.playerPrizes = 0;
 
       this.enemyDrawPile = this._buildDeckCards(meta.enemyDeckIds || CD.STARTER_DECK_IDS);
       this.enemyHand = [];
       this.enemyDiscardPile = [];
-      this.enemyEnergy = 3;
-      this.enemyBonusEnergyNextTurn = 0;
+      this.enemyEnergy = 4;
       this.enemyStormCount = 0;
       this.enemyPrizes = 0;
       this.telemetry = this._freshTelemetry();
@@ -1401,7 +1410,7 @@
             <span class="ready-vs">VS</span>
             <span class="ready-arch-chip is-foe"><span>${foeArch.icon}</span> ${meta.deckLabel}</span>
           </div>
-          <p class="ready-subcopy">10v10 Duel · First to 3★ KOs</p>
+          <p class="ready-subcopy">Drag Cards (⚡) · Choose &amp; Drag Moves (⚡) · First to 3★ KOs</p>
           <div class="ready-btn-row">
             <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
             <button class="btn btn-ghost btn-sm" id="readyTutorialBtn" type="button">📖 Tutorial</button>
@@ -1432,42 +1441,32 @@
 
       this.phase = 'enemy';
       this.battleStarted = false;
-      this.autoPlay = false;
-      this._autoLoopRunning = false;
       this._previewTarget = null;
       this._previewSig = '';
       this._syncModeHUD();
 
       this._log(`═══ 10v10 DUEL: ${this.meta.title} (${this.meta.deckLabel}) ═══`, 'heading');
-      this._showPhaseBanner('⚔ BATTLE START!', `${this.meta.deckLabel} · First to 3★ KOs`, 'wave', 680, sid);
-      if (!(await this._sleep(220, sid))) return;
+      this._showPhaseBanner('⚔ BATTLE START!', `${this.meta.deckLabel} · First to 3★ KOs`, 'wave', 600, sid);
+      if (!(await this._sleep(180, sid))) return;
 
       this.battleStarted = true;
       this._syncModeHUD();
-      const autoBtn = this.container && this.container.querySelector('#autoToggleBtn');
-      if (autoBtn) this._pulseEl(autoBtn, 'anim-chip-pop', 420);
 
-      await this._beginRound(sid);
+      // Opening deployment: opponent places initial frontline (no Turn 0 attacks) so player has targets right away!
+      await this._runEnemyOpeningSetup(sid);
+      if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+      await this._beginPlayerTurn(sid);
     }
 
     startNewEncounter() {
       this.prepareEncounter();
     }
 
-    async _beginRound(sid) {
-      if (sid !== this.sessionId) return;
-      if (this._checkMatchEnd(sid)) return;
-      await this._runEnemyTurn(sid);
-      if (sid !== this.sessionId) return;
-      if (this._checkMatchEnd(sid)) return;
-      await this._beginPlayerTurn(sid);
-    }
-
     _drawCardsFor(side, n) {
       const drawPile = side === 'player' ? this.drawPile : this.enemyDrawPile;
       const hand = side === 'player' ? this.hand : this.enemyHand;
       const discard = side === 'player' ? this.discardPile : this.enemyDiscardPile;
-      const maxHand = side === 'player' ? 6 : 5;
+      const maxHand = 5;
       let drawn = 0;
       let reshuffled = false;
       for (let i = 0; i < n; i++) {
@@ -1496,17 +1495,17 @@
       if (!discEl || !drawEl) return;
       this._spawnFloatNumber(drawEl, 'SHUFFLED', 'shield');
       const jobs = [];
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         jobs.push((async () => {
           if (i > 0 && !(await this._sleep(i * 45, sid))) return;
           const backHtml = `<div class="flying-card-back-inner ${side === 'enemy' ? 'is-enemy-back' : ''}">印</div>`;
           await this._animateElementFlight(discEl, drawEl, backHtml, {
-            durationMs: 250, arcY: side === 'player' ? -50 : 34, endScale: 0.72, spinDeg: (i % 2 === 0 ? -12 : 12),
+            durationMs: 240, arcY: side === 'player' ? -50 : 34, endScale: 0.72, spinDeg: (i % 2 === 0 ? -12 : 12),
           }, sid);
         })());
       }
       await Promise.all(jobs);
-      this._pulseEl(drawEl, 'anim-pile-shake', 300);
+      this._pulseEl(drawEl, 'anim-pile-shake', 280);
       SFX.playDiceRoll();
     }
 
@@ -1517,10 +1516,10 @@
       for (let k = 0; k < count; k++) {
         this._pulseEl(drawEl, 'anim-pile-pulse', 180);
         await this._animateElementFlight(drawEl, fanEl, `<div class="flying-card-back-inner is-enemy-back">印</div>`, {
-          durationMs: 165, arcY: 20, endScale: 0.56, spinDeg: -6 + k * 4,
+          durationMs: 155, arcY: 20, endScale: 0.56, spinDeg: -6 + k * 4,
         }, sid);
         if (sid !== this.sessionId) return;
-        if (k < count - 1) await this._sleep(35, sid);
+        if (k < count - 1) await this._sleep(30, sid);
       }
     }
 
@@ -1543,50 +1542,184 @@
           cloneWrap.style.visibility = '';
           cloneWrap.style.transform = '';
           await this._animateCardFlipFlight(drawEl, el, cloneWrap.outerHTML, {
-            durationMs: 240, arcY: -44, startScale: 0.58, endScale: 1.0, spinDeg: -8 + k * 4, flipFromBack: true,
+            durationMs: 230, arcY: -44, startScale: 0.58, endScale: 1.0, spinDeg: -8 + k * 4, flipFromBack: true,
           }, sid);
           if (sid !== this.sessionId) return;
           el.style.visibility = '';
-          this._pulseEl(el, 'anim-hand-draw-in', 220);
+          this._pulseEl(el, 'anim-hand-draw-in', 210);
           SFX.playCardFlip();
-          if (k < count - 1) await this._sleep(40, sid);
+          if (k < count - 1) await this._sleep(36, sid);
         }
       } finally {
         handEls.forEach(el => { if (el) el.style.visibility = ''; });
       }
     }
 
-    // ---------- Opponent AI Turn (Symmetric 10-Card Deck + Animations!) ----------
-    async _runEnemyTurn(sid) {
+    // ---------- Round 1 Opening Frontline Setup (Enemy Deploys 1 Fighter, Zero Attacks Yet) ----------
+    async _runEnemyOpeningSetup(sid) {
+      this.phase = 'enemy';
+      this.enemyEnergy = 1;
+      this.enemyStormCount = 0;
+      const drawRes = this._drawCardsFor('enemy', 4);
+      this._ensurePlayableFighterInHand('enemy');
+      this._renderBoardAndHand();
+      this._setCallout('OPENING', `${this.meta.deckLabel} enters the arena…`, 'Deploying vanguard fighter.', 'init');
+      await this._animateEnemyDraw(drawRes.drawn, sid);
+      if (sid !== this.sessionId) return;
+
+      let steps = 0;
+      while (sid === this.sessionId && steps < 1 && this.enemyEnergy > 0) {
+        steps++;
+        const dec = CE.decideEnemyTurn({
+          hand: this.enemyHand,
+          energy: this.enemyEnergy,
+          friendlySlots: this.enemySlots,
+          enemySlots: this.playerSlots,
+          aiLevel: (this.meta && this.meta.aiLevel) || 1,
+          stormCount: this.enemyStormCount,
+          allowMoves: false,
+        });
+        if (dec.action === 'end') break;
+        if (dec.action === 'play') {
+          await this._enemyDeployCard(dec.handIdx, dec.slotIdx, sid);
+        } else if (dec.action === 'equip') {
+          await this._enemyEquipGear(dec.handIdx, dec.slotIdx, sid);
+        } else {
+          break;
+        }
+        if (sid !== this.sessionId) return;
+      }
+    }
+
+    async _enemyDeployCard(handIdx, deployIdx, sid) {
+      const card = this.enemyHand[handIdx];
+      if (!card || deployIdx < 0 || deployIdx > 2) return;
+      if (this.enemySlots[deployIdx] && this.enemySlots[deployIdx].hp > 0) return;
+      const cost = CE.getBaseCost(card);
+      if (cost > this.enemyEnergy) return;
+
+      this.enemyEnergy -= cost;
+      this.enemyHand.splice(handIdx, 1);
+      this.enemyStormCount++;
+      const ent = CD.cardToEntity(card, 0);
+
+      const eFan = this.container.querySelector('#enemyHandFan');
+      const targetEl = this.container.querySelector(`#enemySlot${deployIdx}`);
+      const tempCardEl = CR.createCardElement(card, { variant: 'hand', playable: true });
+      this.enemySlots[deployIdx] = ent;
+
+      if (eFan && targetEl) {
+        await this._animateCardFlipFlight(eFan, targetEl, tempCardEl.outerHTML, {
+          durationMs: 255, arcY: 22, startScale: 0.56, endScale: 1.0, flipFromBack: true,
+        }, sid);
+        if (sid !== this.sessionId) return;
+      }
+      this._renderBoardAndHand();
+      const originEl = this._getSlotCardEl('enemy', deployIdx);
+      if (originEl) {
+        this._pulseEl(originEl, 'anim-card-deploy', 300);
+        this._spawnRingVfx(originEl, (CE.ARCHETYPES[card.archetype] || {}).color || '#C43E2F', 56);
+      }
+      this._log(`  FOE S${deployIdx + 1}: Deployed ${card.name} (−⚡${cost})`, 'attack');
+      await this._sleep(140, sid);
+    }
+
+    async _enemyEquipGear(handIdx, slotIdx, sid) {
+      const itemCard = this.enemyHand[handIdx];
+      const targetEnt = this.enemySlots[slotIdx];
+      if (!itemCard || !targetEnt || targetEnt.hp <= 0) return;
+      const cost = CE.getBaseCost(itemCard);
+      if (cost > this.enemyEnergy) return;
+
+      this.enemyEnergy -= cost;
+      this.enemyHand.splice(handIdx, 1);
+      this.enemyDiscardPile.push(itemCard);
+      this.enemyStormCount++;
+
+      const eFan = this.container.querySelector('#enemyHandFan');
+      const targetEl = this.container.querySelector(`#enemySlot${slotIdx}`);
+      const tempItemEl = CR.createCardElement(itemCard, { variant: 'hand', playable: true });
+      if (eFan && targetEl) {
+        await this._animateCardFlipFlight(eFan, targetEl, tempItemEl.outerHTML, {
+          durationMs: 245, arcY: 20, startScale: 0.56, endScale: 0.96, flipFromBack: true,
+        }, sid);
+        if (sid !== this.sessionId) return;
+      }
+
+      const upRes = CE.applyItemUpgrade(targetEnt, itemCard);
+      let eqReshuffled = false;
+      let drawn = 0;
+      if (upRes && upRes.drawCount > 0) {
+        const dr = this._drawCardsFor('enemy', upRes.drawCount);
+        eqReshuffled = dr.reshuffled;
+        drawn = dr.drawn;
+      }
+      this._renderBoardAndHand();
+      const cardEl = this._getSlotCardEl('enemy', slotIdx);
+      if (cardEl && upRes) {
+        this._pulseEl(cardEl, 'anim-card-upgrade', 400);
+        this._spawnRingVfx(cardEl, '#C79A24', 66);
+        CR.triggerSlotHighlight(cardEl, { name: `${itemCard.icon || '⚙'} ${itemCard.name}`, toast: upRes.detail, tone: 'gold' });
+      }
+      SFX.playRarityChime(3);
+      this._log(`  FOE GEAR S${slotIdx + 1}: ${itemCard.name} → ${targetEnt.name} (${upRes ? upRes.detail : 'Upgraded'})`, 'attack');
+      this._setCallout('FOE GEAR!', `${itemCard.icon || '⚙'} ${itemCard.name} → ${targetEnt.name}`, upRes ? upRes.detail : '', 'ability');
+      if (eqReshuffled) await this._animateReshuffle('enemy', sid);
+      if (drawn > 0) await this._animateEnemyDraw(drawn, sid);
+      await this._sleep(180, sid);
+    }
+
+    // ---------- Opponent Full Turn (Same Rules: Spend ⚡ Pool on Plays, Gear, and Active Moves!) ----------
+    async _runEnemyFullTurn(sid) {
       this.phase = 'enemy';
       this.enemyStormCount = 0;
-      this.enemySlots.forEach(u => u && u.clearTempBuffs());
+      this.enemySlots.forEach(u => { if (u && u.hp > 0) u.resetTurnActions(); });
+      this._syncModeHUD();
+
       const aiLevel = (this.meta && this.meta.aiLevel) || 1;
+      this._showPhaseBanner('FOE TURN ⚔', `${this.meta.deckLabel}`, 'clash', 520, sid);
+
+      // Start-of-enemy-turn Poison ticks
+      let anyPoison = false;
+      for (let i = 0; i < 3; i++) {
+        const foe = this.enemySlots[i];
+        if (!foe || foe.hp <= 0) continue;
+        for (const ev of CE.triggerTurnStart(foe, 'enemy')) {
+          anyPoison = true;
+          const fEl = this._getSlotCardEl('enemy', i);
+          if (fEl) CR.updateBattleCardHUD(fEl, foe);
+          if (ev.kind === 'poison') {
+            this._pulseEl(fEl, 'anim-poison-tick', 320);
+            this._spawnVfxBurst(fEl, '#2E7A56', 12);
+            this._spawnFloatNumber(fEl, `−${ev.amount} ☠`, 'poison');
+            SFX.playPoison();
+          }
+          if (!(await this._sleep(190, sid))) return;
+        }
+      }
+      if (anyPoison) {
+        await this._resolvePendingKOs(sid);
+        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+      }
 
       const fate = CE.rollFateEnergyDie();
-      this.enemyEnergy = fate.total + this.enemyBonusEnergyNextTurn;
-      this.enemyBonusEnergyNextTurn = 0;
+      this.enemyEnergy = fate.total;
 
-      // Flush leftover enemy hand, then draw 4
-      if (this.enemyHand.length > 0) {
-        this.enemyDiscardPile.push(...this.enemyHand);
-        this.enemyHand = [];
-      }
-      const drawRes = this._drawCardsFor('enemy', 4);
+      const wantDraw = Math.max(1, 4 - this.enemyHand.length);
+      const drawRes = this._drawCardsFor('enemy', wantDraw);
       this._ensurePlayableFighterInHand('enemy');
       this._renderBoardAndHand();
       if (drawRes.reshuffled) {
         await this._animateReshuffle('enemy', sid);
         if (sid !== this.sessionId) return;
       }
-      this._setCallout(`OPPONENT • TURN ${this.roundNum}`, `${this.meta.deckLabel} Drawing…`, `Fate d6=${fate.die} → ⚡${this.enemyEnergy} Energy`, 'init');
+      this._setCallout(`FOE • TURN ${this.roundNum}`, `${this.meta.deckLabel} Acting…`, `Fate d6=${fate.die} → ⚡${this.enemyEnergy} Energy`, 'init');
       await this._animateEnemyDraw(drawRes.drawn, sid);
       if (sid !== this.sessionId) return;
 
-      let pitchUsed = false;
-      let actions = 0;
-      while (sid === this.sessionId && actions < 6) {
-        actions++;
+      let safety = 0;
+      while (sid === this.sessionId && safety < 10 && this.enemyEnergy > 0) {
+        safety++;
         const dec = CE.decideEnemyTurn({
           hand: this.enemyHand,
           energy: this.enemyEnergy,
@@ -1594,231 +1727,68 @@
           enemySlots: this.playerSlots,
           aiLevel,
           stormCount: this.enemyStormCount,
-          pitchUsed,
+          allowMoves: true,
         });
         if (dec.action === 'end') break;
 
-        if (dec.action === 'pitch') {
-          pitchUsed = true;
-          const pCard = this.enemyHand.splice(dec.handIdx, 1)[0];
-          if (pCard) {
-            this.enemyDiscardPile.push(pCard);
-            this.enemyEnergy += 1;
-            const eFan = this.container.querySelector('#enemyHandFan');
-            const eDisc = this.container.querySelector('#enemyDiscardBadge');
-            if (eFan && eDisc) {
-              await this._animateElementFlight(eFan, eDisc, `<div class="flying-card-back-inner is-enemy-back">印</div>`, {
-                durationMs: 200, arcY: 16, endScale: 0.56, spinDeg: 18,
-              }, sid);
-              if (sid !== this.sessionId) return;
-            }
-            const dr = this._drawCardsFor('enemy', 1);
-            this._renderBoardAndHand();
-            this._log(`  FOE pitched ${pCard.name} (+1⚡, Draw +${dr.drawn})`, 'info');
-            if (dr.reshuffled) await this._animateReshuffle('enemy', sid);
-            if (dr.drawn > 0) await this._animateEnemyDraw(dr.drawn, sid);
-            if (sid !== this.sessionId) return;
-          }
-          continue;
-        }
-
-        if (dec.action === 'equip') {
-          const itemCard = this.enemyHand[dec.handIdx];
-          const targetEnt = this.enemySlots[dec.slotIdx];
-          if (!itemCard || !targetEnt || targetEnt.hp <= 0) continue;
-          const cost = CE.getEffectiveCost(itemCard, this.enemySlots);
-          if (cost > this.enemyEnergy) break;
-          this.enemyEnergy -= cost;
-          this.enemyHand.splice(dec.handIdx, 1);
-          this.enemyDiscardPile.push(itemCard);
-          this.enemyStormCount++;
-
-          const eFan = this.container.querySelector('#enemyHandFan');
-          const targetEl = this.container.querySelector(`#enemySlot${dec.slotIdx}`);
-          const tempItemEl = CR.createCardElement(itemCard, { variant: 'hand', playable: true });
-          if (eFan && targetEl) {
-            await this._animateCardFlipFlight(eFan, targetEl, tempItemEl.outerHTML, {
-              durationMs: 260, arcY: 20, startScale: 0.56, endScale: 0.96, flipFromBack: true,
-            }, sid);
-            if (sid !== this.sessionId) return;
-          }
-
-          const upRes = CE.applyItemUpgrade(targetEnt, itemCard);
-          let eqReshuffled = false;
-          let drawn = 0;
-          if (upRes && upRes.drawCount > 0) {
-            const dr = this._drawCardsFor('enemy', upRes.drawCount);
-            eqReshuffled = dr.reshuffled;
-            drawn = dr.drawn;
-          }
-          this._renderBoardAndHand();
-          const cardEl = this._getSlotCardEl('enemy', dec.slotIdx);
-          if (cardEl && upRes) {
-            this._pulseEl(cardEl, 'anim-card-upgrade', 420);
-            this._spawnRingVfx(cardEl, '#C79A24', 68);
-            this._spawnVfxBurst(cardEl, '#D9AE42', 14);
-            CR.triggerSlotHighlight(cardEl, { name: `${itemCard.icon || '⚙'} ${itemCard.name}`, toast: upRes.detail, tone: 'gold' });
-          }
-          SFX.playRarityChime(3);
-          this._log(`  FOE EQUIP S${dec.slotIdx + 1}: ${itemCard.name} → ${targetEnt.name} (${upRes ? upRes.detail : 'Upgraded'})`, 'attack');
-          this._setCallout('FOE UPGRADED!', `${itemCard.icon || '⚙'} ${itemCard.name} → ${targetEnt.name}`, upRes ? upRes.detail : '', 'ability');
-          if (eqReshuffled) await this._animateReshuffle('enemy', sid);
-          if (drawn > 0) await this._animateEnemyDraw(drawn, sid);
-          const zaps = CE.triggerStormConduits(this.enemySlots, this.playerSlots);
-          if (zaps.length) {
-            await this._animateStormZaps(zaps, 'enemy', sid);
-            if (sid !== this.sessionId) return;
-            await this._resolvePendingKOs(sid);
-            if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-          }
-          if (sid !== this.sessionId) return;
-          await this._sleep(220, sid);
-          continue;
-        }
-
         if (dec.action === 'play') {
-          const card = this.enemyHand[dec.handIdx];
-          if (!card) break;
-          const cost = CE.getEffectiveCost(card, this.enemySlots);
-          if (cost > this.enemyEnergy) break;
-          this.enemyEnergy -= cost;
-          this.enemyHand.splice(dec.handIdx, 1);
-          this.enemyStormCount++;
-          const isComboCast = dec.forceComboCast || dec.slotIdx < 0 || (this.enemySlots[dec.slotIdx] && this.enemySlots[dec.slotIdx].hp > 0);
-          const deployIdx = isComboCast ? -1 : dec.slotIdx;
-          const ent = CD.cardToEntity(card, 0);
-
-          const eFan = this.container.querySelector('#enemyHandFan');
-          const targetEl = isComboCast
-            ? (this.container.querySelector('#calloutPill') || this.container.querySelector('#playmat'))
-            : this.container.querySelector(`#enemySlot${deployIdx}`);
-          const tempCardEl = CR.createCardElement(card, { variant: 'hand', playable: true });
-          const frontHtml = tempCardEl.outerHTML;
-          if (!isComboCast) {
-            this.enemySlots[deployIdx] = ent;
-          } else {
-            this.enemyDiscardPile.push(card);
-          }
-
-          if (eFan && targetEl) {
-            await this._animateCardFlipFlight(eFan, targetEl, frontHtml, {
-              durationMs: 270, arcY: 22, startScale: 0.56, endScale: isComboCast ? 1.08 : 1.0, flipFromBack: true,
-            }, sid);
-            if (sid !== this.sessionId) return;
-          }
-
-          let playReshuffled = false;
-          const playEv = CE.applyPlaySlot({
-            actor: ent, card, actorSlotIdx: isComboCast ? 1 : deployIdx, isSupportCast: isComboCast,
-            friendlySlots: this.enemySlots, enemySlots: this.playerSlots,
-            drawFn: (k) => { const r = this._drawCardsFor('enemy', k); playReshuffled = playReshuffled || r.reshuffled; return r.drawn; },
-            grantEnergyFn: (e) => { this.enemyEnergy += e; },
-          });
-
-          this._renderBoardAndHand();
-          const originEl = isComboCast ? (this.container.querySelector('#calloutPill') || this._getSlotCardEl('enemy', 1)) : this._getSlotCardEl('enemy', deployIdx);
-          if (!isComboCast && originEl) {
-            this._pulseEl(originEl, 'anim-card-deploy', 320);
-            this._spawnRingVfx(originEl, (CE.ARCHETYPES[card.archetype] || {}).color || '#C43E2F', 60);
-          }
-          await this._animatePlaySlotVfx(playEv, 'enemy', isComboCast ? 1 : deployIdx, originEl, sid);
-          if (sid !== this.sessionId) return;
-
-          this._log(`  FOE ${isComboCast ? 'CAST' : `S${deployIdx + 1}`}: ${card.name} — ${playEv.detail}`, 'attack');
-
-          if (!isComboCast && ent.hasSlot('trg_mirror')) {
-            const mEv = CE.triggerMirrorEcho(ent, this.playerSlots, 'enemy');
-            if (mEv) {
-              const mEl = this._getSlotCardEl('enemy', deployIdx);
-              if (mEl) CR.updateBattleCardHUD(mEl, ent);
-              await this._animateMirrorEcho(mEv, 'enemy', deployIdx, sid);
-            }
-          }
-
-          // Storm Conduit zaps from enemy board
-          const zaps = CE.triggerStormConduits(this.enemySlots, this.playerSlots);
-          if (zaps.length) {
-            await this._animateStormZaps(zaps, 'enemy', sid);
-            if (sid !== this.sessionId) return;
-          }
-
-          if (playReshuffled) await this._animateReshuffle('enemy', sid);
-          if (playEv.drawnCount > 0) await this._animateEnemyDraw(playEv.drawnCount, sid);
-
-          await this._resolvePendingKOs(sid);
-          if (sid !== this.sessionId) return;
-          if (this._checkMatchEnd(sid)) return;
-          await this._sleep(160, sid);
+          await this._enemyDeployCard(dec.handIdx, dec.slotIdx, sid);
+        } else if (dec.action === 'equip') {
+          await this._enemyEquipGear(dec.handIdx, dec.slotIdx, sid);
+        } else if (dec.action === 'move') {
+          await this._executeMoveAction('enemy', dec.actorSlotIdx, dec.slotId, dec.targetSlotIdx, sid);
+        } else {
+          break;
         }
-      }
-
-      // Sweep unused enemy hand cards to enemy discard
-      if (this.enemyHand.length > 0) {
-        this.enemyDiscardPile.push(...this.enemyHand);
-        this.enemyHand = [];
-        this._renderBoardAndHand();
+        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+        await this._sleep(160, sid);
       }
     }
 
-    // ---------- Player Turn (Full Hand Agency: Play, Pitch 1×, Pin 1, Combo Cast) ----------
+    // ---------- Player Turn ----------
     async _beginPlayerTurn(sid) {
       if (sid !== this.sessionId) return;
       this.phase = 'player';
       this.actionBusy = true;
       this.selectedHandKey = null;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
-      this._unattackedWarnedTurn = -1;
-      this.pitchUsedTurn = false;
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
+      this._dragMoveState = null;
+      this._emptyClashWarnedTurn = -1;
+      this._unusedEnergyWarnedTurn = -1;
       this.stormCount = 0;
       this.turnOrderMap = {};
       this.activeTurnKey = null;
       this.playerSlots.forEach(u => {
-        if (u && u.hp > 0) {
-          u.clearTempBuffs();
-          u.hasAttacked = false;
-          u.bonusStrikeUsed = false;
-        }
+        if (u && u.hp > 0) u.resetTurnActions();
+      });
+      this.enemySlots.forEach(u => {
+        if (u && u.hp > 0) u.resetTurnActions();
       });
       this._syncModeHUD();
 
-      let fate = { die: 6, bonus: 0, total: 3 };
+      let fate = { die: 6, bonus: 0, total: 4 };
       let prevHandLen = 0;
       let drawRes = { drawn: 0, reshuffled: false };
       let completed = false;
       try {
-        this._showPhaseBanner(`TURN ${this.roundNum}`, 'Your Turn', 'turn', 580, sid);
+        this._showPhaseBanner(`TURN ${this.roundNum}`, 'Your Turn', 'turn', 540, sid);
 
-        // Start-of-player-turn status ticks (Poison, Wildfire, Immortal Drain) on surviving allies
+        // Start-of-player-turn Poison ticks only (zero automatic ability casts!)
         let anyTick = false;
         for (let i = 0; i < 3; i++) {
           const ally = this.playerSlots[i];
           if (!ally || ally.hp <= 0) continue;
-          const evs = CE.triggerTurnStart(ally, 'player', this.enemySlots);
+          const evs = CE.triggerTurnStart(ally, 'player');
           for (const ev of evs) {
             anyTick = true;
             const aEl = this._getSlotCardEl('player', i);
             if (aEl) CR.updateBattleCardHUD(aEl, ally);
             if (ev.kind === 'poison') {
-              this._pulseEl(aEl, 'anim-poison-tick', 340);
+              this._pulseEl(aEl, 'anim-poison-tick', 320);
               this._spawnVfxBurst(aEl, '#2E7A56', 12);
               this._spawnFloatNumber(aEl, `−${ev.amount} ☠`, 'poison');
               SFX.playPoison();
-            } else if (ev.kind === 'wildfire') {
-              ev.hitSlots.forEach(hs => {
-                const fEl = this._getSlotCardEl('enemy', hs.slotIdx);
-                if (fEl) {
-                  CR.updateBattleCardHUD(fEl, this.enemySlots[hs.slotIdx]);
-                  this._spawnFloatNumber(fEl, '+2 🔥', 'crit');
-                }
-              });
-              if (aEl) CR.triggerSlotHighlight(aEl, { slotId: ev.slotId, name: ev.name, toast: ev.toast, tone: 'crit' });
-            } else if (ev.kind === 'overheal') {
-              this._pulseEl(aEl, 'anim-heal-pulse', 360);
-              this._spawnRingVfx(aEl, '#2E7A56', 54);
-              this._spawnFloatNumber(aEl, ev.toast, 'heal');
-              if (aEl) CR.triggerSlotHighlight(aEl, { slotId: ev.slotId, name: ev.name, toast: ev.toast, tone: 'heal' });
-              SFX.playHeal();
             }
             if (!(await this._sleep(190, sid))) return;
           }
@@ -1830,13 +1800,8 @@
 
         fate = CE.rollFateEnergyDie();
         this.fateDie = fate.die;
-        const bonus = this.bonusEnergyNextTurn;
-        this.bonusEnergyNextTurn = 0;
-        this.maxEnergy = fate.total + bonus;
+        this.maxEnergy = fate.total;
         this.energy = this.maxEnergy;
-
-        // Clear pin marker if card no longer exists
-        if (this.pinnedHandKey && !this.handKeys.includes(this.pinnedHandKey)) this.pinnedHandKey = null;
 
         prevHandLen = this.hand.length;
         const wantDraw = Math.max(1, 4 - this.hand.length);
@@ -1852,17 +1817,17 @@
 
         await this._showDice({
           mode: '1d6', d1: fate.die,
-          formula: bonus > 0 ? `FATE d6 (+${bonus})` : 'FATE d6',
+          formula: 'FATE d6',
           totalText: `⚡${this.energy}`,
-          tone: fate.bonus > 0 || bonus > 0 ? 'crit' : 'init', sid,
+          tone: fate.bonus > 0 ? 'crit' : 'init', sid,
         });
         if (sid !== this.sessionId) return;
 
         const eOrb = this.container.querySelector('#energyOrb');
         if (eOrb) {
-          this._pulseEl(eOrb, 'anim-energy-gain', 380);
-          this._spawnOrbFloat(bonus > 0 ? `+⚡${this.energy} (TEMPEST!)` : `+⚡${this.energy}`, fate.bonus > 0 || bonus > 0 ? 'crit' : 'gain');
-          if (fate.bonus > 0 || bonus > 0) this._spawnVfxBurst(eOrb, '#D9AE42', 12);
+          this._pulseEl(eOrb, 'anim-energy-gain', 360);
+          this._spawnOrbFloat(`+⚡${this.energy}`, fate.bonus > 0 ? 'crit' : 'gain');
+          if (fate.bonus > 0) this._spawnVfxBurst(eOrb, '#D9AE42', 12);
         }
 
         await this._animateCardDraw(prevHandLen, drawRes.drawn, sid);
@@ -1876,189 +1841,42 @@
       }
       if (!completed || sid !== this.sessionId) return;
 
-      const boardFullNow = this.playerSlots.every(u => u && u.hp > 0);
-      const hasReady = this.playerSlots.some(u => u && u.hp > 0 && !u.hasAttacked);
-      const turnSub = boardFullNow
-        ? 'Board full — tap glowing allies to Attack or Combo Cast!'
-        : hasReady
-          ? 'Play a card, or tap a glowing ally to Attack!'
-          : fate.bonus > 0
-            ? 'Rolled 5–6 (+1⚡ bonus)! Play a fighter to S1–S3.'
-            : prevHandLen > 0
-              ? `Kept 📌 card + drew ${drawRes.drawn}.`
-              : 'Play a fighter, or tap a glowing ally to Attack!';
+      const hasAllies = this.playerSlots.some(u => u && u.hp > 0);
       this._setCallout(
         `TURN ${this.roundNum}`,
         `Fate d6=${fate.die} → ⚡${this.energy} Energy`,
-        turnSub,
+        hasAllies
+          ? 'Drag cards to S1–S3, or click an Ally to choose & drag an Ability!'
+          : 'Click & drag a Fighter from hand onto S1–S3!',
         fate.bonus > 0 ? 'crit' : ''
       );
       this._log(`— Turn ${this.roundNum}: Fate d6=${fate.die} → ⚡${this.energy}, Hand=${this.hand.length} —`, 'info');
       this._recordTelemetry();
       this._updateTurnGuidance();
 
-      if (this.autoPlay) {
-        this._runAutoPlayerTurn();
-      } else if (this.roundNum === 1 && !this.app.state.tutorialSeen) {
+      if (this.roundNum === 1 && !this.app.state.tutorialSeen) {
         this._startTutorial(false);
       }
     }
 
-    _pickSmartAutoTarget(playerSlotIdx) {
-      const attacker = this.playerSlots[playerSlotIdx];
-      if (!attacker || attacker.hp <= 0) return -1;
-      let bestIdx = -1;
-      let bestScore = -9999;
-      for (let i = 0; i < 3; i++) {
-        const foe = this.enemySlots[i];
-        if (!foe || foe.hp <= 0) continue;
-        const p = CE.previewAttackDamage(attacker, foe, this.stormCount);
-        let sc = p.estDmg;
-        if (p.estDmg >= foe.hp) sc += 60;
-        if (p.weakMult > 1) sc += 35;
-        if (p.vulnMult > 1) sc += 20;
-        if (i === playerSlotIdx) sc += 10;
-        sc -= foe.hp * 0.15;
-        if (sc > bestScore) { bestScore = sc; bestIdx = i; }
-      }
-      return bestIdx;
-    }
-
-    async _runAutoPlayerTurn() {
-      if (this._autoLoopRunning || !this.battleStarted || !this.autoPlay) return;
-      const sid = this.sessionId;
-      this._autoLoopRunning = true;
-      try {
-        await this._sleep(260, sid);
-        while (sid === this.sessionId && this.phase === 'player' && this.autoPlay && this.battleStarted) {
-          if (this.actionBusy) { await this._sleep(70, sid); continue; }
-          const dec = CE.decideEnemyTurn({
-            hand: this.hand,
-            energy: this.energy,
-            friendlySlots: this.playerSlots,
-            enemySlots: this.enemySlots,
-            aiLevel: 2,
-            stormCount: this.stormCount,
-            pitchUsed: this.pitchUsedTurn,
-          });
-          if (dec.action === 'pitch') {
-            await this._pitchHandCard(dec.handIdx);
-            await this._sleep(160, sid);
-          } else if (dec.action === 'equip') {
-            await this._equipItemToSlot(dec.handIdx, dec.slotIdx);
-            await this._sleep(190, sid);
-          } else if (dec.action === 'play') {
-            await this._playHandCardToSlot(dec.handIdx, dec.slotIdx, { forceComboCast: dec.forceComboCast });
-            await this._sleep(190, sid);
-          } else {
-            break;
-          }
-        }
-        // Auto-attack with each ready player fighter using smart targeting
-        for (let i = 0; i < 3; i++) {
-          if (sid !== this.sessionId || this.phase !== 'player' || !this.autoPlay || !this.battleStarted) break;
-          while (this.actionBusy && sid === this.sessionId) { await this._sleep(60, sid); }
-          const u = this.playerSlots[i];
-          if (!u || u.hp <= 0 || u.hasAttacked) continue;
-          const tIdx = this._pickSmartAutoTarget(i);
-          if (tIdx < 0) break;
-          this.actionBusy = true;
-          try {
-            await this._executeSingleFighterAttack('player', i, tIdx, sid, { allowManualBonus: false });
-          } finally {
-            if (sid === this.sessionId) {
-              this.actionBusy = false;
-              this._syncModeHUD();
-            }
-          }
-          if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-          await this._sleep(180, sid);
-        }
-        if (sid === this.sessionId && this.phase === 'player' && this.autoPlay && this.battleStarted) {
-          await this._sleep(180, sid);
-          this.endPlayerTurn();
-        }
-      } finally {
-        if (sid === this.sessionId) this._autoLoopRunning = false;
-      }
-    }
-
-    async _pitchHandCard(handIdx, opts = {}) {
-      if (this.phase !== 'player' || this.actionBusy || this.pitchUsedTurn) return;
-      const card = this.hand[handIdx];
-      if (!card) return;
-      const sid = this.sessionId;
-      this.actionBusy = true;
-      const cbPre = this.container.querySelector('#clashBtn');
-      if (cbPre) cbPre.disabled = true;
-
-      try {
-        const fan = this.container.querySelector('#handFan');
-        const handEl = fan ? fan.querySelectorAll('.variant-hand')[handIdx] : null;
-        const discEl = this.container.querySelector('#discardPileBadge');
-        const fromSource = opts.fromRect || handEl;
-        const ghostHtml = handEl ? (() => { const c = handEl.cloneNode(true); c.style.transform = ''; c.style.visibility = ''; return c.outerHTML; })() : `<div class="flying-card-back-inner">印</div>`;
-
-        if (handEl) handEl.style.visibility = 'hidden';
-        if (fromSource && discEl) {
-          await this._animateCardFlipFlight(fromSource, discEl, ghostHtml, {
-            durationMs: 250, arcY: -36, startScale: 1.0, endScale: 0.50, spinDeg: 22, flipToBack: true,
-          }, sid);
-          if (sid !== this.sessionId) return;
-          this._pulseEl(discEl, 'anim-pile-pulse', 240);
-        }
-
-        const key = this.handKeys[handIdx];
-        if (this.pinnedHandKey === key) this.pinnedHandKey = null;
-        this.hand.splice(handIdx, 1);
-        this.handKeys.splice(handIdx, 1);
-        this.discardPile.push(card);
-        this.pitchUsedTurn = true;
-        this.energy += 1;
-        this.telemetry.pitchesUsed++;
-
-        const prevLen = this.hand.length;
-        const dr = this._drawCardsFor('player', 1);
-        this._renderBoardAndHand();
-
-        const eOrb = this.container.querySelector('#energyOrb');
-        if (eOrb) {
-          this._pulseEl(eOrb, 'anim-energy-gain', 360);
-          this._spawnOrbFloat('+1⚡ PITCH!', 'crit');
-        }
-        SFX.playCardFlip();
-
-        if (dr.reshuffled) {
-          await this._animateReshuffle('player', sid);
-          if (sid !== this.sessionId) return;
-        }
-        if (dr.drawn > 0) {
-          await this._animateCardDraw(prevLen, dr.drawn, sid);
-          if (sid !== this.sessionId) return;
-        }
-
-        this._log(`♻ Pitched ${card.name} → +1⚡ Energy & Drew +${dr.drawn}!`, 'info');
-        this._setCallout('PITCHED!', `${card.name} → +1⚡ & +${dr.drawn} Draw`, 'Continue or Clash.', 'init');
-        if (this._tutorialStep === 2) this._advanceTutorial('pitch');
-      } finally {
-        this.selectedHandKey = null;
-        this.actionBusy = false;
-        this._syncModeHUD();
-        this._updateTurnGuidance();
-      }
-    }
-
-    async _playHandCardToSlot(handIdx, slotIdx = -1, opts = {}) {
+    // ---------- Drag-Deploy Fighter to Specific Empty Slot (Costs ⚡, Zero Free Blast) ----------
+    async _playHandCardToSlot(handIdx, slotIdx, opts = {}) {
       if (this.phase !== 'player' || this.actionBusy) return;
       const card = this.hand[handIdx];
       if (!card) return;
       if (card.cardType === 'item') return this._equipItemToSlot(handIdx, slotIdx, opts);
-      const cost = CE.getEffectiveCost(card, this.playerSlots);
+
+      if (slotIdx < 0 || slotIdx > 2 || (this.playerSlots[slotIdx] && this.playerSlots[slotIdx].hp > 0)) {
+        this._setCallout('LANE OCCUPIED', 'Drag Fighter onto an empty S1–S3 slot!', 'Each lane holds 1 Fighter.', 'fumble');
+        return;
+      }
+
+      const cost = CE.getBaseCost(card);
       if (cost > this.energy) {
         const eOrb = this.container.querySelector('#energyOrb');
         if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
         this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
-        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit End Turn →' : 'Pitch to DISC for +1⚡', 'fumble');
+        this._setCallout('LOW ENERGY', `${card.name} costs ⚡${cost} (${this.energy}⚡ left)`, 'Use ⚡1 cards/moves or hit End Turn →', 'fumble');
         return;
       }
 
@@ -2066,19 +1884,11 @@
       this.actionBusy = true;
       const clashBtnPre = this.container.querySelector('#clashBtn');
       if (clashBtnPre) clashBtnPre.disabled = true;
-      let stageEl = null;
 
       try {
-        const mat = this.container.querySelector('#playmat');
-        const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-        const deployIdx = opts.forceComboCast ? -1 : ((slotIdx >= 0 && (!this.playerSlots[slotIdx] || this.playerSlots[slotIdx].hp <= 0)) ? slotIdx : emptyIdx);
-        const isComboCast = deployIdx < 0;
-
         const fan = this.container.querySelector('#handFan');
         const handEl = fan ? fan.querySelectorAll('.variant-hand')[handIdx] : null;
-        const centerStageEl = this.container.querySelector('#calloutPill') || mat;
-        const targetSlotEl = isComboCast ? centerStageEl : this.container.querySelector(`#playerSlot${deployIdx}`);
-        const discEl = this.container.querySelector('#discardPileBadge');
+        const targetSlotEl = this.container.querySelector(`#playerSlot${slotIdx}`);
         const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
         let ghostHtml = `<div class="flying-card-back-inner">印</div>`;
         let handW = 98, handH = 123;
@@ -2101,146 +1911,54 @@
         if (fromSource && targetSlotEl) {
           if (handEl) handEl.style.visibility = 'hidden';
           await this._animateElementFlight(fromSource, targetSlotEl, ghostHtml, {
-            durationMs: isComboCast ? 245 : 275,
-            arcY: -54, endScale: isComboCast ? 1.16 : 1.06,
-            pitchX: isComboCast ? -12 : -18,
-            spinDeg: isComboCast ? -4 : (deployIdx - 1) * 5,
+            durationMs: 255, arcY: -50, endScale: 1.04, pitchX: -16, spinDeg: (slotIdx - 1) * 5,
             sizeW: handW, sizeH: handH,
           }, sid);
           if (sid !== this.sessionId) return;
         }
 
-        let stageRect = null;
-        if (isComboCast && mat && centerStageEl) {
-          const matR = mat.getBoundingClientRect();
-          const cR = centerStageEl.getBoundingClientRect();
-          stageEl = document.createElement('div');
-          stageEl.className = 'combo-cast-stage-card';
-          stageEl.style.width = `${Math.max(40, handW)}px`;
-          stageEl.style.height = `${Math.max(50, handH)}px`;
-          stageEl.style.left = `${cR.left - matR.left + (cR.width - handW) / 2}px`;
-          stageEl.style.top = `${cR.top - matR.top + (cR.height - handH) / 2}px`;
-          stageEl.style.setProperty('--stage-glow', arch.color);
-          stageEl.innerHTML = ghostHtml;
-          mat.appendChild(stageEl);
-          stageRect = stageEl.getBoundingClientRect();
-        }
-
-        // Real deck cycling: deployed fighters STAY on board; only Combo Casts enter Discard!
-        const key = this.handKeys[handIdx];
-        if (this.pinnedHandKey === key) this.pinnedHandKey = null;
         this.energy -= cost;
         this.hand.splice(handIdx, 1);
         this.handKeys.splice(handIdx, 1);
         this.stormCount++;
-        if (isComboCast) {
-          this.discardPile.push(card);
-          this.telemetry.comboCastsUsed++;
-        }
 
         const flair = (this.app.state.flair && this.app.state.flair[card.id]) || 0;
         const eqId = this.app.state.equippedItems && this.app.state.equippedItems[card.id];
         const eqItem = eqId ? CD.CARD_BY_ID[eqId] : null;
         const incomingEnt = CD.cardToEntity(card, flair, eqItem);
-        if (!isComboCast) this.playerSlots[deployIdx] = incomingEnt;
+        this.playerSlots[slotIdx] = incomingEnt;
 
-        const prevHandLen = this.hand.length;
-        let drewReshuffled = false;
-        const playEv = CE.applyPlaySlot({
-          actor: incomingEnt,
-          card,
-          actorSlotIdx: isComboCast ? 1 : deployIdx,
-          isSupportCast: isComboCast,
-          friendlySlots: this.playerSlots,
-          enemySlots: this.enemySlots,
-          drawFn: (k) => { const r = this._drawCardsFor('player', k); drewReshuffled = drewReshuffled || r.reshuffled; return r.drawn; },
-          grantEnergyFn: (e) => { this.energy += e; },
-        });
-
-        SFX.playRarityChime(this.stormCount >= 3 ? 5 : isComboCast ? 4 : card.rarityTier >= 4 ? 3 : 2);
+        SFX.playRarityChime(card.rarityTier >= 4 ? 3 : 2);
+        // Automatically open the newly deployed fighter's Move Tray if the player still has ⚡ to use an ability!
+        if (this._allyHasAffordableMove(incomingEnt)) {
+          this.openMoveAllySlot = slotIdx;
+          const firstAffordable = (incomingEnt.kit || []).find(id => CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy);
+          this.activeMoveSlotId = firstAffordable || incomingEnt.kit[0] || null;
+        }
         this._renderBoardAndHand();
 
-        const originEl = isComboCast ? (stageEl || this.container.querySelector('#calloutPill') || this._getSlotCardEl('player', 1)) : this._getSlotCardEl('player', deployIdx);
-        if (!isComboCast && originEl) {
-          const slotWrap = this.container.querySelector(`#playerSlot${deployIdx}`);
-          if (slotWrap) this._pulseEl(slotWrap, 'is-slot-landed', 360);
-          this._pulseEl(originEl, 'anim-card-deploy', 340);
-          this._spawnRingVfx(originEl, arch.color, 66);
-          this._spawnVfxBurst(originEl, arch.color, 14);
-          CR.triggerSlotHighlight(originEl, { slotId: playEv.slotId, name: playEv.name, toast: playEv.detail, tone: playEv.tone });
-        } else if (isComboCast && originEl) {
-          this._spawnRingVfx(originEl, arch.color, 84);
-          this._spawnVfxBurst(originEl, arch.color, 18);
-          this._showPhaseBanner(`${playEv.name.toUpperCase()}!`, `${card.name} · ${playEv.detail}`, 'surge', 520, sid);
+        const originEl = this._getSlotCardEl('player', slotIdx);
+        if (originEl) {
+          const slotWrap = this.container.querySelector(`#playerSlot${slotIdx}`);
+          if (slotWrap) this._pulseEl(slotWrap, 'is-slot-landed', 340);
+          this._pulseEl(originEl, 'anim-card-deploy', 320);
+          this._spawnRingVfx(originEl, arch.color, 64);
+          this._spawnVfxBurst(originEl, arch.color, 12);
         }
-
-        await this._animatePlaySlotVfx(playEv, 'player', isComboCast ? 1 : deployIdx, originEl, sid);
-        if (sid !== this.sessionId) return;
-
-        // Player Mirror Echo on deploy
-        if (!isComboCast && incomingEnt.hasSlot('trg_mirror')) {
-          const mEv = CE.triggerMirrorEcho(incomingEnt, this.enemySlots, 'player');
-          if (mEv) {
-            const mEl = this._getSlotCardEl('player', deployIdx);
-            if (mEl) CR.updateBattleCardHUD(mEl, incomingEnt);
-            await this._animateMirrorEcho(mEv, 'player', deployIdx, sid);
-          }
-          if (sid !== this.sessionId) return;
-        }
-
-        // Storm Conduit zaps from ANY card played!
-        const zaps = CE.triggerStormConduits(this.playerSlots, this.enemySlots);
-        if (zaps.length) {
-          await this._animateStormZaps(zaps, 'player', sid);
-          if (sid !== this.sessionId) return;
-        }
-
-        // Energy gain orb float (Mana Surge / Blood Ritual)
-        if (playEv.energyGain > 0 && eOrb) {
-          this._pulseEl(eOrb, 'anim-energy-gain', 380);
-          this._spawnOrbFloat(`+⚡${playEv.energyGain}!`, 'crit');
-        }
-
-        // Flip Combo Cast face-down to Discard Pile
-        if (isComboCast && discEl) {
-          const flipFrom = stageEl ? stageEl.getBoundingClientRect() : (stageRect || centerStageEl);
-          if (stageEl) { stageEl.remove(); stageEl = null; }
-          this._animateCardFlipFlight(flipFrom, discEl, ghostHtml, {
-            durationMs: 265, arcY: -26, startScale: 1.0, endScale: 0.50, spinDeg: 24, flipToBack: true,
-          }, sid).then(() => {
-            if (sid === this.sessionId && discEl) this._pulseEl(discEl, 'anim-pile-pulse', 220);
-          });
-        }
-
-        // Draw cards triggered by Arcane Insight / Mana Surge
-        if (drewReshuffled) {
-          await this._animateReshuffle('player', sid);
-          if (sid !== this.sessionId) return;
-        }
-        if (playEv.drawnCount > 0) {
-          await this._animateCardDraw(prevHandLen, playEv.drawnCount, sid);
-          if (sid !== this.sessionId) return;
-        }
-
-        await this._resolvePendingKOs(sid);
-        if (sid !== this.sessionId) return;
 
         this._recordTelemetry();
-        this._log(`✦ ${isComboCast ? 'CAST' : `S${deployIdx + 1}`}: ${card.name} — ${playEv.detail}`, 'win');
+        this._log(`✦ S${slotIdx + 1}: Deployed ${card.name} (−⚡${cost})`, 'win');
         this._setCallout(
-          this.stormCount >= 3 ? `STORM ×${this.stormCount}!` : isComboCast ? 'COMBO CAST!' : playEv.name.toUpperCase(),
-          `${card.name}${isComboCast ? '' : ` → S${deployIdx + 1}`}: ${playEv.detail}`,
-          !isComboCast && incomingEnt.hp > 0 && !incomingEnt.hasAttacked && this.enemySlots.some(u => u && u.hp > 0)
-            ? 'Tap your glowing ally to Attack, or play more cards!'
-            : (this.energy > 0 ? 'Play another card or hit End Turn →' : 'Attack with ready allies or hit End Turn →'),
-          this.stormCount >= 3 ? 'crit' : 'ability'
+          'DEPLOYED!',
+          `${card.name} → S${slotIdx + 1} (−⚡${cost})`,
+          this.energy > 0
+            ? 'Now drag one of its Moves onto a target, or drag more cards!'
+            : 'Out of ⚡ Energy — click End Turn →',
+          'ability'
         );
 
-        if (this._checkMatchEnd(sid)) return;
         if (this._tutorialStep === 0) this._advanceTutorial('deploy');
-        else if (this._tutorialStep === 1) this._advanceTutorial('second-play');
       } finally {
-        if (stageEl) { stageEl.remove(); stageEl = null; }
         this.selectedHandKey = null;
         this.actionBusy = false;
         this._syncModeHUD();
@@ -2248,37 +1966,24 @@
       }
     }
 
-    async _equipItemToSlot(handIdx, targetSlotIdx = -1, opts = {}) {
+    // ---------- Drag Gear Card onto Specific Living Ally (Costs ⚡) ----------
+    async _equipItemToSlot(handIdx, targetSlotIdx, opts = {}) {
       if (this.phase !== 'player' || this.actionBusy) return;
       const itemCard = this.hand[handIdx];
       if (!itemCard || itemCard.cardType !== 'item') return;
-      const cost = CE.getEffectiveCost(itemCard, this.playerSlots);
+
+      const validAlly = (i) => i >= 0 && i < 3 && this.playerSlots[i] && this.playerSlots[i].hp > 0 && (this.playerSlots[i].attachedItems || []).length < 3;
+      if (!validAlly(targetSlotIdx)) {
+        this._setCallout('DRAG TO ALLY', 'Drag Gear directly onto a living Ally (max 3 Gear)!', itemCard.shortEffect || '', 'fumble');
+        return;
+      }
+
+      const cost = CE.getBaseCost(itemCard);
       if (cost > this.energy) {
         const eOrb = this.container.querySelector('#energyOrb');
         if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
         this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
-        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit End Turn →' : 'Pitch to DISC for +1⚡', 'fumble');
-        return;
-      }
-
-      // Pick best living ally with <3 items if no slot specified
-      let tIdx = targetSlotIdx;
-      const validAlly = (i) => i >= 0 && i < 3 && this.playerSlots[i] && this.playerSlots[i].hp > 0 && (this.playerSlots[i].attachedItems || []).length < 3;
-      if (!validAlly(tIdx)) {
-        const up = itemCard.upgrade || {};
-        let bestScore = -999;
-        tIdx = -1;
-        for (let i = 0; i < 3; i++) {
-          if (!validAlly(i)) continue;
-          const u = this.playerSlots[i];
-          let sc = u.effectiveAtk * 0.5 + u.rarityTier * 6;
-          if (up.grantSlotId && u.kit.length < 4 && !u.hasSlot(up.grantSlotId)) sc += 30;
-          if (u.archetype === itemCard.archetype) sc += 18;
-          if (sc > bestScore) { bestScore = sc; tIdx = i; }
-        }
-      }
-      if (tIdx < 0) {
-        this._setCallout('NO ALLY', 'Deploy a fighter first', '', 'fumble');
+        this._setCallout('LOW ENERGY', `${itemCard.name} costs ⚡${cost} (${this.energy}⚡ left)`, 'Hit End Turn → when done.', 'fumble');
         return;
       }
 
@@ -2288,6 +1993,7 @@
       if (cbPre) cbPre.disabled = true;
 
       try {
+        const tIdx = targetSlotIdx;
         const targetEnt = this.playerSlots[tIdx];
         const fan = this.container.querySelector('#handFan');
         const handEl = fan ? fan.querySelectorAll('.variant-hand')[handIdx] : null;
@@ -2313,14 +2019,12 @@
         if (fromSource && targetSlotEl) {
           if (handEl) handEl.style.visibility = 'hidden';
           await this._animateElementFlight(fromSource, targetSlotEl, ghostHtml, {
-            durationMs: 260, arcY: -50, endScale: 0.88, pitchX: -14, spinDeg: (tIdx - 1) * 6,
+            durationMs: 250, arcY: -48, endScale: 0.88, pitchX: -14, spinDeg: (tIdx - 1) * 6,
             sizeW: handW, sizeH: handH,
           }, sid);
           if (sid !== this.sessionId) return;
         }
 
-        const key = this.handKeys[handIdx];
-        if (this.pinnedHandKey === key) this.pinnedHandKey = null;
         this.energy -= cost;
         this.hand.splice(handIdx, 1);
         this.handKeys.splice(handIdx, 1);
@@ -2343,21 +2047,14 @@
 
         const cardEl = this._getSlotCardEl('player', tIdx);
         if (cardEl && upRes) {
-          this._pulseEl(cardEl, 'anim-card-upgrade', 460);
-          this._spawnRingVfx(cardEl, '#C79A24', 76);
-          this._spawnVfxBurst(cardEl, '#D9AE42', 18);
+          this._pulseEl(cardEl, 'anim-card-upgrade', 440);
+          this._spawnRingVfx(cardEl, '#C79A24', 74);
+          this._spawnVfxBurst(cardEl, '#D9AE42', 16);
           CR.triggerSlotHighlight(cardEl, { name: `${itemCard.icon || '⚙'} ${itemCard.name}`, toast: upRes.detail, tone: 'gold' });
           if (upRes.statDeltas.atk) this._spawnFloatNumber(cardEl, `+${upRes.statDeltas.atk} ATK`, 'crit');
           if (upRes.shieldAdded) this._spawnFloatNumber(cardEl, `+${upRes.shieldAdded} ⛨`, 'shield');
           if (upRes.healed) this._spawnFloatNumber(cardEl, `+${upRes.healed} HP`, 'heal');
           if (upRes.grantedSlot) this._spawnFloatNumber(cardEl, `+${upRes.grantedSlot.name.split(' ')[0]}!`, 'gold');
-        }
-
-        // Storm Conduit zaps from playing an Item card!
-        const zaps = CE.triggerStormConduits(this.playerSlots, this.enemySlots);
-        if (zaps.length) {
-          await this._animateStormZaps(zaps, 'player', sid);
-          if (sid !== this.sessionId) return;
         }
 
         if (drewReshuffled) {
@@ -2369,19 +2066,14 @@
           if (sid !== this.sessionId) return;
         }
 
-        await this._resolvePendingKOs(sid);
-        if (sid !== this.sessionId) return;
-
         this._recordTelemetry();
-        this._log(`⚙ UPGRADE S${tIdx + 1}: ${itemCard.name} → ${targetEnt.name} (${upRes ? upRes.detail : 'Upgraded'})`, 'win');
+        this._log(`⚙ GEAR S${tIdx + 1}: ${itemCard.name} → ${targetEnt.name} (−⚡${cost} · ${upRes ? upRes.detail : 'Upgraded'})`, 'win');
         this._setCallout(
-          'UPGRADED! ⚙',
+          'GEAR EQUIPPED! ⚙',
           `${itemCard.icon || '⚙'} ${itemCard.name} → ${targetEnt.name}`,
           upRes ? upRes.detail : '',
           'crit'
         );
-        if (this._checkMatchEnd(sid)) return;
-        if (this._tutorialStep === 1) this._advanceTutorial('equip');
       } finally {
         this.selectedHandKey = null;
         this.actionBusy = false;
@@ -2390,22 +2082,342 @@
       }
     }
 
+    // ---------- Execute Active Ability / Move (Shared by Player Drag-Target & Opponent AI) ----------
+    async _executeMoveAction(side, actorSlotIdx, slotId, targetSlotIdx, sid) {
+      const friendly = side === 'player' ? this.playerSlots : this.enemySlots;
+      const foes = side === 'player' ? this.enemySlots : this.playerSlots;
+      const foeSide = side === 'player' ? 'enemy' : 'player';
+      const actor = friendly[actorSlotIdx];
+      const slotObj = CE.KIT_SLOTS[slotId];
+      if (!actor || actor.hp <= 0 || !slotObj) return;
+
+      const cost = slotObj.cost || 1;
+      if (side === 'player') {
+        if (cost > this.energy) return;
+        this.energy -= cost;
+        this.stormCount++;
+        const eOrb = this.container.querySelector('#energyOrb');
+        if (eOrb) {
+          this._pulseEl(eOrb, 'anim-energy-spend', 260);
+          this._spawnOrbFloat(`−⚡${cost}`, 'spend');
+        }
+      } else {
+        if (cost > this.enemyEnergy) return;
+        this.enemyEnergy -= cost;
+        this.enemyStormCount++;
+      }
+
+      actor.usedMoveIds = Array.isArray(actor.usedMoveIds) ? actor.usedMoveIds : [];
+      if (!actor.usedMoveIds.includes(slotId)) actor.usedMoveIds.push(slotId);
+      if (!this._allyHasAnyUnusedMove(actor)) actor.hasAttacked = true;
+
+      const matEl = this.container.querySelector('#playmat');
+      if (matEl) matEl.classList.add('has-active-turn');
+      const actingCard = this._getSlotCardEl(side, actorSlotIdx);
+      if (actingCard) actingCard.classList.add('is-turn-active');
+
+      // Branch A: Non-2d6 Targeted Skill (Buff, Shield, Heal, Poison/Burn Tech, Draw, Surge)
+      if (!CE.isAttackMove(slotObj)) {
+        const prevHandLen = side === 'player' ? this.hand.length : this.enemyHand.length;
+        let drewReshuffled = false;
+        const ev = CE.executeTargetedSkill({
+          actor,
+          slotId,
+          actorSlotIdx,
+          targetSlotIdx,
+          friendlySlots: friendly,
+          enemySlots: foes,
+          drawFn: (k) => {
+            const r = this._drawCardsFor(side, k);
+            drewReshuffled = drewReshuffled || r.reshuffled;
+            return r.drawn;
+          },
+          grantEnergyFn: (e) => {
+            if (side === 'player') this.energy += e;
+            else this.enemyEnergy += e;
+          },
+        });
+
+        if (actingCard) {
+          CR.triggerSlotHighlight(actingCard, { slotId, name: `${slotObj.name} (⚡${cost})`, toast: ev.detail, tone: ev.tone });
+          this._spawnRingVfx(actingCard, (CE.ARCHETYPES[actor.archetype] || {}).color || '#2B5B9E', 58);
+        }
+        SFX.playRarityChime(3);
+        await this._animatePlaySlotVfx(ev, side, actorSlotIdx, actingCard, sid);
+        if (sid !== this.sessionId) return;
+
+        if (side === 'player' && ev.energyGain > 0) {
+          const eOrb = this.container.querySelector('#energyOrb');
+          if (eOrb) {
+            this._pulseEl(eOrb, 'anim-energy-gain', 360);
+            this._spawnOrbFloat(`+⚡${ev.energyGain}!`, 'crit');
+          }
+        }
+
+        if (drewReshuffled) {
+          await this._animateReshuffle(side, sid);
+          if (sid !== this.sessionId) return;
+        }
+        if (ev.drawnCount > 0) {
+          if (side === 'player') await this._animateCardDraw(prevHandLen, ev.drawnCount, sid);
+          else await this._animateEnemyDraw(ev.drawnCount, sid);
+          if (sid !== this.sessionId) return;
+        }
+
+        this._setCallout(
+          `${side === 'player' ? 'ALLY' : 'FOE'} • ⚡${cost}`,
+          `${actor.name} used ${slotObj.name}!`,
+          ev.detail,
+          'ability'
+        );
+        this._log(`[R${this.roundNum}] ${actor.name} → ${slotObj.name} (⚡${cost}): ${ev.detail}`, side === 'player' ? 'win' : 'attack');
+
+        await this._resolvePendingKOs(sid);
+        if (actingCard) actingCard.classList.remove('is-turn-active');
+        if (matEl) matEl.classList.remove('has-active-turn');
+        this._renderBoardAndHand();
+        return;
+      }
+
+      // Branch B: 2d6 Targeted Attack Move
+      const tIdx = (targetSlotIdx >= 0 && foes[targetSlotIdx] && foes[targetSlotIdx].hp > 0)
+        ? targetSlotIdx
+        : CE.pickTargetSlot(actorSlotIdx, foes);
+      if (tIdx < 0) {
+        if (actingCard) actingCard.classList.remove('is-turn-active');
+        if (matEl) matEl.classList.remove('has-active-turn');
+        return;
+      }
+      const defender = foes[tIdx];
+      const atkEl = this._getSlotCardEl(side, actorSlotIdx);
+      const defEl = this._getSlotCardEl(foeSide, tIdx);
+      const stormNow = side === 'player' ? this.stormCount : this.enemyStormCount;
+
+      const res = CE.resolveAttack(actor, defender, side, foeSide, {
+        slotId,
+        stormCount: stormNow,
+        friendlySlots: friendly,
+        enemySlots: foes,
+      });
+
+      if (res.selfShieldGained > 0 && atkEl) {
+        CR.updateBattleCardHUD(atkEl, actor);
+        this._spawnRingVfx(atkEl, '#2B5B9E', 56);
+        this._spawnFloatNumber(atkEl, `+${res.selfShieldGained} ⛨`, 'shield');
+      }
+
+      await this._showDice({
+        mode: '2d6', d1: res.roll.d1, d2: res.roll.d2,
+        formula: `${res.loadedBonus > 0 ? `2d6+${res.loadedBonus}` : '2d6'} ${res.evalRoll.label} ×${res.evalRoll.mult}`,
+        totalText: String(res.effectiveTotal),
+        tone: res.evalRoll.tone, sid,
+      });
+      if (sid !== this.sessionId) return;
+
+      const hitsLbl = res.hitsDetail.length > 1 ? ` (${res.hitsDetail.length} hits)` : '';
+      this._setCallout(
+        `${side === 'player' ? 'ALLY' : 'FOE'} • ⚡${cost}`,
+        `${actor.name} → ${defender.name}: ${res.totalDamage} DMG${hitsLbl}`,
+        `${res.atkSlot.name} · 2d6=${res.effectiveTotal} ${res.evalRoll.label} (×${res.evalRoll.mult})${res.weakMult > 1 ? ' · WEAK ×1.5' : ''}${res.vulnMult > 1 ? ' · VULN ×1.4' : ''}${res.execMult > 1 ? ` · EXEC ×${res.execMult}` : ''}`,
+        res.evalRoll.tone === 'crit' ? 'crit' : res.weakMult > 1 || res.vulnMult > 1 || res.execMult > 1 ? 'super' : ''
+      );
+      this._log(`[R${this.roundNum}] ${actor.name} → ${defender.name} (${res.atkSlot.name} ⚡${cost}${hitsLbl}, 2d6=${res.effectiveTotal}) ${res.totalDamage} dmg`, res.evalRoll.isCrit ? 'win' : 'attack');
+
+      if (res.evalRoll.isFumble && atkEl) {
+        this._pulseEl(atkEl, 'anim-fumble', 280);
+        this._spawnFloatNumber(atkEl, 'FUMBLE ×0.5', 'poison');
+      } else if (res.evalRoll.isCrit && atkEl) {
+        this._pulseEl(atkEl, 'anim-crit-charge', 210);
+        this._spawnRingVfx(atkEl, '#D9AE42', 64);
+        if (!(await this._sleep(100, sid))) return;
+      }
+
+      if (atkEl) CR.triggerSlotHighlight(atkEl, { slotId, name: res.atkSlot.name, toast: `⚡${cost}`, tone: res.atkSlot.tone });
+
+      const archColor = (CE.ARCHETYPES[actor.archetype] || {}).color || '#C43E2F';
+      await this._animateProceduralAttack(atkEl, defEl, {
+        isMagic: res.atkSlot.isMagic, isCrit: res.evalRoll.isCrit, color: archColor,
+        moveName: res.hitsDetail.length > 1 ? `${res.atkSlot.name} ×${res.hitsDetail.length}` : res.atkSlot.name,
+        hits: res.hitsDetail.length,
+      }, sid);
+      if (sid !== this.sessionId) return;
+
+      if (res.weakMult > 1 && defEl) this._spawnFloatNumber(defEl, 'WEAK ×1.5!', 'crit');
+      if (res.totalShieldAbsorbed > 0 && defEl) {
+        this._spawnRingVfx(defEl, '#2B5B9E', 54);
+        this._spawnFloatNumber(defEl, `⛨ −${res.totalShieldAbsorbed}`, 'shield');
+      }
+      this._spawnFloatNumber(defEl, `${res.evalRoll.isCrit ? '★ ' : ''}−${res.totalDamage}`, res.evalRoll.isCrit ? 'crit' : 'dmg');
+      if (res.poisonAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.poisonAdded} ☠`, 'poison');
+      if (res.burnAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.burnAdded} 🔥`, 'crit');
+
+      if ((res.healTotal > 0 || res.shieldFromOverhealTotal > 0) && atkEl && defEl) {
+        this._launchProjectile(defEl, atkEl, { color: '#2E7A56', coreColor: '#D4F5DF', radius: 6, durationMs: 185 }, sid);
+        this._pulseEl(atkEl, 'anim-heal-pulse', 300);
+        const drainTxt = res.healTotal > 0 && res.shieldFromOverhealTotal > 0
+          ? `+${res.healTotal}HP +${res.shieldFromOverhealTotal}⛨`
+          : res.shieldFromOverhealTotal > 0
+            ? `+${res.shieldFromOverhealTotal} ⛨`
+            : `+${res.healTotal} HP`;
+        this._spawnFloatNumber(atkEl, drainTxt, res.healTotal > 0 ? 'heal' : 'shield');
+      }
+      if (res.allyHealInfo) {
+        const hEl = this._getSlotCardEl(side, res.allyHealInfo.slotIdx);
+        if (hEl) {
+          CR.updateBattleCardHUD(hEl, friendly[res.allyHealInfo.slotIdx]);
+          this._pulseEl(hEl, 'anim-heal-pulse', 300);
+          const ah = res.allyHealInfo;
+          const allyTxt = ah.healed > 0 && ah.shielded > 0
+            ? `+${ah.healed}HP +${ah.shielded}⛨`
+            : ah.shielded > 0
+              ? `+${ah.shielded} ⛨`
+              : `+${ah.healed} HP`;
+          this._spawnFloatNumber(hEl, allyTxt, ah.healed > 0 ? 'heal' : 'shield');
+        }
+      }
+      if (res.poisonSplashHits && res.poisonSplashHits.length) {
+        res.poisonSplashHits.forEach(ps => {
+          const sEl = this._getSlotCardEl(foeSide, ps.slotIdx);
+          if (sEl) {
+            CR.updateBattleCardHUD(sEl, foes[ps.slotIdx]);
+            this._spawnVfxBurst(sEl, '#2E7A56', 10);
+            this._spawnFloatNumber(sEl, `+${ps.add} ☠`, 'poison');
+          }
+        });
+      }
+      if (res.splashHits && res.splashHits.length) {
+        res.splashHits.forEach(sh => {
+          const sEl = this._getSlotCardEl(foeSide, sh.slotIdx);
+          if (sEl) {
+            CR.updateBattleCardHUD(sEl, foes[sh.slotIdx]);
+            this._spawnVfxBurst(sEl, '#C43E2F', 10);
+            this._spawnFloatNumber(sEl, `SPLASH −${sh.dmg}`, 'crit');
+          }
+        });
+      }
+      if (res.supernovaHit && defEl) {
+        this._spawnRingVfx(defEl, '#C43E2F', 84);
+        this._spawnVfxBurst(defEl, '#FF7B29', 20);
+        this._pulseEl(defEl, 'anim-hit-shake', 280);
+        this._spawnFloatNumber(defEl, `SUPERNOVA −${res.supernovaHit.dmg}!`, 'crit');
+        CR.updateBattleCardHUD(defEl, defender);
+      }
+
+      if (res.instantEnergyGain > 0) {
+        if (side === 'player') {
+          this.energy += res.instantEnergyGain;
+          const eOrb = this.container.querySelector('#energyOrb');
+          if (eOrb) {
+            this._pulseEl(eOrb, 'anim-energy-gain', 340);
+            this._spawnOrbFloat(`+${res.instantEnergyGain}⚡`, 'crit');
+          }
+        } else {
+          this.enemyEnergy += res.instantEnergyGain;
+        }
+      }
+
+      if (res.drawCount > 0) {
+        const prevLen = side === 'player' ? this.hand.length : this.enemyHand.length;
+        const dr = this._drawCardsFor(side, res.drawCount);
+        this._renderBoardAndHand();
+        if (dr.reshuffled) await this._animateReshuffle(side, sid);
+        if (dr.drawn > 0) {
+          if (side === 'player') await this._animateCardDraw(prevLen, dr.drawn, sid);
+          else await this._animateEnemyDraw(dr.drawn, sid);
+        }
+        if (sid !== this.sessionId) return;
+      }
+
+      if (atkEl) CR.updateBattleCardHUD(atkEl, actor);
+      if (defEl) CR.updateBattleCardHUD(defEl, defender);
+
+      for (const abEv of res.abilityEvents) {
+        const evEl = abEv.side === side ? atkEl : defEl;
+        if (evEl) CR.triggerSlotHighlight(evEl, { slotId: abEv.slotId, name: abEv.name, toast: abEv.toast, tone: abEv.tone });
+        this._log(`  ✦ ${abEv.actor.name}: ${abEv.summary}`, 'trait');
+      }
+      if (res.abilityEvents.length && !(await this._sleep(160, sid))) return;
+
+      if (res.koPoisonSpreads && res.koPoisonSpreads.length) {
+        res.koPoisonSpreads.forEach(sp => {
+          const sEl = this._getSlotCardEl(foeSide, sp.slotIdx);
+          if (sEl) {
+            CR.updateBattleCardHUD(sEl, foes[sp.slotIdx]);
+            this._spawnFloatNumber(sEl, `SPREAD +${sp.add}☠`, 'poison');
+          }
+        });
+      }
+
+      await this._resolvePendingKOs(sid);
+      if (actingCard) actingCard.classList.remove('is-turn-active');
+      if (matEl) matEl.classList.remove('has-active-turn');
+      this._renderBoardAndHand();
+    }
+
+    async _executePlayerMove(allySlotIdx, slotId, targetSlotIdx) {
+      if (this.phase !== 'player' || this.actionBusy) return;
+      const actor = this.playerSlots[allySlotIdx];
+      const sl = CE.KIT_SLOTS[slotId];
+      if (!actor || actor.hp <= 0 || !sl) return;
+      if ((actor.usedMoveIds || []).includes(slotId)) return;
+      if ((sl.cost || 1) > this.energy) return;
+
+      const targetPool = sl.targetType === 'ally' ? this.playerSlots : this.enemySlots;
+      const targetEnt = targetPool[targetSlotIdx];
+      if (!targetEnt || targetEnt.hp <= 0) return;
+
+      const sid = this.sessionId;
+      this.actionBusy = true;
+      this._dragMoveState = null;
+      this._clearHoverTargetArrow();
+      this._syncModeHUD();
+
+      try {
+        await this._executeMoveAction('player', allySlotIdx, slotId, targetSlotIdx, sid);
+        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+        this._recordTelemetry();
+
+        // Advance selection to next affordable unused move on this ally, or close tray if none left
+        const nextMove = (actor.hp > 0)
+          ? (actor.kit || []).find(id => !(actor.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy)
+          : null;
+        if (nextMove) {
+          this.openMoveAllySlot = allySlotIdx;
+          this.activeMoveSlotId = nextMove;
+        } else {
+          this.openMoveAllySlot = null;
+          this.activeMoveSlotId = null;
+        }
+        this._renderBoardAndHand();
+        if (this._tutorialStep === 1) this._advanceTutorial('use-move');
+      } finally {
+        if (sid === this.sessionId) {
+          this.actionBusy = false;
+          this._syncModeHUD();
+          this._updateTurnGuidance();
+        }
+      }
+    }
+
     async _animatePlaySlotVfx(ev, side, slotIdx, originEl, sid) {
       const foeSide = side === 'player' ? 'enemy' : 'player';
-      // Ally buffs/shields/heals
       for (const h of (ev.allySlotsHit || [])) {
         const aEl = this._getSlotCardEl(side, h.slotIdx);
         if (!aEl) continue;
+        if (originEl && aEl !== originEl) {
+          await this._launchProjectile(originEl, aEl, { color: '#2E7A56', coreColor: '#E4FBF0', radius: 7, durationMs: 180 }, sid);
+          if (sid !== this.sessionId) return;
+        }
         CR.updateBattleCardHUD(aEl, (side === 'player' ? this.playerSlots : this.enemySlots)[h.slotIdx]);
         if (h.kind === 'shield') {
           this._spawnRingVfx(aEl, '#2B5B9E', h.doubled ? 80 : 58);
-          this._pulseEl(aEl, 'anim-shield-up', 380);
+          this._pulseEl(aEl, 'anim-shield-up', 360);
           this._spawnFloatNumber(aEl, h.doubled ? `×2! +${h.amount}⛨` : `+${h.amount}⛨`, 'shield');
         } else if (h.kind === 'heal') {
-          this._pulseEl(aEl, 'anim-heal-pulse', 380);
+          this._pulseEl(aEl, 'anim-heal-pulse', 360);
           this._spawnFloatNumber(aEl, `+${h.amount} HP`, 'heal');
         } else if (h.kind === 'atk') {
-          this._pulseEl(aEl, 'anim-stat-buff', 360);
+          this._pulseEl(aEl, 'anim-stat-buff', 340);
           this._spawnFloatNumber(aEl, `+${h.amount} ATK`, 'heal');
         } else if (h.kind === 'hpCost') {
           this._pulseEl(aEl, 'anim-hit-shake', 220);
@@ -2413,17 +2425,16 @@
         }
       }
 
-      // Poison deltas (Catalyst ×2 / Noxious Fumes)
       if (ev.poisonDeltas && ev.poisonDeltas.length) {
         const jobs = ev.poisonDeltas.map(async (pd) => {
           const fEl = this._getSlotCardEl(foeSide, pd.slotIdx);
           if (!fEl) return;
-          if (originEl) await this._launchProjectile(originEl, fEl, { color: '#2E7A56', coreColor: '#BDF0CE', radius: pd.doubled ? 10 : 7, durationMs: 220 }, sid);
+          if (originEl) await this._launchProjectile(originEl, fEl, { color: '#2E7A56', coreColor: '#BDF0CE', radius: pd.doubled ? 10 : 7, durationMs: 210 }, sid);
           if (sid !== this.sessionId) return;
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[pd.slotIdx]);
-          this._spawnVfxBurst(fEl, '#2E7A56', pd.doubled ? 22 : 12);
-          this._spawnRingVfx(fEl, '#2E7A56', pd.doubled ? 78 : 54);
-          this._pulseEl(fEl, 'anim-poison-tick', 340);
+          this._spawnVfxBurst(fEl, '#2E7A56', pd.doubled ? 20 : 12);
+          this._spawnRingVfx(fEl, '#2E7A56', pd.doubled ? 76 : 52);
+          this._pulseEl(fEl, 'anim-poison-tick', 320);
           this._spawnFloatNumber(fEl, pd.doubled ? `×2! ☠${pd.total}` : `+${pd.add} ☠`, 'poison');
         });
         await Promise.all(jobs);
@@ -2431,7 +2442,6 @@
         SFX.playPoison();
       }
 
-      // Burn deltas
       if (ev.burnDeltas && ev.burnDeltas.length) {
         ev.burnDeltas.forEach(bd => {
           const fEl = this._getSlotCardEl(foeSide, bd.slotIdx);
@@ -2442,7 +2452,6 @@
         });
       }
 
-      // Vulnerable Mark
       if (ev.vulnSlotIdx >= 0) {
         const fEl = this._getSlotCardEl(foeSide, ev.vulnSlotIdx);
         if (fEl) {
@@ -2452,16 +2461,15 @@
         }
       }
 
-      // Instant hits (Sky Dive, Pyre Ignite, Combust!)
       if (ev.instantHits && ev.instantHits.length) {
         const jobs = ev.instantHits.map(async (ih) => {
           const fEl = this._getSlotCardEl(foeSide, ih.targetSlotIdx);
           if (!fEl) return;
-          if (originEl) await this._launchProjectile(originEl, fEl, { color: ih.isMagic ? '#C43E2F' : '#1D6F63', coreColor: '#FFD670', radius: 9, durationMs: 220 }, sid);
+          if (originEl) await this._launchProjectile(originEl, fEl, { color: ih.isMagic ? '#C43E2F' : '#1D6F63', coreColor: '#FFD670', radius: 9, durationMs: 210 }, sid);
           if (sid !== this.sessionId) return;
           this._spawnSlashVfx(...this._elCenterInMat(fEl), 0.3, ih.isMagic, '#C43E2F');
-          this._spawnVfxBurst(fEl, '#C43E2F', 18);
-          this._pulseEl(fEl, 'anim-hit-shake', 260);
+          this._spawnVfxBurst(fEl, '#C43E2F', 16);
+          this._pulseEl(fEl, 'anim-hit-shake', 250);
           this._spawnFloatNumber(fEl, `−${ih.dmg}`, 'crit');
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[ih.targetSlotIdx]);
         });
@@ -2471,81 +2479,55 @@
       }
     }
 
-    async _animateStormZaps(zaps, side, sid) {
-      const foeSide = side === 'player' ? 'enemy' : 'player';
-      const jobs = zaps.map(async (z) => {
-        const sEl = this._getSlotCardEl(side, z.srcSlotIdx);
-        const tEl = this._getSlotCardEl(foeSide, z.targetSlotIdx);
-        if (sEl && tEl) {
-          await this._launchProjectile(sEl, tEl, { color: '#6E427A', coreColor: '#F3E5FF', radius: 7, durationMs: 185 }, sid);
-          if (sid !== this.sessionId) return;
-          this._spawnVfxBurst(tEl, '#6E427A', 10);
-          this._pulseEl(tEl, 'anim-hit-shake', 200);
-          this._spawnFloatNumber(tEl, `⚡ −${z.dmg}`, 'crit');
-          CR.updateBattleCardHUD(tEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[z.targetSlotIdx]);
-        }
-      });
-      await Promise.all(jobs);
-    }
+    // ---------- End Player Turn → Opponent Turn & Round-End Status Ticks ----------
+    async endPlayerTurn() {
+      if (this.actionBusy || this.phase !== 'player') return;
+      this._cleanupActiveDrag();
+      this._clearHoverTargetArrow();
+      this.selectedHandKey = null;
+      this._closeMoveTray(false);
 
-    async _animateMirrorEcho(ev, side, slotIdx, sid) {
-      const el = this._getSlotCardEl(side, slotIdx);
-      const foeSide = side === 'player' ? 'enemy' : 'player';
-      if (ev.succeeded && ev.copiedFromSlotIdx >= 0 && el) {
-        const srcEl = this._getSlotCardEl(foeSide, ev.copiedFromSlotIdx);
-        if (srcEl) {
-          await this._launchProjectile(srcEl, el, { color: '#7A4FA3', coreColor: '#F3E5FF', radius: 7, durationMs: 260 }, sid);
-          if (sid !== this.sessionId) return;
-        }
-        this._spawnRingVfx(el, '#7A4FA3', 64);
-        SFX.playRarityChime(3);
-      }
-      if (el) CR.triggerSlotHighlight(el, { slotId: ev.slotId, name: ev.name, toast: ev.toast, tone: ev.tone, succeeded: ev.succeeded });
-      this._log(`  ✦ ${ev.actor.name}: ${ev.summary}`, 'trait');
-      await this._sleep(180, sid);
-    }
-
-    // ---------- End-of-Turn Hand Flush (Keep 1 📌 Pinned Card!) ----------
-    async _flushUnpinnedPlayerHand(sid) {
-      const fan = this.container.querySelector('#handFan');
-      const discEl = this.container.querySelector('#discardPileBadge');
-      const keptCards = [];
-      const keptKeys = [];
-      const flushedIndices = [];
-
-      this.hand.forEach((c, idx) => {
-        const k = this.handKeys[idx];
-        if (this.pinnedHandKey && k === this.pinnedHandKey) {
-          keptCards.push(c);
-          keptKeys.push(k);
-        } else {
-          flushedIndices.push({ idx, card: c });
-        }
-      });
-
-      if (flushedIndices.length && fan && discEl) {
-        const handEls = Array.from(fan.querySelectorAll('.variant-hand'));
-        const jobs = flushedIndices.map(async ({ idx }, n) => {
-          if (n > 0 && !(await this._sleep(n * 40, sid))) return;
-          const el = handEls[idx];
-          if (!el) return;
-          const clone = el.cloneNode(true);
-          clone.style.transform = '';
-          clone.style.visibility = '';
-          el.style.visibility = 'hidden';
-          await this._animateCardFlipFlight(el, discEl, clone.outerHTML, {
-            durationMs: 215, arcY: -22, startScale: 1.0, endScale: 0.48, spinDeg: 18 + n * 4, flipToBack: true,
-          }, sid);
-        });
-        await Promise.all(jobs);
-        if (sid !== this.sessionId) return;
-        this._pulseEl(discEl, 'anim-pile-pulse', 200);
-      }
-
-      flushedIndices.forEach(({ card }) => this.discardPile.push(card));
-      this.hand = keptCards;
-      this.handKeys = keptKeys;
+      const sid = this.sessionId;
+      this.phase = 'enemy';
+      this._syncModeHUD();
       this._renderBoardAndHand();
+
+      await this._runEnemyFullTurn(sid);
+      if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+
+      // End-of-Round Ticks (Burn damage, Vulnerable decay, Shield decay unless Barricade!)
+      const endEvents = [
+        ...CE.triggerRoundEnd(this.enemySlots, 'enemy'),
+        ...CE.triggerRoundEnd(this.playerSlots, 'player'),
+      ];
+      let anyBurn = false;
+      for (const ev of endEvents) {
+        const el = this._getSlotCardEl(ev.side, ev.slotIdx);
+        if (!el) continue;
+        CR.updateBattleCardHUD(el, ev.actor);
+        if (ev.kind === 'burn') {
+          anyBurn = true;
+          this._spawnVfxBurst(el, '#C43E2F', 10);
+          this._pulseEl(el, 'anim-poison-tick', 260);
+          this._spawnFloatNumber(el, `−${ev.dmg} 🔥`, 'crit');
+        }
+      }
+      if (anyBurn) {
+        if (!(await this._sleep(240, sid))) return;
+        await this._resolvePendingKOs(sid);
+        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+      }
+
+      this._recordTelemetry();
+      this._renderBoardAndHand();
+      if (this._checkMatchEnd(sid)) return;
+
+      this.roundNum++;
+      await this._beginPlayerTurn(sid);
+    }
+
+    resolveClashPhase() {
+      return this.endPlayerTurn();
     }
 
     // ---------- KO Resolution & Prize Star Awards ----------
@@ -2570,6 +2552,10 @@
           const deadEl = this._getSlotCardEl('player', i);
           const ent = this.playerSlots[i];
           this._log(`✕ ${ent.name} fell! (+1★ FOE)`, 'damage');
+          if (this.openMoveAllySlot === i) {
+            this.openMoveAllySlot = null;
+            this.activeMoveSlotId = null;
+          }
           jobs.push(this._animateCardKO(deadEl, 'player', i, sid).then(() => {
             if (sid !== this.sessionId) return;
             const cardObj = ent.cardId && CD.CARD_BY_ID[ent.cardId];
@@ -2605,20 +2591,19 @@
       return false;
     }
 
-    // ---------- Board & Hand Renderer (Persistent DOM + FLIP Reflow + Drag-to-Place/Pitch) ----------
+    // ---------- Board & Hand Renderer ----------
     _renderBoardAndHand() {
+      if (!this.container) return;
       const waveSub = this.container.querySelector('#stageWaveSub');
       const arch = this.meta ? (CE.ARCHETYPES[this.meta.archetype] || CE.ARCHETYPES.tempo) : CE.ARCHETYPES.tempo;
       if (waveSub) waveSub.textContent = `${arch.icon} ${(this.meta && this.meta.deckLabel) || '10v10'} · Turn ${this.roundNum} · First to 3★`;
 
-      // Prize Stars
       const starStr = (n) => '★'.repeat(Math.min(3, n)) + '☆'.repeat(Math.max(0, 3 - n));
       const pSt = this.container.querySelector('#playerStars');
       const eSt = this.container.querySelector('#enemyStars');
       if (pSt) pSt.textContent = starStr(this.playerPrizes);
       if (eSt) eSt.textContent = starStr(this.enemyPrizes);
 
-      // Enemy Deck Strip
       const depthOf = (n) => n <= 0 ? '0' : n <= 2 ? '1' : n <= 5 ? '2' : '3';
       const edc = this.container.querySelector('#enemyDrawCount');
       if (edc) edc.textContent = String(this.enemyDrawPile.length);
@@ -2640,29 +2625,10 @@
         });
       }
 
-      // Center Bar Badges
       const eVal = this.container.querySelector('#energyVal');
       if (eVal) eVal.textContent = `${this.energy}/${this.maxEnergy}`;
       const eOrb = this.container.querySelector('#energyOrb');
       if (eOrb) eOrb.classList.toggle('is-empty', this.energy <= 0);
-      const comboChip = this.container.querySelector('#comboChip');
-      if (comboChip) {
-        comboChip.hidden = this.stormCount < 2;
-        comboChip.textContent = this.stormCount >= 3 ? `⚡ STORM ×${this.stormCount}!` : `STORM ×${this.stormCount}`;
-      }
-      const syncOrderBadge = (slotEl, side, i) => {
-        const key = `${side}:${i}`;
-        const ord = this.turnOrderMap[key];
-        let b = slotEl.querySelector('.turn-order-badge');
-        if (!ord) { if (b) b.remove(); return; }
-        if (!b) {
-          b = document.createElement('span');
-          b.className = 'turn-order-badge';
-          slotEl.appendChild(b);
-        }
-        b.textContent = `#${ord}`;
-        b.classList.toggle('is-acting', this.activeTurnKey === key);
-      };
 
       const syncLaneTag = (slotEl, i, occupied) => {
         let lt = slotEl.querySelector(':scope > .slot-lane-tag');
@@ -2675,41 +2641,68 @@
         lt.textContent = `S${i + 1}`;
       };
 
-      const hasLivingEnemyNow = this.enemySlots.some(u => u && u.hp > 0);
-      const activeAtkIdx = (this._dragAttackerSlot !== null && this._dragAttackerSlot !== undefined)
-        ? this._dragAttackerSlot
-        : this.selectedAttackerSlot;
-      const activeAtkEnt = (this.phase === 'player' && !this.autoPlay && activeAtkIdx !== null && this.playerSlots[activeAtkIdx] && this.playerSlots[activeAtkIdx].hp > 0)
-        ? this.playerSlots[activeAtkIdx]
+      // Determine active Move preview context (when Move Tray is open or a Move is being dragged)
+      const activeActorIdx = this._dragMoveState
+        ? this._dragMoveState.actorSlotIdx
+        : this.openMoveAllySlot;
+      const activeMoveId = this._dragMoveState
+        ? this._dragMoveState.slotId
+        : this.activeMoveSlotId;
+      const activeActor = (this.phase === 'player' && activeActorIdx !== null && this.playerSlots[activeActorIdx] && this.playerSlots[activeActorIdx].hp > 0)
+        ? this.playerSlots[activeActorIdx]
+        : null;
+      const activeMoveObj = (activeActor && activeMoveId && CE.KIT_SLOTS[activeMoveId] && !(activeActor.usedMoveIds || []).includes(activeMoveId) && (CE.KIT_SLOTS[activeMoveId].cost || 1) <= this.energy)
+        ? CE.KIT_SLOTS[activeMoveId]
         : null;
 
-      const syncReadyBadge = (slotEl, state) => {
+      const syncReadyBadge = (slotEl, ent, slotIdx) => {
         let rb = slotEl.querySelector(':scope > .ally-ready-badge');
-        if (!state) { if (rb) rb.remove(); return; }
+        if (!ent || ent.hp <= 0 || this.phase !== 'player') {
+          if (rb) rb.remove();
+          return;
+        }
+        const unusedCount = (ent.kit || []).filter(id => CE.KIT_SLOTS[id] && !(ent.usedMoveIds || []).includes(id)).length;
+        const canAct = this._allyHasAffordableMove(ent);
+        const isOpen = this.openMoveAllySlot === slotIdx;
         if (!rb) {
           rb = document.createElement('span');
           slotEl.appendChild(rb);
         }
-        rb.className = `ally-ready-badge ${state === 'acted' ? 'is-acted' : ''}`;
-        rb.textContent = state === 'acted' ? '✓ DONE' : '⚔ READY';
+        if (unusedCount === 0) {
+          rb.className = 'ally-ready-badge is-acted';
+          rb.textContent = '✓ DONE';
+        } else if (isOpen) {
+          rb.className = 'ally-ready-badge is-open';
+          rb.textContent = '✦ MOVES';
+        } else if (canAct) {
+          rb.className = 'ally-ready-badge';
+          rb.textContent = `⚡ ${unusedCount} MOVES`;
+        } else {
+          rb.className = 'ally-ready-badge is-acted';
+          rb.textContent = 'LOW ⚡';
+        }
       };
 
-      const syncTargetBadge = (slotEl, enemyEnt) => {
+      const syncTargetBadge = (slotEl, unitEnt, rowType) => {
         let tb = slotEl.querySelector(':scope > .target-dmg-badge');
-        if (!activeAtkEnt || !enemyEnt || enemyEnt.hp <= 0) {
-          slotEl.classList.remove('is-attack-target');
+        const matchesRow = activeMoveObj && (
+          (rowType === 'enemy' && activeMoveObj.targetType === 'enemy') ||
+          (rowType === 'ally' && activeMoveObj.targetType === 'ally')
+        );
+        slotEl.classList.toggle('is-attack-target', Boolean(matchesRow && rowType === 'enemy' && unitEnt && unitEnt.hp > 0));
+        slotEl.classList.toggle('is-ally-move-target', Boolean(matchesRow && rowType === 'ally' && unitEnt && unitEnt.hp > 0));
+        if (!matchesRow || !unitEnt || unitEnt.hp <= 0) {
           if (tb) tb.remove();
           return;
         }
-        slotEl.classList.add('is-attack-target');
-        const est = CE.previewAttackDamage(activeAtkEnt, enemyEnt, this.stormCount);
+        const est = CE.previewMoveOutcome(activeActor, unitEnt, activeMoveObj.id, this.stormCount, this.playerSlots);
         const tag = est.weakMult > 1 ? ' WEAK!' : est.vulnMult > 1 ? ' VULN!' : est.execMult > 1 ? ' EXEC!' : '';
         if (!tb) {
           tb = document.createElement('span');
           slotEl.appendChild(tb);
         }
-        tb.className = `target-dmg-badge ${est.isSuper ? 'is-super' : ''}`;
-        tb.textContent = `${est.prefix} ${est.amtLabel}${tag}`;
+        tb.className = `target-dmg-badge ${est.isSuper ? 'is-super' : ''} ${rowType === 'ally' ? 'is-ally-badge' : ''}`;
+        tb.textContent = `${est.badgeText}${tag}`;
       };
 
       const bindIntentHover = (pill, slotIdx) => {
@@ -2723,76 +2716,68 @@
         pill.addEventListener('pointerleave', () => this._clearHoverTargetArrow());
       };
 
-      const bindBoardPreview = (cardEl, ent, side, slotIdx) => {
+      const bindBoardCardInteractions = (cardEl, ent, side, slotIdx) => {
         cardEl._previewData = { card: this._resolveCardForEntity(ent), entity: ent, side, slotIdx };
-        if (cardEl.dataset.previewBound === '1') return;
-        cardEl.dataset.previewBound = '1';
-        const show = () => {
-          const d = cardEl._previewData;
-          if (!d) return;
-          if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
-            this.sideTab = 'preview';
-            this._syncSidePanelTab();
-          }
-          this._renderCardPreview(d.card, d.entity, d.side);
-          if (this._dragAttackerSlot === null) this._setHoverTargetArrow(d.side, d.slotIdx);
-        };
-        cardEl.addEventListener('pointerenter', show);
-        cardEl.addEventListener('pointerleave', () => {
-          if (this._dragAttackerSlot === null) this._clearHoverTargetArrow();
-        });
-        cardEl.addEventListener('click', (e) => {
-          if (e.target && e.target.closest('button')) return;
-          const d = cardEl._previewData;
-          if (!d) return;
-          // Manual attack: clicking an enemy while an ally is selected strikes immediately!
-          if (d.side === 'enemy' && this.phase === 'player' && !this.actionBusy && !this.autoPlay && this.selectedAttackerSlot !== null) {
-            e.stopPropagation();
-            this._executeManualAttack(this.selectedAttackerSlot, d.slotIdx);
-            return;
-          }
-          show();
-          if (d.side === 'enemy' && this.phase === 'player' && !this.actionBusy && !this.autoPlay) {
-            const hasReady = this.playerSlots.some(u => u && u.hp > 0 && !u.hasAttacked);
-            if (hasReady) {
-              this._setCallout('TAP AN ALLY FIRST', 'Tap a glowing ⚔ READY ally, then tap this enemy!', 'Or drag an ally onto any enemy.', 'init');
+        if (cardEl.dataset.previewBound !== '1') {
+          cardEl.dataset.previewBound = '1';
+          cardEl.addEventListener('pointerenter', () => {
+            const d = cardEl._previewData;
+            if (!d || this._dragMoveState) return;
+            if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
+              this.sideTab = 'preview';
+              this._syncSidePanelTab();
             }
-            if (window.innerWidth < 1024 && !this.selectedHandKey && d.card) {
-              SFX.playClick();
-              this.app.openInspectModal(d.card);
+            if (this.openMoveAllySlot === null) {
+              this._renderCardPreview(d.card, d.entity, d.side);
             }
-            return;
-          }
-          if (d.side === 'player' && this.phase === 'player' && !this.autoPlay && d.entity && d.entity.hasAttacked) {
-            this._setCallout('ALREADY ACTED', `${d.entity.name} already attacked this turn.`, 'Tap another ready ally or hit End Turn →', '');
-          }
-          if (window.innerWidth < 1024 && !this.selectedHandKey && d.card) {
-            const isReadyAlly = d.side === 'player' && this.phase === 'player' && !this.autoPlay && d.entity && !d.entity.hasAttacked && this.enemySlots.some(u => u && u.hp > 0);
-            if (!isReadyAlly) {
-              SFX.playClick();
-              this.app.openInspectModal(d.card);
-            }
-          }
-        });
-      };
-
-      // Enemy 3-Slot Row (Persistent DOM by entityUid)
-      for (let i = 0; i < 3; i++) {
-        const slot = this.container.querySelector(`#enemySlot${i}`);
-        if (!slot) continue;
-        if (slot.dataset.attackSlotBound !== '1') {
-          slot.dataset.attackSlotBound = '1';
-          slot.addEventListener('click', (e) => {
+            if (d.side === 'enemy') this._setHoverTargetArrow('enemy', d.slotIdx);
+          });
+          cardEl.addEventListener('pointerleave', () => {
+            if (!this._dragMoveState) this._clearHoverTargetArrow();
+          });
+          cardEl.addEventListener('click', (e) => {
             if (e.target && e.target.closest('button')) return;
-            if (this.phase === 'player' && !this.actionBusy && !this.autoPlay && this.selectedAttackerSlot !== null) {
-              const targetEnt = this.enemySlots[i];
-              if (targetEnt && targetEnt.hp > 0) {
-                e.stopPropagation();
-                this._executeManualAttack(this.selectedAttackerSlot, i);
+            const d = cardEl._previewData;
+            if (!d) return;
+            if (d.side === 'player' && this.phase === 'player' && !this.actionBusy) {
+              e.stopPropagation();
+              this._openAllyMoveTray(d.slotIdx);
+              return;
+            }
+            if (d.side === 'enemy' && this.phase === 'player' && !this.actionBusy) {
+              if (this.openMoveAllySlot !== null && this.activeMoveSlotId) {
+                const sl = CE.KIT_SLOTS[this.activeMoveSlotId];
+                if (sl && sl.targetType === 'enemy') {
+                  this._setCallout('DRAG MOVE ONTO FOE', `Click and drag ${sl.icon} ${sl.name} onto ${d.entity.name}!`, 'Abilities must be dragged onto their target.', 'init');
+                  return;
+                }
+              }
+              if (this.playerSlots.some(u => this._allyHasAffordableMove(u))) {
+                this._setCallout('OPEN AN ALLY FIRST', 'Click one of your Allies to pick a Move, then drag it onto this Enemy!', '', 'init');
+              }
+              this._renderCardPreview(d.card, d.entity, 'enemy');
+              if (window.innerWidth < 1024 && d.card && this.openMoveAllySlot === null) {
+                SFX.playClick();
+                this.app.openInspectModal(d.card);
               }
             }
           });
         }
+
+        // Also make the mini move chips directly on player board cards draggable onto targets!
+        if (side === 'player') {
+          cardEl.querySelectorAll('.slot-kit-chip[data-slot-id]').forEach(chip => {
+            if (chip.dataset.moveDragBound === '1') return;
+            chip.dataset.moveDragBound = '1';
+            this._bindMoveChipDrag(chip, slotIdx, chip.dataset.slotId);
+          });
+        }
+      };
+
+      // Enemy 3-Slot Row
+      for (let i = 0; i < 3; i++) {
+        const slot = this.container.querySelector(`#enemySlot${i}`);
+        if (!slot) continue;
         const ent = this.enemySlots[i];
         const existingCard = slot.querySelector('.tcg-card-wrap');
         if (ent && ent.hp > 0) {
@@ -2800,7 +2785,7 @@
           const sameEnt = existingCard && existingCard.dataset.entityUid === ent.uid;
           if (sameEnt) {
             CR.updateBattleCardHUD(existingCard, ent);
-            bindBoardPreview(existingCard, ent, 'enemy', i);
+            bindBoardCardInteractions(existingCard, ent, 'enemy', i);
             let pill = slot.querySelector('.intent-pill');
             if (intent) {
               if (!pill) {
@@ -2814,10 +2799,9 @@
               bindIntentHover(pill, i);
               if (prevText !== intent.label) {
                 pill.textContent = intent.label;
-                if (prevText) this._pulseEl(pill, 'anim-intent-shift', 260);
+                if (prevText) this._pulseEl(pill, 'anim-intent-shift', 240);
               }
             } else if (pill) pill.remove();
-            syncOrderBadge(slot, 'enemy', i);
             syncLaneTag(slot, i, true);
           } else {
             slot.innerHTML = '';
@@ -2831,22 +2815,21 @@
             }
             const cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
-            bindBoardPreview(cEl, ent, 'enemy', i);
+            bindBoardCardInteractions(cEl, ent, 'enemy', i);
             slot.appendChild(cEl);
-            syncOrderBadge(slot, 'enemy', i);
             syncLaneTag(slot, i, true);
           }
-          syncTargetBadge(slot, ent);
+          syncTargetBadge(slot, ent, 'enemy');
         } else {
           syncLaneTag(slot, i, false);
-          syncTargetBadge(slot, null);
+          syncTargetBadge(slot, null, 'enemy');
           if (!slot.querySelector('.empty-board-slot')) {
             slot.innerHTML = `<div class="empty-board-slot is-enemy"><span>S${i + 1}</span></div>`;
           }
         }
       }
 
-      // Player 3-Slot Row (Persistent DOM by entityUid)
+      // Player 3-Slot Row
       for (let i = 0; i < 3; i++) {
         const slot = this.container.querySelector(`#playerSlot${i}`);
         if (!slot) continue;
@@ -2856,26 +2839,25 @@
           let cEl = existingCard;
           if (existingCard && existingCard.dataset.entityUid === ent.uid) {
             CR.updateBattleCardHUD(existingCard, ent);
-            bindBoardPreview(existingCard, ent, 'player', i);
           } else {
             slot.innerHTML = '';
             cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
-            bindBoardPreview(cEl, ent, 'player', i);
             slot.appendChild(cEl);
           }
-          this._attachAllyAttackDrag(cEl, i);
-          syncOrderBadge(slot, 'player', i);
+          bindBoardCardInteractions(cEl, ent, 'player', i);
           syncLaneTag(slot, i, true);
-          const isReady = this.phase === 'player' && !this.autoPlay && !ent.hasAttacked && hasLivingEnemyNow;
-          const isActed = this.phase === 'player' && ent.hasAttacked;
-          slot.classList.toggle('is-ready-attacker', isReady);
-          slot.classList.toggle('is-acted-ally', isActed);
-          slot.classList.toggle('is-selected-attacker', this.phase === 'player' && !this.autoPlay && this.selectedAttackerSlot === i);
-          syncReadyBadge(slot, isReady ? 'ready' : isActed ? 'acted' : '');
+          const canAct = this.phase === 'player' && this._allyHasAffordableMove(ent);
+          const allUsed = this.phase === 'player' && !this._allyHasAnyUnusedMove(ent);
+          slot.classList.toggle('is-ready-attacker', canAct);
+          slot.classList.toggle('is-acted-ally', allUsed);
+          slot.classList.toggle('is-selected-attacker', this.phase === 'player' && this.openMoveAllySlot === i);
+          syncReadyBadge(slot, ent, i);
+          syncTargetBadge(slot, ent, 'ally');
         } else {
-          slot.classList.remove('is-ready-attacker', 'is-acted-ally', 'is-selected-attacker');
-          syncReadyBadge(slot, '');
+          slot.classList.remove('is-ready-attacker', 'is-acted-ally', 'is-selected-attacker', 'is-ally-move-target');
+          syncReadyBadge(slot, null, i);
+          syncTargetBadge(slot, null, 'ally');
           syncLaneTag(slot, i, false);
           if (!slot.querySelector('.empty-board-slot')) {
             slot.innerHTML = `<div class="empty-board-slot"><span>S${i + 1}</span></div>`;
@@ -2883,7 +2865,7 @@
         }
       }
 
-      // Player Draw/Discard + FLIP-Reflow Hand Fan
+      // Player Draw/Discard + Hand Fan
       const dc = this.container.querySelector('#drawCount');
       if (dc) dc.textContent = String(this.drawPile.length);
       const dBadge = this.container.querySelector('#drawPileBadge');
@@ -2893,10 +2875,7 @@
       const discBadge = this.container.querySelector('#discardPileBadge');
       if (discBadge) discBadge.dataset.depth = depthOf(this.discardPile.length);
 
-      this._cleanupActiveDrag();
-      if (this.phase !== 'player' || (this.selectedHandKey && !this.handKeys.includes(this.selectedHandKey))) {
-        this.selectedHandKey = null;
-      }
+      if (!this._dragMoveState) this._cleanupActiveDrag();
 
       const boardFull = this.playerSlots.every(u => u && u.hp > 0);
       const isMobHand = typeof window !== 'undefined' && window.innerWidth <= 640;
@@ -2916,48 +2895,30 @@
         const newEls = [];
         this.hand.forEach((card, idx) => {
           const isItem = card.cardType === 'item';
-          const bCost = CE.getBaseCost(card);
-          const eCost = CE.getEffectiveCost(card, this.playerSlots);
+          const cost = CE.getBaseCost(card);
           const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
-          const playable = this.phase === 'player' && eCost <= this.energy && hasAllyTarget;
+          const hasEmptySlot = isItem || !boardFull;
+          const playable = this.phase === 'player' && cost <= this.energy && hasAllyTarget && hasEmptySlot;
           const blockedReason = !playable && this.phase === 'player'
-            ? (eCost > this.energy ? 'energy' : !hasAllyTarget ? 'no-ally' : '')
+            ? (cost > this.energy ? 'energy' : !hasAllyTarget ? 'no-ally' : !hasEmptySlot ? 'full' : '')
             : '';
-          const canPitch = this.phase === 'player' && !this.pitchUsedTurn;
           const handKey = this.handKeys[idx] || `hc_tmp_${idx}`;
-          const isPinned = this.pinnedHandKey === handKey;
-          const isSelected = this.selectedHandKey === handKey;
           const eqId = !isItem && this.app.state.equippedItems && this.app.state.equippedItems[card.id];
           const eqItem = eqId ? CD.CARD_BY_ID[eqId] : null;
 
           const cardEl = CR.createCardElement(card, {
             variant: 'hand',
             flair: (this.app.state.flair && this.app.state.flair[card.id]) || 0,
-            baseCost: bCost,
-            effectiveCost: eCost,
-            discounted: eCost < bCost,
+            baseCost: cost,
+            effectiveCost: cost,
             playable,
             boardFull,
             blockedReason,
-            pinned: isPinned,
-            selected: isSelected,
+            selected: this.selectedHandKey === handKey,
             equippedItem: eqItem,
             tilt: false,
-            onPinToggle: this.phase === 'player' ? () => {
-              SFX.playClick();
-              this.pinnedHandKey = (this.pinnedHandKey === handKey) ? null : handKey;
-              if (this._tutorialStep === 2) this._advanceTutorial('pin');
-              this._renderBoardAndHand();
-              this._setCallout(
-                this.pinnedHandKey ? 'PINNED 📌' : 'UNPINNED',
-                this.pinnedHandKey ? `Holding ${card.name} for next turn!` : `${card.name} will flush to DISC.`,
-                this.pinnedHandKey ? 'Kept for next turn.' : 'Discards at turn end.',
-                this.pinnedHandKey ? 'init' : ''
-              );
-            } : null,
           });
-          if (playable || canPitch) cardEl.classList.add('is-playable');
-          if (!isItem && boardFull && playable) cardEl.classList.add('is-combo-cast-ready');
+          if (playable) cardEl.classList.add('is-playable');
 
           const angle = isMobHand ? 0 : (idx - mid) * 3.0;
           const lift = isMobHand ? 0 : Math.abs(idx - mid) * 3;
@@ -2971,12 +2932,10 @@
               this.sideTab = 'preview';
               this._syncSidePanelTab();
             }
-            this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
-          });
-
-          if (playable || canPitch) {
-            cardEl.addEventListener('pointerenter', () => {
-              if (this.phase !== 'player' || this.actionBusy || !playable) return;
+            if (this.openMoveAllySlot === null) {
+              this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
+            }
+            if (this.phase === 'player' && !this.actionBusy && playable) {
               if (isItem) {
                 for (let s = 0; s < 3; s++) {
                   const u = this.playerSlots[s];
@@ -2985,33 +2944,23 @@
                     if (allyEl) allyEl.classList.add('is-equip-target');
                   }
                 }
-                return;
-              }
-              const eIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-              if (eIdx >= 0) {
-                const slotEmpty = this.container.querySelector(`#playerSlot${eIdx} .empty-board-slot`);
-                if (slotEmpty) slotEmpty.classList.add('is-drop-preview');
-                this._showDeployMatchups(card);
               } else {
-                const mat = this.container.querySelector('#playmat');
-                if (mat) mat.classList.add('is-combo-preview');
+                for (let s = 0; s < 3; s++) {
+                  if (!this.playerSlots[s] || this.playerSlots[s].hp <= 0) {
+                    const slotEmpty = this.container.querySelector(`#playerSlot${s} .empty-board-slot`);
+                    if (slotEmpty) slotEmpty.classList.add('is-drop-preview');
+                  }
+                }
+                this._showDeployMatchups(card);
               }
-            });
-            cardEl.addEventListener('pointerleave', () => {
-              this.container.querySelectorAll('.is-drop-preview, .is-equip-target').forEach(el => el.classList.remove('is-drop-preview', 'is-equip-target'));
-              this._clearDeployMatchups();
-              const mat = this.container.querySelector('#playmat');
-              if (mat) mat.classList.remove('is-combo-preview');
-            });
-            this._attachHandDrag(cardEl, idx, card, playable, handKey);
-          } else {
-            // Even completely unplayable cards respond to tap with an explicit reason!
-            cardEl.addEventListener('click', (e) => {
-              if (e.target.closest('.hand-pin-btn')) return;
-              if (this.phase !== 'player' || this.actionBusy) return;
-              this._selectHandCard(handKey, true);
-            });
-          }
+            }
+          });
+          cardEl.addEventListener('pointerleave', () => {
+            this.container.querySelectorAll('.is-drop-preview, .is-equip-target').forEach(el => el.classList.remove('is-drop-preview', 'is-equip-target'));
+            this._clearDeployMatchups();
+          });
+
+          this._attachHandDrag(cardEl, idx, card, playable, blockedReason);
 
           fan.appendChild(cardEl);
           newEls.push({ el: cardEl, key: handKey, angle, lift });
@@ -3030,22 +2979,23 @@
               el.animate([
                 { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${prev.angle.toFixed(1)}deg) translateY(${prev.lift}px)` },
                 { transform: `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)` },
-              ], { duration: 220, easing: 'cubic-bezier(.22,1,.36,1)' });
+              ], { duration: 210, easing: 'cubic-bezier(.22,1,.36,1)' });
             }
           });
         }
       }
 
-      // Live refresh or smart default preview for desktop Card Details side-panel
-      if (this._previewTarget) {
-        if (this._previewTarget.entity) {
-          const uid = this._previewTarget.entity.uid;
-          const liveEnt = [...this.playerSlots, ...this.enemySlots].find(u => u && u.uid === uid && u.hp > 0);
-          if (liveEnt) {
-            this._renderCardPreview(this._resolveCardForEntity(liveEnt), liveEnt, this._previewTarget.side);
-          } else {
-            this._previewTarget = null;
-          }
+      // Refresh desktop Card Details side-panel
+      if (this.openMoveAllySlot !== null && this.playerSlots[this.openMoveAllySlot]) {
+        const openEnt = this.playerSlots[this.openMoveAllySlot];
+        this._renderCardPreview(this._resolveCardForEntity(openEnt), openEnt, 'player');
+      } else if (this._previewTarget && this._previewTarget.entity) {
+        const uid = this._previewTarget.entity.uid;
+        const liveEnt = [...this.playerSlots, ...this.enemySlots].find(u => u && u.uid === uid && u.hp > 0);
+        if (liveEnt) {
+          this._renderCardPreview(this._resolveCardForEntity(liveEnt), liveEnt, this._previewTarget.side);
+        } else {
+          this._previewTarget = null;
         }
       }
       if (!this._previewTarget) {
@@ -3060,30 +3010,61 @@
         }
       }
 
-      this._renderHandActionBar();
+      this._renderAllyMoveTray();
       this._syncModeHUD();
       this._updateTurnGuidance();
     }
 
-    _attachHandDrag(cardEl, idx, card, playable, handKey = '') {
+    // ---------- Drag-Only Hand Card Play (Always Click & Drag onto Target Slot S1–S3!) ----------
+    _attachHandDrag(cardEl, idx, card, playable, blockedReason = '') {
       const isItem = card.cardType === 'item';
       let active = false, dragging = false, startX = 0, startY = 0, lastX = 0, pointerId = null;
       let ghost = null, halo = null, gw = 98, gh = 123, matR = null;
 
       const clearPreviews = () => {
         if (!this.container) return;
-        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over').forEach(el => {
-          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over');
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-equip-target, .is-equip-over').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-equip-target', 'is-equip-over');
         });
         this._clearDeployMatchups();
-        const mat = this.container.querySelector('#playmat');
-        if (mat) mat.classList.remove('is-combo-preview');
         if (halo) { halo.remove(); halo = null; }
       };
 
+      const explainHandCard = () => {
+        SFX.playClick();
+        const cost = CE.getBaseCost(card);
+        this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
+        if (blockedReason === 'energy') {
+          const eOrb = this.container.querySelector('#energyOrb');
+          if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
+          this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
+          this._setCallout('LOW ENERGY', `${card.name} costs ⚡${cost} (${this.energy}⚡ left)`, 'Use ⚡1 moves or click End Turn →', 'fumble');
+        } else if (blockedReason === 'no-ally') {
+          this._setCallout('NEED ALLY', 'Drag a Fighter onto S1–S3 first!', 'Gear attaches onto a living Ally.', 'fumble');
+        } else if (blockedReason === 'full') {
+          this._setCallout('LANES FULL', 'All 3 lanes (S1–S3) are full!', 'Click your allies on board to use their Moves.', 'init');
+        } else if (isItem) {
+          this._setCallout('DRAG GEAR (⚡' + cost + ')', `Click & drag ${card.name} onto a living Ally!`, card.shortEffect || '', 'init');
+        } else {
+          for (let s = 0; s < 3; s++) {
+            if (!this.playerSlots[s] || this.playerSlots[s].hp <= 0) {
+              const es = this.container.querySelector(`#playerSlot${s} .empty-board-slot`);
+              if (es) this._pulseEl(es, 'is-drop-preview', 750);
+            }
+          }
+          this._setCallout('DRAG TO LANE (⚡' + cost + ')', `Click & drag ${card.name} onto an empty S1–S3 slot!`, 'Cards must be dragged onto a lane.', 'init');
+        }
+      };
+
       const startDrag = (e) => {
+        if (!playable) {
+          forceAbortDrag();
+          explainHandCard();
+          return;
+        }
         const mat = this.container.querySelector('#playmat');
         if (!mat) return;
+        if (this.openMoveAllySlot !== null) this._closeMoveTray(false);
         dragging = true;
         matR = mat.getBoundingClientRect();
         gw = cardEl.offsetWidth || 98;
@@ -3102,39 +3083,26 @@
         mat.appendChild(ghost);
         cardEl.style.visibility = 'hidden';
 
-        const discBadge = this.container.querySelector('#discardPileBadge');
-        if (discBadge && !this.pitchUsedTurn) discBadge.classList.add('is-pitch-ready');
-
-        if (playable) {
-          if (isItem) {
-            for (let i = 0; i < 3; i++) {
-              const u = this.playerSlots[i];
-              if (u && u.hp > 0 && (u.attachedItems || []).length < 3) {
-                const allyEl = this._getSlotCardEl('player', i);
-                if (allyEl) allyEl.classList.add('is-equip-target');
-              }
+        if (isItem) {
+          for (let i = 0; i < 3; i++) {
+            const u = this.playerSlots[i];
+            if (u && u.hp > 0 && (u.attachedItems || []).length < 3) {
+              const allyEl = this._getSlotCardEl('player', i);
+              if (allyEl) allyEl.classList.add('is-equip-target');
             }
-            halo = document.createElement('div');
-            halo.className = 'combo-drop-halo is-item-halo';
-            halo.textContent = `⚙ DROP ON ALLY`;
-            mat.appendChild(halo);
-          } else {
-            const boardFull = this.playerSlots.every(u => u && u.hp > 0);
-            if (!boardFull) {
-              for (let i = 0; i < 3; i++) {
-                if (!this.playerSlots[i] || this.playerSlots[i].hp <= 0) {
-                  const es = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
-                  if (es) es.classList.add('is-drop-preview');
-                }
-              }
-              this._showDeployMatchups(card);
-            }
-            const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
-            halo = document.createElement('div');
-            halo.className = 'combo-drop-halo';
-            halo.textContent = `✦ ${boardFull ? 'COMBO CAST' : 'DROP TO CAST'}: ${playSlot ? playSlot.name : card.name}`;
-            mat.appendChild(halo);
           }
+          halo = document.createElement('div');
+          halo.className = 'combo-drop-halo is-item-halo';
+          halo.textContent = `⚙ DROP ON ALLY (⚡${CE.getBaseCost(card)})`;
+          mat.appendChild(halo);
+        } else {
+          for (let i = 0; i < 3; i++) {
+            if (!this.playerSlots[i] || this.playerSlots[i].hp <= 0) {
+              const es = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
+              if (es) es.classList.add('is-drop-preview');
+            }
+          }
+          this._showDeployMatchups(card);
         }
       };
 
@@ -3169,16 +3137,12 @@
         if (!dragging) {
           if (e.pointerType === 'touch') {
             if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy) * 0.85) {
-              // User is horizontally scrolling the hand fan — yield cleanly!
               forceAbortDrag();
               return;
             }
-            if (dy < -18 && Math.abs(dy) > Math.abs(dx) * 1.35) {
-              startDrag(e);
-            } else {
-              return;
-            }
-          } else if (Math.hypot(dx, dy) > 10) {
+            if (dy < -16 && Math.abs(dy) > Math.abs(dx) * 1.25) startDrag(e);
+            return;
+          } else if (Math.hypot(dx, dy) > 8) {
             startDrag(e);
           } else {
             return;
@@ -3191,57 +3155,36 @@
         ghost.style.top = `${e.clientY - matR.top - gh / 2}px`;
         ghost.style.transform = `perspective(700px) rotateZ(${Math.max(-16, Math.min(16, vx * 0.45)).toFixed(1)}deg) rotateY(${Math.max(-14, Math.min(14, vx * 0.3)).toFixed(1)}deg) scale(1.08)`;
 
-        // Hit-test Discard Pile (Pitch)
-        const discBadge = this.container.querySelector('#discardPileBadge');
-        if (discBadge && !this.pitchUsedTurn) {
-          const dr = discBadge.getBoundingClientRect();
-          const overDisc = e.clientX >= dr.left - 14 && e.clientX <= dr.right + 14 && e.clientY >= dr.top - 16 && e.clientY <= dr.bottom + 16;
-          discBadge.classList.toggle('is-pitch-hot', overDisc);
-        }
-
         if (isItem) {
           this.container.querySelectorAll('.player-slot .is-equip-over').forEach(el => el.classList.remove('is-equip-over'));
           let hitAlly = -1;
-          if (playable) {
-            for (let i = 0; i < 3; i++) {
-              const u = this.playerSlots[i];
-              if (!u || u.hp <= 0 || (u.attachedItems || []).length >= 3) continue;
-              const slotEl = this.container.querySelector(`#playerSlot${i}`);
-              if (!slotEl) continue;
-              const r = slotEl.getBoundingClientRect();
-              if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
-                const allyEl = this._getSlotCardEl('player', i);
-                if (allyEl) allyEl.classList.add('is-equip-over');
-                hitAlly = i;
-                break;
-              }
-            }
-            if (halo) halo.classList.toggle('is-hot', hitAlly >= 0);
-          }
-          return;
-        }
-
-        // Hit-test empty slots or center Combo Cast halo
-        this.container.querySelectorAll('.player-slot .empty-board-slot.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
-        let hitSlot = -1;
-        if (playable) {
           for (let i = 0; i < 3; i++) {
-            if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+            const u = this.playerSlots[i];
+            if (!u || u.hp <= 0 || (u.attachedItems || []).length >= 3) continue;
             const slotEl = this.container.querySelector(`#playerSlot${i}`);
             if (!slotEl) continue;
             const r = slotEl.getBoundingClientRect();
             if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
-              const ei = slotEl.querySelector('.empty-board-slot');
-              if (ei) ei.classList.add('is-drag-over');
-              hitSlot = i;
+              const allyEl = this._getSlotCardEl('player', i);
+              if (allyEl) allyEl.classList.add('is-equip-over');
+              hitAlly = i;
               break;
             }
           }
-          if (halo) {
-            const centerBar = this.container.querySelector('.sts-center-bar');
-            const cR = centerBar ? centerBar.getBoundingClientRect() : null;
-            const overCenter = hitSlot < 0 && !!cR && e.clientY <= cR.bottom + 10;
-            halo.classList.toggle('is-hot', overCenter);
+          if (halo) halo.classList.toggle('is-hot', hitAlly >= 0);
+          return;
+        }
+
+        this.container.querySelectorAll('.player-slot .empty-board-slot.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
+        for (let i = 0; i < 3; i++) {
+          if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+          const slotEl = this.container.querySelector(`#playerSlot${i}`);
+          if (!slotEl) continue;
+          const r = slotEl.getBoundingClientRect();
+          if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
+            const ei = slotEl.querySelector('.empty-board-slot');
+            if (ei) ei.classList.add('is-drag-over');
+            break;
           }
         }
       };
@@ -3254,34 +3197,14 @@
         if (!dragging) {
           clearPreviews();
           if (!canceled && this.phase === 'player' && !this.actionBusy) {
-            const hk = handKey || cardEl.dataset.handKey;
-            const useTwoTap = e.pointerType === 'touch' || window.innerWidth < 1024;
-            if (!playable) {
-              this._selectHandCard(hk, true);
-              return;
-            }
-            if (useTwoTap && this.selectedHandKey !== hk) {
-              this._selectHandCard(hk, false);
-              return;
-            }
-            this.selectedHandKey = null;
-            this._renderHandActionBar();
-            if (isItem) {
-              this._equipItemToSlot(idx, -1);
-            } else {
-              const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-              this._playHandCardToSlot(idx, emptyIdx);
-            }
+            // Single click inspects / prompts drag — NEVER auto-plays without dragging!
+            explainHandCard();
           }
           return;
         }
 
-        const discBadge = this.container.querySelector('#discardPileBadge');
-        const dr = discBadge ? discBadge.getBoundingClientRect() : null;
-        const droppedOnDisc = !canceled && !this.pitchUsedTurn && dr && e.clientX >= dr.left - 14 && e.clientX <= dr.right + 14 && e.clientY >= dr.top - 16 && e.clientY <= dr.bottom + 16;
-
         let hitSlot = -1;
-        if (playable && !canceled && !droppedOnDisc) {
+        if (playable && !canceled) {
           for (let i = 0; i < 3; i++) {
             if (isItem) {
               const u = this.playerSlots[i];
@@ -3292,54 +3215,47 @@
             const slotEl = this.container.querySelector(`#playerSlot${i}`);
             if (!slotEl) continue;
             const r = slotEl.getBoundingClientRect();
-            if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
+            if (e.clientX >= r.left - 10 && e.clientX <= r.right + 10 && e.clientY >= r.top - 14 && e.clientY <= r.bottom + 14) {
               hitSlot = i;
               break;
             }
           }
         }
 
-        const fan = this.container.querySelector('#handFan');
-        const fanR = fan ? fan.getBoundingClientRect() : null;
-        const centerBar = this.container.querySelector('.sts-center-bar');
-        const cR = centerBar ? centerBar.getBoundingClientRect() : null;
-        const boardFull = this.playerSlots.every(u => u && u.hp > 0);
-        const droppedOnCenter = !isItem && playable && !canceled && !droppedOnDisc && hitSlot < 0 && !!cR && e.clientY <= cR.bottom + 10;
-        const aboveFan = playable && !canceled && !droppedOnDisc && hitSlot < 0 && !!fanR && e.clientY < fanR.top - 12;
-
         clearPreviews();
 
-        if (droppedOnDisc && this.phase === 'player' && !this.actionBusy) {
+        if (!canceled && this.phase === 'player' && !this.actionBusy && playable && hitSlot >= 0) {
           const gRect = ghost ? ghost.getBoundingClientRect() : null;
           if (ghost) { ghost.remove(); ghost = null; }
-          this._pitchHandCard(idx, { fromRect: gRect });
-        } else if (isItem && !canceled && this.phase === 'player' && !this.actionBusy && playable && (hitSlot >= 0 || aboveFan)) {
-          const gRect = ghost ? ghost.getBoundingClientRect() : null;
-          if (ghost) { ghost.remove(); ghost = null; }
-          this._equipItemToSlot(idx, hitSlot, { fromRect: gRect });
-        } else if (!isItem && !canceled && this.phase === 'player' && !this.actionBusy && (hitSlot >= 0 || droppedOnCenter || aboveFan)) {
-          const gRect = ghost ? ghost.getBoundingClientRect() : null;
-          if (ghost) { ghost.remove(); ghost = null; }
-          const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-          this._playHandCardToSlot(idx, hitSlot >= 0 ? hitSlot : emptyIdx, {
-            fromRect: gRect,
-            forceComboCast: droppedOnCenter || boardFull,
-          });
-        } else if (ghost) {
-          const gRef = ghost; ghost = null;
-          const targetR = cardEl.getBoundingClientRect();
-          const curR = gRef.getBoundingClientRect();
-          const bDx = (targetR.left + targetR.width / 2) - (curR.left + curR.width / 2);
-          const bDy = (targetR.top + targetR.height / 2) - (curR.top + curR.height / 2);
-          const angle = parseFloat(cardEl.dataset.fanAngle || '0') || 0;
-          const anim = gRef.animate([
-            { transform: gRef.style.transform || 'scale(1.06)' },
-            { transform: `translate3d(${bDx.toFixed(1)}px, ${bDy.toFixed(1)}px, 0) rotate(${angle.toFixed(1)}deg) scale(1)` },
-          ], { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
-          await Promise.race([anim.finished.catch(() => {}), new Promise(r => setTimeout(r, 260))]);
-          gRef.remove();
-          cardEl.style.visibility = '';
+          if (isItem) {
+            this._equipItemToSlot(idx, hitSlot, { fromRect: gRect });
+          } else {
+            this._playHandCardToSlot(idx, hitSlot, { fromRect: gRect });
+          }
         } else {
+          // Snap back cleanly if not dropped directly onto a valid S1–S3 target slot!
+          if (!canceled) {
+            this._setCallout(
+              isItem ? 'DROP ON ALLY' : 'DROP ON S1–S3',
+              isItem ? 'Drop Gear directly onto a living Ally!' : 'Drop Fighter directly onto an empty S1–S3 slot!',
+              '',
+              'init'
+            );
+          }
+          if (ghost) {
+            const gRef = ghost; ghost = null;
+            const targetR = cardEl.getBoundingClientRect();
+            const curR = gRef.getBoundingClientRect();
+            const bDx = (targetR.left + targetR.width / 2) - (curR.left + curR.width / 2);
+            const bDy = (targetR.top + targetR.height / 2) - (curR.top + curR.height / 2);
+            const angle = parseFloat(cardEl.dataset.fanAngle || '0') || 0;
+            const anim = gRef.animate([
+              { transform: gRef.style.transform || 'scale(1.06)' },
+              { transform: `translate3d(${bDx.toFixed(1)}px, ${bDy.toFixed(1)}px, 0) rotate(${angle.toFixed(1)}deg) scale(1)` },
+            ], { duration: 175, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+            await Promise.race([anim.finished.catch(() => {}), new Promise(r => setTimeout(r, 240))]);
+            gRef.remove();
+          }
           cardEl.style.visibility = '';
         }
         dragging = false;
@@ -3350,7 +3266,6 @@
 
       cardEl.addEventListener('pointerdown', (e) => {
         if (this.phase !== 'player' || this.actionBusy) return;
-        if (e.target.closest('.hand-pin-btn')) return;
         if (e.button !== undefined && e.button !== 0) return;
         this._cleanupActiveDrag();
         active = true; dragging = false; pointerId = e.pointerId;
@@ -3364,506 +3279,14 @@
       });
     }
 
-    // ---------- Drag-or-Tap Ready Ally to Attack Any Enemy ----------
-    _attachAllyAttackDrag(cardEl, slotIdx) {
-      if (!cardEl) return;
-      cardEl._slotIdx = slotIdx;
-      if (cardEl.dataset.attackBound === '1') return;
-      cardEl.dataset.attackBound = '1';
-
-      let active = false, dragging = false, pointerId = null, startX = 0, startY = 0;
-      let hitEnemyIdx = -1;
-
-      const clearDragUi = () => {
-        this._dragAttackerSlot = null;
-        this.activeArrow = null;
-        if (this.container) {
-          this.container.querySelectorAll('.enemy-slot.is-drag-target-hot').forEach(el => el.classList.remove('is-drag-target-hot'));
-        }
-        if (!this.vfxRaf) this._tickVfx();
-      };
-
-      const onMove = (e) => {
-        if (!active || e.pointerId !== pointerId) return;
-        const sIdx = cardEl._slotIdx;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!dragging) {
-          if (Math.hypot(dx, dy) < 12) return;
-          dragging = true;
-          this._dragAttackerSlot = sIdx;
-          this.selectedAttackerSlot = null;
-          this.selectedHandKey = null;
-          this._clearHoverTargetArrow();
-          this._renderBoardAndHand();
-        }
-        const mat = this.container && this.container.querySelector('#playmat');
-        if (!mat) return;
-        const matR = mat.getBoundingClientRect();
-        const fromEl = this._getSlotCardEl('player', sIdx);
-        if (!fromEl) return;
-        const [ax, ay] = this._elCenterInMat(fromEl);
-
-        let bx = e.clientX - matR.left;
-        let by = e.clientY - matR.top;
-        hitEnemyIdx = -1;
-        this.container.querySelectorAll('.enemy-slot.is-drag-target-hot').forEach(el => el.classList.remove('is-drag-target-hot'));
-        for (let i = 0; i < 3; i++) {
-          const foe = this.enemySlots[i];
-          if (!foe || foe.hp <= 0) continue;
-          const slotEl = this.container.querySelector(`#enemySlot${i}`);
-          if (!slotEl) continue;
-          const r = slotEl.getBoundingClientRect();
-          if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 10 && e.clientY <= r.bottom + 10) {
-            hitEnemyIdx = i;
-            slotEl.classList.add('is-drag-target-hot');
-            const fEl = this._getSlotCardEl('enemy', i);
-            if (fEl) [bx, by] = this._elCenterInMat(fEl);
-            break;
-          }
-        }
-        const att = this.playerSlots[sIdx];
-        const foe = hitEnemyIdx >= 0 ? this.enemySlots[hitEnemyIdx] : null;
-        let color = '#2E7A56';
-        let label = '';
-        if (att && foe) {
-          const p = CE.previewAttackDamage(att, foe, this.stormCount);
-          color = p.isSuper ? '#D9AE42' : '#C43E2F';
-          label = `${p.prefix} ${p.amtLabel}${p.weakMult > 1 ? ' WEAK!' : p.vulnMult > 1 ? ' VULN!' : p.execMult > 1 ? ' EXEC!' : ''}`;
-        }
-        this.activeArrow = { ax, ay, bx, by, color, label };
-        this._resizeCanvas();
-        if (!this.vfxRaf) this._tickVfx();
-      };
-
-      const cleanup = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onCancel);
-      };
-
-      const finish = (e, canceled) => {
-        if (!active || e.pointerId !== pointerId) return;
-        active = false;
-        cleanup();
-        const sIdx = cardEl._slotIdx;
-        const wasDrag = dragging;
-        const targetIdx = hitEnemyIdx;
-        dragging = false;
-        hitEnemyIdx = -1;
-        clearDragUi();
-        if (!wasDrag || canceled) return;
-        if (targetIdx >= 0 && this.phase === 'player' && !this.actionBusy && !this.autoPlay) {
-          this._executeManualAttack(sIdx, targetIdx);
-        } else {
-          this._renderBoardAndHand();
-        }
-      };
-
-      const onUp = (e) => finish(e, false);
-      const onCancel = (e) => finish(e, true);
-
-      cardEl.addEventListener('pointerdown', (e) => {
-        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
-        if (this.selectedHandKey) return; // Let click handler equip Gear onto this ally
-        if (e.target && e.target.closest('button')) return;
-        if (e.button !== undefined && e.button !== 0) return;
-        const sIdx = cardEl._slotIdx;
-        const ent = this.playerSlots[sIdx];
-        if (!ent || ent.hp <= 0 || ent.hasAttacked) return;
-        if (!this.enemySlots.some(u => u && u.hp > 0)) return;
-        active = true;
-        dragging = false;
-        hitEnemyIdx = -1;
-        pointerId = e.pointerId;
-        startX = e.clientX;
-        startY = e.clientY;
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-        window.addEventListener('pointercancel', onCancel);
-      });
-
-      cardEl.addEventListener('click', (e) => {
-        if (e.target && e.target.closest('button')) return;
-        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
-        if (this.selectedHandKey) return; // Gear equip takes priority
-        const sIdx = cardEl._slotIdx;
-        const ent = this.playerSlots[sIdx];
-        if (!ent || ent.hp <= 0 || ent.hasAttacked) return;
-        if (!this.enemySlots.some(u => u && u.hp > 0)) return;
-        e.stopPropagation();
-        this._selectAttackerSlot(sIdx);
-      });
-    }
-
-    // ---------- Single-Fighter Attack Execution (Shared by Manual, Auto & Enemy) ----------
-    async _executeSingleFighterAttack(side, slotIdx, targetSlotIdx, sid, { allowManualBonus = false } = {}) {
-      const friendly = side === 'player' ? this.playerSlots : this.enemySlots;
-      const foes = side === 'player' ? this.enemySlots : this.playerSlots;
-      const foeSide = side === 'player' ? 'enemy' : 'player';
-      const attacker = friendly[slotIdx];
-      if (!attacker || attacker.hp <= 0) return;
-
-      const matEl = this.container.querySelector('#playmat');
-      if (matEl) matEl.classList.add('has-active-turn');
-      const actingCard = this._getSlotCardEl(side, slotIdx);
-      if (actingCard) actingCard.classList.add('is-turn-active');
-
-      attacker.hasAttacked = true;
-      let strikesLeft = 1;
-      let curTargetIdx = targetSlotIdx;
-
-      while (strikesLeft > 0 && attacker.hp > 0 && sid === this.sessionId) {
-        strikesLeft--;
-        if (curTargetIdx < 0 || !foes[curTargetIdx] || foes[curTargetIdx].hp <= 0) {
-          curTargetIdx = CE.pickTargetSlot(slotIdx, foes);
-        }
-        if (curTargetIdx < 0) break;
-        const defender = foes[curTargetIdx];
-        const atkEl = this._getSlotCardEl(side, slotIdx);
-        const defEl = this._getSlotCardEl(foeSide, curTargetIdx);
-
-        const stormNow = side === 'player' ? this.stormCount : this.enemyStormCount;
-        const res = CE.resolveAttack(attacker, defender, side, foeSide, {
-          stormCount: stormNow, friendlySlots: friendly, enemySlots: foes, bonusUsed: attacker.bonusStrikeUsed,
-        });
-
-        if (res.bonusEnergyEarned > 0) {
-          if (side === 'player') this.bonusEnergyNextTurn += res.bonusEnergyEarned;
-          else this.enemyBonusEnergyNextTurn += res.bonusEnergyEarned;
-        }
-
-        await this._showDice({
-          mode: '2d6', d1: res.roll.d1, d2: res.roll.d2,
-          formula: `${res.loadedBonus > 0 ? '2d6+2' : '2d6'} ${res.evalRoll.label} ×${res.evalRoll.mult}`,
-          totalText: String(res.effectiveTotal),
-          tone: res.evalRoll.tone, sid,
-        });
-        if (sid !== this.sessionId) return;
-
-        const hitsLbl = res.hitsDetail.length > 1 ? ` (${res.hitsDetail.length} hits)` : '';
-        this._setCallout(
-          `${side === 'player' ? 'ALLY' : 'FOE'} • 2d6`,
-          `${attacker.name} → ${defender.name}: ${res.totalDamage} DMG${hitsLbl}`,
-          `${res.atkSlot.name} · 2d6=${res.effectiveTotal} ${res.evalRoll.label} (×${res.evalRoll.mult})${res.weakMult > 1 ? ' · WEAK ×1.5' : ''}${res.vulnMult > 1 ? ' · VULN ×1.4' : ''}${res.execMult > 1 ? ` · EXEC ×${res.execMult}` : ''}`,
-          res.evalRoll.tone === 'crit' ? 'crit' : res.weakMult > 1 || res.vulnMult > 1 || res.execMult > 1 ? 'super' : ''
-        );
-        this._log(`[R${this.roundNum}] ${attacker.name} → ${defender.name} (${res.atkSlot.name}${hitsLbl}, 2d6=${res.effectiveTotal}) ${res.totalDamage} dmg`, res.evalRoll.isCrit ? 'win' : 'attack');
-
-        if (res.evalRoll.isFumble && atkEl) {
-          this._pulseEl(atkEl, 'anim-fumble', 300);
-          this._spawnFloatNumber(atkEl, 'FUMBLE ×0.5', 'poison');
-        } else if (res.evalRoll.isCrit && atkEl) {
-          this._pulseEl(atkEl, 'anim-crit-charge', 220);
-          this._spawnRingVfx(atkEl, '#D9AE42', 64);
-          if (!(await this._sleep(110, sid))) return;
-        }
-
-        const archColor = (CE.ARCHETYPES[attacker.archetype] || {}).color || '#C43E2F';
-        await this._animateProceduralAttack(atkEl, defEl, {
-          isMagic: res.atkSlot.isMagic, isCrit: res.evalRoll.isCrit, color: archColor,
-          moveName: res.hitsDetail.length > 1 ? `${res.atkSlot.name} ×${res.hitsDetail.length}` : res.atkSlot.name,
-          hits: res.hitsDetail.length,
-        }, sid);
-        if (sid !== this.sessionId) return;
-
-        if (res.weakMult > 1 && defEl) this._spawnFloatNumber(defEl, 'WEAK ×1.5!', 'crit');
-        if (res.totalShieldAbsorbed > 0 && defEl) {
-          this._spawnRingVfx(defEl, '#2B5B9E', 54);
-          this._spawnFloatNumber(defEl, `⛨ −${res.totalShieldAbsorbed}`, 'shield');
-        }
-        this._spawnFloatNumber(defEl, `${res.evalRoll.isCrit ? '★ ' : ''}−${res.totalDamage}`, res.evalRoll.isCrit ? 'crit' : 'dmg');
-        if (res.poisonAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.poisonAdded} ☠`, 'poison');
-        if (res.burnAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.burnAdded} 🔥`, 'crit');
-
-        if ((res.healTotal > 0 || res.shieldFromOverhealTotal > 0) && atkEl && defEl) {
-          this._launchProjectile(defEl, atkEl, { color: '#2E7A56', coreColor: '#D4F5DF', radius: 6, durationMs: 190 }, sid);
-          this._pulseEl(atkEl, 'anim-heal-pulse', 320);
-          const drainTxt = res.healTotal > 0 && res.shieldFromOverhealTotal > 0
-            ? `+${res.healTotal}HP +${res.shieldFromOverhealTotal}⛨`
-            : res.shieldFromOverhealTotal > 0
-              ? `+${res.shieldFromOverhealTotal} ⛨`
-              : `+${res.healTotal} HP`;
-          this._spawnFloatNumber(atkEl, drainTxt, res.healTotal > 0 ? 'heal' : 'shield');
-        }
-        if (res.reflectedTotal > 0 && atkEl && defEl) {
-          await this._launchProjectile(defEl, atkEl, { color: '#2B5B9E', coreColor: '#E6F0FF', radius: 7, durationMs: 185 }, sid);
-          if (sid !== this.sessionId) return;
-          this._pulseEl(atkEl, 'anim-hit-shake', 220);
-          this._spawnFloatNumber(atkEl, `REFLECT −${res.reflectedTotal}`, 'shield');
-        }
-        if (res.allyHealInfo) {
-          const hEl = this._getSlotCardEl(side, res.allyHealInfo.slotIdx);
-          if (hEl) {
-            CR.updateBattleCardHUD(hEl, friendly[res.allyHealInfo.slotIdx]);
-            this._pulseEl(hEl, 'anim-heal-pulse', 300);
-            const ah = res.allyHealInfo;
-            const allyTxt = ah.healed > 0 && ah.shielded > 0
-              ? `+${ah.healed}HP +${ah.shielded}⛨`
-              : ah.shielded > 0
-                ? `+${ah.shielded} ⛨`
-                : `+${ah.healed} HP`;
-            this._spawnFloatNumber(hEl, allyTxt, ah.healed > 0 ? 'heal' : 'shield');
-          }
-        }
-        if (res.poisonSplashHits && res.poisonSplashHits.length) {
-          res.poisonSplashHits.forEach(ps => {
-            const sEl = this._getSlotCardEl(foeSide, ps.slotIdx);
-            if (sEl) {
-              CR.updateBattleCardHUD(sEl, foes[ps.slotIdx]);
-              this._spawnVfxBurst(sEl, '#2E7A56', 10);
-              this._spawnFloatNumber(sEl, `+${ps.add} ☠`, 'poison');
-            }
-          });
-        }
-        if (res.splashHits && res.splashHits.length) {
-          res.splashHits.forEach(sh => {
-            const sEl = this._getSlotCardEl(foeSide, sh.slotIdx);
-            if (sEl) {
-              CR.updateBattleCardHUD(sEl, foes[sh.slotIdx]);
-              this._spawnVfxBurst(sEl, '#C43E2F', 10);
-              this._spawnFloatNumber(sEl, `SPLASH −${sh.dmg}`, 'crit');
-            }
-          });
-        }
-        if (res.supernovaHit && defEl) {
-          this._spawnRingVfx(defEl, '#C43E2F', 84);
-          this._spawnVfxBurst(defEl, '#FF7B29', 20);
-          this._pulseEl(defEl, 'anim-hit-shake', 280);
-          this._spawnFloatNumber(defEl, `SUPERNOVA −${res.supernovaHit.dmg}!`, 'crit');
-          CR.updateBattleCardHUD(defEl, defender);
-        }
-        if (res.fortressCannonHit && atkEl) {
-          const cEl = this._getSlotCardEl(foeSide, res.fortressCannonHit.targetSlotIdx);
-          if (cEl) {
-            await this._launchProjectile(atkEl, cEl, { color: '#2B5B9E', coreColor: '#FFF8DC', radius: 11, durationMs: 240 }, sid);
-            if (sid !== this.sessionId) return;
-            this._spawnRingVfx(cEl, '#2B5B9E', 82);
-            this._pulseEl(cEl, 'anim-hit-shake', 260);
-            this._spawnFloatNumber(cEl, `CANNON −${res.fortressCannonHit.dmg}!`, 'shield');
-            CR.updateBattleCardHUD(cEl, foes[res.fortressCannonHit.targetSlotIdx]);
-          }
-        }
-
-        if (atkEl) CR.updateBattleCardHUD(atkEl, attacker);
-        if (defEl) CR.updateBattleCardHUD(defEl, defender);
-
-        for (const abEv of res.abilityEvents) {
-          const evEl = abEv.side === side ? atkEl : defEl;
-          if (evEl) CR.triggerSlotHighlight(evEl, { slotId: abEv.slotId, name: abEv.name, toast: abEv.toast, tone: abEv.tone });
-          this._log(`  ✦ ${abEv.actor.name}: ${abEv.summary}`, 'trait');
-        }
-        if (res.abilityEvents.length && !(await this._sleep(180, sid))) return;
-
-        if (res.koPoisonSpreads && res.koPoisonSpreads.length) {
-          res.koPoisonSpreads.forEach(sp => {
-            const sEl = this._getSlotCardEl(foeSide, sp.slotIdx);
-            if (sEl) {
-              CR.updateBattleCardHUD(sEl, foes[sp.slotIdx]);
-              this._spawnFloatNumber(sEl, `SPREAD +${sp.add}☠`, 'poison');
-            }
-          });
-        }
-
-        await this._resolvePendingKOs(sid);
-        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-
-        const triggeredBonus = (res.bonusStrikeFromUlt || res.windstepEv) && !attacker.bonusStrikeUsed && attacker.hp > 0;
-        if (triggeredBonus) {
-          attacker.bonusStrikeUsed = true;
-          if (allowManualBonus) {
-            // Manual Mode: let player pick their own bonus target!
-            attacker.hasAttacked = false;
-            if (atkEl) {
-              this._spawnRingVfx(atkEl, '#D9AE42', 62);
-              this._pulseEl(atkEl, 'anim-windstep', 320);
-              CR.triggerSlotHighlight(atkEl, { slotId: res.windstepEv ? 'trg_windstep' : 'ult_crit_blender', name: res.windstepEv ? 'Windstep' : 'Blade Tempest', toast: 'FREE ATTACK!', tone: 'gold' });
-            }
-            this._setCallout('FREE ATTACK! ✦', `${attacker.name} can attack again!`, 'Tap it and pick any enemy target.', 'crit');
-            break;
-          }
-          strikesLeft++;
-          curTargetIdx = -1;
-          if (atkEl) {
-            this._spawnRingVfx(atkEl, '#D9AE42', 62);
-            this._pulseEl(atkEl, 'anim-windstep', 320);
-            if (res.windstepEv) CR.triggerSlotHighlight(atkEl, { slotId: 'trg_windstep', name: 'Windstep', toast: 'BONUS STRIKE!', tone: 'spd' });
-          }
-          if (!(await this._sleep(190, sid))) return;
-        }
-      }
-
-      if (actingCard) actingCard.classList.remove('is-turn-active');
-      if (matEl) matEl.classList.remove('has-active-turn');
-    }
-
-    async _executeManualAttack(playerSlotIdx, enemySlotIdx) {
-      if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
-      const attacker = this.playerSlots[playerSlotIdx];
-      const defender = this.enemySlots[enemySlotIdx];
-      if (!attacker || attacker.hp <= 0 || attacker.hasAttacked) return;
-      if (!defender || defender.hp <= 0) return;
-
-      const sid = this.sessionId;
-      this.actionBusy = true;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
-      this.selectedHandKey = null;
-      this._clearHoverTargetArrow();
-      this._syncModeHUD();
-      this._renderHandActionBar();
-
-      try {
-        await this._executeSingleFighterAttack('player', playerSlotIdx, enemySlotIdx, sid, { allowManualBonus: true });
-        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-        this._recordTelemetry();
-        this._renderBoardAndHand();
-        if (this._tutorialStep === 1) this._advanceTutorial('attack');
-      } finally {
-        if (sid === this.sessionId) {
-          this.actionBusy = false;
-          this._syncModeHUD();
-          this._updateTurnGuidance();
-        }
-      }
-    }
-
-    // ---------- End Player Turn → Enemy Attack Phase & Round-End Ticks ----------
-    async endPlayerTurn() {
-      if (this.actionBusy || this.phase !== 'player') return;
-      this._cleanupActiveDrag();
-      this._clearHoverTargetArrow();
-      this.selectedHandKey = null;
-      this.selectedAttackerSlot = null;
-      this._dragAttackerSlot = null;
-      this._renderHandActionBar();
-      const sid = this.sessionId;
-      this.phase = 'clash';
-      this._syncModeHUD();
-
-      // Sweep unpinned player hand cards to Discard before enemy attacks!
-      await this._flushUnpinnedPlayerHand(sid);
-      if (sid !== this.sessionId) return;
-
-      const queue = [];
-      for (let i = 0; i < 3; i++) {
-        if (this.enemySlots[i] && this.enemySlots[i].hp > 0) queue.push({ side: 'enemy', slotIdx: i, spd: this.enemySlots[i].spd });
-      }
-      queue.sort((a, b) => b.spd - a.spd || a.slotIdx - b.slotIdx);
-
-      const matEl = this.container.querySelector('#playmat');
-      if (queue.length > 0 && this.playerSlots.some(u => u && u.hp > 0)) {
-        this.turnOrderMap = {};
-        queue.forEach((act, idx) => { this.turnOrderMap[`enemy:${act.slotIdx}`] = idx + 1; });
-        this.activeTurnKey = null;
-        this._renderBoardAndHand();
-        this.container.querySelectorAll('.turn-order-badge').forEach(b => {
-          const ord = parseInt((b.textContent || '').replace('#', ''), 10) || 1;
-          b.style.animationDelay = `${(ord - 1) * 40}ms`;
-          this._pulseEl(b, 'anim-badge-pop', 320 + ord * 40);
-        });
-        this._showPhaseBanner('ENEMY ATTACKS! ⚔', `${queue.length} ${queue.length === 1 ? 'Foe' : 'Foes'}`, 'clash', 520, sid);
-        if (!(await this._sleep(260, sid))) return;
-
-        for (const act of queue) {
-          if (sid !== this.sessionId) return;
-          const attacker = this.enemySlots[act.slotIdx];
-          if (!attacker || attacker.hp <= 0) continue;
-
-          this.activeTurnKey = `enemy:${act.slotIdx}`;
-          this.container.querySelectorAll('.turn-order-badge').forEach(b => b.classList.remove('is-acting'));
-          const curBadge = this.container.querySelector(`#enemySlot${act.slotIdx} .turn-order-badge`);
-          if (curBadge) curBadge.classList.add('is-acting');
-
-          // Start-of-enemy-turn ticks (Poison can KO before attack!)
-          for (const ev of CE.triggerTurnStart(attacker, 'enemy', this.playerSlots)) {
-            const aEl = this._getSlotCardEl('enemy', act.slotIdx);
-            if (aEl) CR.updateBattleCardHUD(aEl, attacker);
-            if (ev.kind === 'poison') {
-              this._pulseEl(aEl, 'anim-poison-tick', 340);
-              this._spawnVfxBurst(aEl, '#2E7A56', 12);
-              this._spawnFloatNumber(aEl, `−${ev.amount} ☠`, 'poison');
-              SFX.playPoison();
-            } else if (ev.kind === 'wildfire') {
-              ev.hitSlots.forEach(hs => {
-                const fEl = this._getSlotCardEl('player', hs.slotIdx);
-                if (fEl) {
-                  CR.updateBattleCardHUD(fEl, this.playerSlots[hs.slotIdx]);
-                  this._spawnFloatNumber(fEl, '+2 🔥', 'crit');
-                }
-              });
-              if (aEl) CR.triggerSlotHighlight(aEl, { slotId: ev.slotId, name: ev.name, toast: ev.toast, tone: 'crit' });
-            } else if (ev.kind === 'overheal') {
-              this._pulseEl(aEl, 'anim-heal-pulse', 360);
-              this._spawnRingVfx(aEl, '#2E7A56', 54);
-              this._spawnFloatNumber(aEl, ev.toast, 'heal');
-              if (aEl) CR.triggerSlotHighlight(aEl, { slotId: ev.slotId, name: ev.name, toast: ev.toast, tone: 'heal' });
-              SFX.playHeal();
-            }
-            if (!(await this._sleep(210, sid))) return;
-          }
-          if (attacker.hp <= 0) {
-            await this._resolvePendingKOs(sid);
-            if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-            continue;
-          }
-
-          const targetIdx = CE.pickTargetSlot(act.slotIdx, this.playerSlots);
-          if (targetIdx < 0) break;
-          await this._executeSingleFighterAttack('enemy', act.slotIdx, targetIdx, sid, { allowManualBonus: false });
-          if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-        }
-      }
-
-      if (matEl) matEl.classList.remove('has-active-turn');
-      this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
-      this.turnOrderMap = {};
-      this.activeTurnKey = null;
-
-      // End-of-Round Ticks (Burn damage, Vulnerable decay, Shield decay unless Barricade!)
-      const endEvents = [
-        ...CE.triggerRoundEnd(this.enemySlots, 'enemy'),
-        ...CE.triggerRoundEnd(this.playerSlots, 'player'),
-      ];
-      let anyBurn = false;
-      for (const ev of endEvents) {
-        const el = this._getSlotCardEl(ev.side, ev.slotIdx);
-        if (!el) continue;
-        CR.updateBattleCardHUD(el, ev.actor);
-        if (ev.kind === 'burn') {
-          anyBurn = true;
-          this._spawnVfxBurst(el, '#C43E2F', 10);
-          this._pulseEl(el, 'anim-poison-tick', 260);
-          this._spawnFloatNumber(el, `−${ev.dmg} 🔥`, 'crit');
-        }
-      }
-      if (anyBurn) {
-        if (!(await this._sleep(260, sid))) return;
-        await this._resolvePendingKOs(sid);
-        if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
-      }
-
-      this._recordTelemetry();
-      this._renderBoardAndHand();
-      if (this._checkMatchEnd(sid)) return;
-
-      this.roundNum++;
-      await this._beginRound(sid);
-    }
-
-    // Backwards-compatible alias
-    resolveClashPhase() {
-      return this.endPlayerTurn();
-    }
-
     _finishEncounter(playerVictory, sid) {
       if (sid !== this.sessionId) return;
       this.phase = 'ended';
       this.battleStarted = false;
-      this.autoPlay = false;
-      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.activeArrow = null;
+      this.openMoveAllySlot = null;
+      this.activeMoveSlotId = null;
       this.turnOrderMap = {};
       this.activeTurnKey = null;
       const matClear = this.container && this.container.querySelector('#playmat');
@@ -4111,12 +3534,12 @@
         cloneWrap.style.visibility = '';
         cardEl.style.visibility = 'hidden';
         await this._animateCardFlipFlight(cardEl, discEl, cloneWrap.outerHTML, {
-          durationMs: 320, arcY: side === 'player' ? -44 : 26, startScale: 1.0, endScale: 0.48, spinDeg: 26, flipToBack: true,
+          durationMs: 310, arcY: side === 'player' ? -44 : 26, startScale: 1.0, endScale: 0.48, spinDeg: 26, flipToBack: true,
         }, sid);
-        if (sid === this.sessionId) this._pulseEl(discEl, 'anim-pile-shake', 260);
+        if (sid === this.sessionId) this._pulseEl(discEl, 'anim-pile-shake', 250);
       } else {
         cardEl.classList.add('anim-card-ko');
-        await this._sleep(280, sid);
+        await this._sleep(260, sid);
       }
     }
 
@@ -4139,52 +3562,52 @@
       const windupChip = moveName ? this._spawnMoveChip(atkEl, moveName, isMagic) : null;
       this.activeArrow = { ax, ay, bx, by, color, progress: 0 };
       if (!this.vfxRaf) this._tickVfx();
-      if (!(await this._sleep(190, sid))) { if (windupChip) windupChip.remove(); return; }
+      if (!(await this._sleep(180, sid))) { if (windupChip) windupChip.remove(); return; }
 
       for (let h = 0; h < Math.max(1, hits); h++) {
         if (isMagic) {
-          this._pulseEl(atkEl, 'anim-cast-lean', 260);
+          this._pulseEl(atkEl, 'anim-cast-lean', 250);
           this._spawnRingVfx(atkEl, color, 48);
           this.activeArrow = null;
-          await this._launchProjectile(atkEl, defEl, { color, coreColor: isCrit ? '#FFF2B2' : '#FFFFFF', radius: isCrit ? 11 : 8, durationMs: 210 }, sid);
+          await this._launchProjectile(atkEl, defEl, { color, coreColor: isCrit ? '#FFF2B2' : '#FFFFFF', radius: isCrit ? 11 : 8, durationMs: 205 }, sid);
           if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
         } else {
           if (h === 0) {
-            const windMs = Math.max(45, 85 / this.speedMult);
+            const windMs = Math.max(45, 80 / this.speedMult);
             atkEl.style.transition = `transform ${windMs}ms cubic-bezier(.4,0,.2,1)`;
             atkEl.style.transform = `translate(${-ux * 14}px, ${-uy * 14}px) rotate(${(-tiltDeg * 0.45).toFixed(1)}deg) scale(1.06)`;
             if (!(await this._sleep(windMs, sid))) { if (windupChip) windupChip.remove(); return; }
           }
-          const lungeMs = Math.max(80, (hits > 1 ? 120 : 180) / this.speedMult);
+          const lungeMs = Math.max(75, (hits > 1 ? 115 : 175) / this.speedMult);
           atkEl.style.transition = `transform ${lungeMs}ms cubic-bezier(.22,1,.36,1)`;
           atkEl.style.transform = `translate(${(dx * 0.78).toFixed(1)}px, ${(dy * 0.78).toFixed(1)}px) rotate(${tiltDeg.toFixed(1)}deg) scale(1.10)`;
           if (!(await this._sleep(lungeMs, sid))) { if (windupChip) windupChip.remove(); return; }
           this.activeArrow = null;
         }
 
-        const defMs = Math.max(70, 140 / this.speedMult);
+        const defMs = Math.max(70, 135 / this.speedMult);
         defEl.style.transition = `transform ${defMs}ms ease-out`;
         defEl.style.transform = `translate(${(ux * (isCrit ? 22 : 14)).toFixed(1)}px, ${(uy * (isCrit ? 22 : 14)).toFixed(1)}px) rotate(${isCrit ? 7 : 3}deg)`;
         this._spawnSlashVfx(bx, by, Math.atan2(dy, dx) + h * 0.5, isMagic, isCrit ? '#D9AE42' : color);
         this._spawnRingVfx(defEl, isCrit ? '#D9AE42' : color, isCrit ? 78 : 54);
         this._spawnVfxBurst(defEl, isCrit ? '#D9AE42' : color, isCrit ? 20 : 11);
-        if (isCrit && h === 0) this._pulseEl(mat, 'anim-mat-shake', 240);
+        if (isCrit && h === 0) this._pulseEl(mat, 'anim-mat-shake', 230);
         SFX.playHit(isMagic, isCrit);
 
         if (h < hits - 1) {
           atkEl.style.transform = `translate(${(dx * 0.35).toFixed(1)}px, ${(dy * 0.35).toFixed(1)}px) rotate(${(-tiltDeg * 0.4).toFixed(1)}deg) scale(1.04)`;
           defEl.style.transform = '';
-          if (!(await this._sleep(70, sid))) { if (windupChip) windupChip.remove(); return; }
+          if (!(await this._sleep(65, sid))) { if (windupChip) windupChip.remove(); return; }
         } else {
-          await this._sleep(Math.max(60, 120 / this.speedMult), sid);
+          await this._sleep(Math.max(55, 115 / this.speedMult), sid);
         }
       }
 
       if (windupChip) windupChip.remove();
-      atkEl.style.transition = `transform ${Math.max(120, 220 / this.speedMult)}ms cubic-bezier(.34,1.35,.64,1)`;
+      atkEl.style.transition = `transform ${Math.max(115, 210 / this.speedMult)}ms cubic-bezier(.34,1.35,.64,1)`;
       atkEl.style.transform = '';
       defEl.style.transform = '';
-      await this._sleep(Math.max(90, 160 / this.speedMult), sid);
+      await this._sleep(Math.max(85, 150 / this.speedMult), sid);
       atkEl.classList.remove('is-attacking-card');
       defEl.classList.remove('is-targeted-card');
       atkEl.style.transition = '';
@@ -4487,7 +3910,7 @@
         SFX.playDiceRoll();
         for (let i = 0; i < 3; i++) {
           draw(CE.rollDie(6), CE.rollDie(6));
-          if (!(await this._sleep(42, sid))) return;
+          if (!(await this._sleep(40, sid))) return;
         }
         tray.classList.remove('is-rolling');
       }

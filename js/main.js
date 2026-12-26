@@ -633,10 +633,10 @@
           <div class="inspect-stat-grid">${effectsRows.join('')}<div><span>Upgrade Value</span><strong>+${cp} CP</strong></div></div>
           ${grantSlot ? `
             <div class="inspect-section">
-              <h4>Bonus Slot (+8 ATK / +12 HP if full)</h4>
+              <h4>Grants Move (+8 ATK / +12 HP if full)</h4>
               <div class="inspect-ability-card tone-${grantSlot.tone}">
                 <div class="ability-head">
-                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <span class="ability-trigger">+⚡${grantSlot.cost || 1} · ${grantSlot.targetType === 'ally' ? 'ALLY' : 'ENEMY'}</span>
                   <strong>${grantSlot.icon} ${grantSlot.name}</strong>
                 </div>
                 <p>${grantSlot.full}</p>
@@ -656,16 +656,17 @@
           if (!sl) {
             return `<div class="inspect-ability-card is-empty-kit-slot">
               <div class="ability-head">
-                <span class="ability-trigger">SLOT ${slotIdx + 1}</span>
-                <strong>Empty Slot</strong>
+                <span class="ability-trigger">MOVE ${slotIdx + 1}</span>
+                <strong>Empty Move Slot</strong>
               </div>
               <p>Unlocks via rarity or gear.</p>
             </div>`;
           }
           const fromGear = eqItem && eqItem.upgrade && eqItem.upgrade.grantSlotId === slId && !(card.kit || []).includes(slId);
+          const tgt = sl.targetType === 'ally' ? 'ALLY' : 'ENEMY';
           return `<div class="inspect-ability-card tone-${sl.tone} ${fromGear ? 'is-gear-slot' : ''}">
             <div class="ability-head">
-              <span class="ability-trigger">${fromGear ? '⚙ GEAR' : `SLOT ${slotIdx + 1} · ${sl.kind}`}</span>
+              <span class="ability-trigger">${fromGear ? `⚙ GEAR · ⚡${sl.cost || 1}` : `⚡${sl.cost || 1} · ${tgt}`}</span>
               <strong>${sl.icon} ${sl.name}</strong>
             </div>
             <p>${sl.full}</p>
@@ -703,7 +704,7 @@
             <div><span>Speed</span><strong>${stats.spd}</strong></div>
           </div>
           <div class="inspect-section">
-            <h4>Kit (${kitIds.length}/4)</h4>
+            <h4>Moves (${kitIds.length}/4 · Drag onto Target)</h4>
             <div class="inspect-kit-grid">${slotCardsHtml}</div>
           </div>
           ${equipWorkshopHtml}
@@ -725,7 +726,7 @@
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
               <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Gear Upgrade' : arch.label}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 13)} ${aff.label}</span>
-              <span class="cost-badge-inline" title="Base Energy Cost (Match Icon: −1⚡)">⚡${baseCost}</span>
+              <span class="cost-badge-inline" title="Play Energy Cost">⚡${baseCost}</span>
               <span class="set-pill">${card.setNum}</span>
             </div>
             <h2 class="inspect-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h2>
@@ -930,19 +931,15 @@
         <div class="howto-list">
           <div class="howto-item">
             <span class="howto-num">1</span>
-            <div><strong>Play Fighters (S1–S3)</strong><p>Tap or drag fighters into open lanes. When all 3 lanes are full, playing a fighter triggers a <b>Combo Cast</b>.</p></div>
+            <div><strong>Drag Cards onto Lanes (⚡)</strong><p>Each turn rolls a Fate d6 for <b>4⚡</b> (5⚡ on 5–6). Click &amp; drag Fighters onto empty S1–S3 slots (⚡1–⚡2), or drag ⚙ Gear onto living Allies (⚡1–⚡2).</p></div>
           </div>
           <div class="howto-item">
             <span class="howto-num">2</span>
-            <div><strong>Attack Enemies Manually!</strong><p>Tap or drag any glowing <b>⚔ READY</b> ally onto an enemy to roll <b>2d6</b> (11–12 = CRIT ×1.5). Each ally attacks once per turn.</p></div>
+            <div><strong>Open Card → Drag Ability onto Target (⚡)</strong><p>Click any Ally on board to open its Moves. Every Move costs <b>⚡1–⚡2</b>: click &amp; drag a Move onto its Enemy or Ally target!</p></div>
           </div>
           <div class="howto-item">
             <span class="howto-num">3</span>
-            <div><strong>Gear, Energy &amp; Pitch</strong><p>Each turn gives <b>3⚡</b> (4⚡ on Fate d6 5–6). Matching a top-right icon costs <b>−1⚡</b>. Attach ⚙ Gear onto allies, or Pitch 1 card/turn (+1⚡ &amp; Draw +1).</p></div>
-          </div>
-          <div class="howto-item">
-            <span class="howto-num">4</span>
-            <div><strong>End Turn → First to 3★ Wins</strong><p>Hit <b>End Turn →</b> when ready; surviving enemies strike back. First side to 3 KO Stars wins! (Toggle <b>Auto: ON</b> anytime after start.)</p></div>
+            <div><strong>End Turn → First to 3★ Wins</strong><p>When out of ⚡, hit <b>End Turn →</b> so the opponent takes their turn. First side to 3 KO Stars wins!</p></div>
           </div>
         </div>
         <div class="howto-quick-key">

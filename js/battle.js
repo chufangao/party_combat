@@ -75,7 +75,7 @@
     }
 
     _freshTelemetry() {
-      return { peakPoison: 0, peakShield: 0, peakBurn: 0, peakStorm: 0, pitchesUsed: 0, comboCastsUsed: 0 };
+      return { peakPoison: 0, peakShield: 0, peakBurn: 0, peakStorm: 0, pitchesUsed: 0, comboCastsUsed: 0, upgradesApplied: 0 };
     }
 
     _recordTelemetry() {
@@ -118,8 +118,8 @@
           delete mat.dataset.controlMode;
         }
         this.container.querySelectorAll('.battle-ready-overlay, .flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
-        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot').forEach(el => {
-          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot');
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over');
         });
       }
     }
@@ -732,6 +732,55 @@
           continue;
         }
 
+        if (dec.action === 'equip') {
+          const itemCard = this.enemyHand[dec.handIdx];
+          const targetEnt = this.enemySlots[dec.slotIdx];
+          if (!itemCard || !targetEnt || targetEnt.hp <= 0) continue;
+          const cost = CE.getEffectiveCost(itemCard, this.enemySlots);
+          if (cost > this.enemyEnergy) break;
+          this.enemyEnergy -= cost;
+          this.enemyHand.splice(dec.handIdx, 1);
+          this.enemyDiscardPile.push(itemCard);
+          this.enemyStormCount++;
+
+          const eFan = this.container.querySelector('#enemyHandFan');
+          const targetEl = this.container.querySelector(`#enemySlot${dec.slotIdx}`);
+          const tempItemEl = CR.createCardElement(itemCard, { variant: 'hand', playable: true });
+          if (eFan && targetEl) {
+            await this._animateCardFlipFlight(eFan, targetEl, tempItemEl.outerHTML, {
+              durationMs: 260, arcY: 20, startScale: 0.56, endScale: 0.96, flipFromBack: true,
+            }, sid);
+            if (sid !== this.sessionId) return;
+          }
+
+          const upRes = CE.applyItemUpgrade(targetEnt, itemCard);
+          let eqReshuffled = false;
+          let drawn = 0;
+          if (upRes && upRes.drawCount > 0) {
+            const dr = this._drawCardsFor('enemy', upRes.drawCount);
+            eqReshuffled = dr.reshuffled;
+            drawn = dr.drawn;
+          }
+          this._renderBoardAndHand();
+          const cardEl = this._getSlotCardEl('enemy', dec.slotIdx);
+          if (cardEl && upRes) {
+            this._pulseEl(cardEl, 'anim-card-upgrade', 420);
+            this._spawnRingVfx(cardEl, '#C79A24', 68);
+            this._spawnVfxBurst(cardEl, '#D9AE42', 14);
+            CR.triggerSlotHighlight(cardEl, { name: `${itemCard.icon || '⚙'} ${itemCard.name}`, toast: upRes.detail, tone: 'gold' });
+          }
+          SFX.playRarityChime(3);
+          this._log(`  FOE EQUIP S${dec.slotIdx + 1}: ${itemCard.name} → ${targetEnt.name} (${upRes ? upRes.detail : 'Upgraded'})`, 'attack');
+          this._setCallout('FOE UPGRADED!', `${itemCard.icon || '⚙'} ${itemCard.name} → ${targetEnt.name}`, upRes ? upRes.detail : '', 'ability');
+          if (eqReshuffled) await this._animateReshuffle('enemy', sid);
+          if (drawn > 0) await this._animateEnemyDraw(drawn, sid);
+          const zaps = CE.triggerStormConduits(this.enemySlots, this.playerSlots);
+          if (zaps.length) await this._animateStormZaps(zaps, 'enemy', sid);
+          if (sid !== this.sessionId) return;
+          await this._sleep(220, sid);
+          continue;
+        }
+
         if (dec.action === 'play') {
           const card = this.enemyHand[dec.handIdx];
           if (!card) break;
@@ -894,6 +943,9 @@
           if (dec.action === 'pitch') {
             await this._pitchHandCard(dec.handIdx);
             await this._sleep(160, sid);
+          } else if (dec.action === 'equip') {
+            await this._equipItemToSlot(dec.handIdx, dec.slotIdx);
+            await this._sleep(190, sid);
           } else if (dec.action === 'play') {
             await this._playHandCardToSlot(dec.handIdx, dec.slotIdx, { forceComboCast: dec.forceComboCast });
             await this._sleep(190, sid);
@@ -1062,7 +1114,9 @@
         }
 
         const flair = (this.app.state.flair && this.app.state.flair[card.id]) || 0;
-        const incomingEnt = CD.cardToEntity(card, flair);
+        const eqId = this.app.state.equippedItems && this.app.state.equippedItems[card.id];
+        const eqItem = eqId ? CD.CARD_BY_ID[eqId] : null;
+        const incomingEnt = CD.cardToEntity(card, flair, eqItem);
         if (!isComboCast) this.playerSlots[deployIdx] = incomingEnt;
 
         const prevHandLen = this.hand.length;
@@ -1154,6 +1208,145 @@
         this._checkMatchEnd(sid);
       } finally {
         if (stageEl) { stageEl.remove(); stageEl = null; }
+        this.actionBusy = false;
+        this._syncModeHUD();
+      }
+    }
+
+    async _equipItemToSlot(handIdx, targetSlotIdx = -1, opts = {}) {
+      if (this.phase !== 'player' || this.actionBusy) return;
+      const itemCard = this.hand[handIdx];
+      if (!itemCard || itemCard.cardType !== 'item') return;
+      const cost = CE.getEffectiveCost(itemCard, this.playerSlots);
+      if (cost > this.energy) {
+        const eOrb = this.container.querySelector('#energyOrb');
+        if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
+        this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
+        this._setCallout('LOW ENERGY', `Need ⚡${cost} Energy`, this.pitchUsedTurn ? 'Hit Clash! ⚔ to battle!' : 'Drag a card to DISC to Pitch +1⚡!', 'fumble');
+        return;
+      }
+
+      // Pick best living ally with <3 items if no slot specified
+      let tIdx = targetSlotIdx;
+      const validAlly = (i) => i >= 0 && i < 3 && this.playerSlots[i] && this.playerSlots[i].hp > 0 && (this.playerSlots[i].attachedItems || []).length < 3;
+      if (!validAlly(tIdx)) {
+        const up = itemCard.upgrade || {};
+        let bestScore = -999;
+        tIdx = -1;
+        for (let i = 0; i < 3; i++) {
+          if (!validAlly(i)) continue;
+          const u = this.playerSlots[i];
+          let sc = u.effectiveAtk * 0.5 + u.rarityTier * 6;
+          if (up.grantSlotId && u.kit.length < 4 && !u.hasSlot(up.grantSlotId)) sc += 30;
+          if (u.archetype === itemCard.archetype) sc += 18;
+          if (sc > bestScore) { bestScore = sc; tIdx = i; }
+        }
+      }
+      if (tIdx < 0) {
+        this._setCallout('NO ALLY', 'Deploy a Fighter first!', 'Item upgrades attach onto a living ally card.', 'fumble');
+        return;
+      }
+
+      const sid = this.sessionId;
+      this.actionBusy = true;
+      const cbPre = this.container.querySelector('#clashBtn');
+      if (cbPre) cbPre.disabled = true;
+
+      try {
+        const targetEnt = this.playerSlots[tIdx];
+        const fan = this.container.querySelector('#handFan');
+        const handEl = fan ? fan.querySelectorAll('.variant-hand')[handIdx] : null;
+        const targetSlotEl = this.container.querySelector(`#playerSlot${tIdx}`);
+        const fromSource = opts.fromRect || handEl;
+        let ghostHtml = `<div class="flying-card-back-inner">⚙</div>`;
+        let handW = 92, handH = 116;
+        if (handEl) {
+          const cloned = handEl.cloneNode(true);
+          cloned.style.visibility = '';
+          cloned.style.transform = '';
+          ghostHtml = cloned.outerHTML;
+          handW = handEl.offsetWidth || 92;
+          handH = handEl.offsetHeight || 116;
+        }
+
+        const eOrb = this.container.querySelector('#energyOrb');
+        if (eOrb) {
+          this._pulseEl(eOrb, 'anim-energy-spend', 280);
+          this._spawnOrbFloat(`−⚡${cost}`, 'spend');
+        }
+
+        if (fromSource && targetSlotEl) {
+          if (handEl) handEl.style.visibility = 'hidden';
+          await this._animateElementFlight(fromSource, targetSlotEl, ghostHtml, {
+            durationMs: 260, arcY: -50, endScale: 0.88, pitchX: -14, spinDeg: (tIdx - 1) * 6,
+            sizeW: handW, sizeH: handH,
+          }, sid);
+          if (sid !== this.sessionId) return;
+        }
+
+        const key = this.handKeys[handIdx];
+        if (this.pinnedHandKey === key) this.pinnedHandKey = null;
+        this.energy -= cost;
+        this.hand.splice(handIdx, 1);
+        this.handKeys.splice(handIdx, 1);
+        this.discardPile.push(itemCard);
+        this.stormCount++;
+        this.telemetry.upgradesApplied = (this.telemetry.upgradesApplied || 0) + 1;
+
+        const prevHandLen = this.hand.length;
+        const upRes = CE.applyItemUpgrade(targetEnt, itemCard);
+        let drewReshuffled = false;
+        let drawn = 0;
+        if (upRes && upRes.drawCount > 0) {
+          const dr = this._drawCardsFor('player', upRes.drawCount);
+          drewReshuffled = dr.reshuffled;
+          drawn = dr.drawn;
+        }
+
+        SFX.playRarityChime(upRes && (upRes.grantedSlot || upRes.overclocked) ? 5 : 4);
+        this._renderBoardAndHand();
+
+        const cardEl = this._getSlotCardEl('player', tIdx);
+        if (cardEl && upRes) {
+          this._pulseEl(cardEl, 'anim-card-upgrade', 460);
+          this._spawnRingVfx(cardEl, '#C79A24', 76);
+          this._spawnVfxBurst(cardEl, '#D9AE42', 18);
+          CR.triggerSlotHighlight(cardEl, { name: `${itemCard.icon || '⚙'} ${itemCard.name}`, toast: upRes.detail, tone: 'gold' });
+          if (upRes.statDeltas.atk) this._spawnFloatNumber(cardEl, `+${upRes.statDeltas.atk} ATK`, 'crit');
+          if (upRes.shieldAdded) this._spawnFloatNumber(cardEl, `+${upRes.shieldAdded} ⛨`, 'shield');
+          if (upRes.healed) this._spawnFloatNumber(cardEl, `+${upRes.healed} HP`, 'heal');
+          if (upRes.grantedSlot) this._spawnFloatNumber(cardEl, `+${upRes.grantedSlot.name.split(' ')[0]}!`, 'gold');
+        }
+
+        // Storm Conduit zaps from playing an Item card!
+        const zaps = CE.triggerStormConduits(this.playerSlots, this.enemySlots);
+        if (zaps.length) {
+          await this._animateStormZaps(zaps, 'player', sid);
+          if (sid !== this.sessionId) return;
+        }
+
+        if (drewReshuffled) {
+          await this._animateReshuffle('player', sid);
+          if (sid !== this.sessionId) return;
+        }
+        if (drawn > 0) {
+          await this._animateCardDraw(prevHandLen, drawn, sid);
+          if (sid !== this.sessionId) return;
+        }
+
+        await this._resolvePendingKOs(sid);
+        if (sid !== this.sessionId) return;
+
+        this._recordTelemetry();
+        this._log(`⚙ UPGRADE S${tIdx + 1}: ${itemCard.name} → ${targetEnt.name} (${upRes ? upRes.detail : 'Upgraded'})`, 'win');
+        this._setCallout(
+          'UPGRADED! ⚙',
+          `${itemCard.icon || '⚙'} ${itemCard.name} → ${targetEnt.name}`,
+          upRes ? upRes.detail : '',
+          'crit'
+        );
+        this._checkMatchEnd(sid);
+      } finally {
         this.actionBusy = false;
         this._syncModeHUD();
       }
@@ -1530,12 +1723,16 @@
         const mid = (this.hand.length - 1) / 2;
         const newEls = [];
         this.hand.forEach((card, idx) => {
-          const bCost = CE.getBaseCost(card.rarityTier);
+          const isItem = card.cardType === 'item';
+          const bCost = CE.getBaseCost(card);
           const eCost = CE.getEffectiveCost(card, this.playerSlots);
-          const playable = this.phase === 'player' && eCost <= this.energy;
+          const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
+          const playable = this.phase === 'player' && eCost <= this.energy && hasAllyTarget;
           const canPitch = this.phase === 'player' && !this.pitchUsedTurn;
           const handKey = this.handKeys[idx] || `hc_tmp_${idx}`;
           const isPinned = this.pinnedHandKey === handKey;
+          const eqId = !isItem && this.app.state.equippedItems && this.app.state.equippedItems[card.id];
+          const eqItem = eqId ? CD.CARD_BY_ID[eqId] : null;
 
           const cardEl = CR.createCardElement(card, {
             variant: 'hand',
@@ -1545,6 +1742,7 @@
             discounted: eCost < bCost,
             playable,
             pinned: isPinned,
+            equippedItem: eqItem,
             tilt: false,
             onPinToggle: this.phase === 'player' ? () => {
               SFX.playClick();
@@ -1559,7 +1757,7 @@
             } : null,
           });
           if (playable || canPitch) cardEl.classList.add('is-playable');
-          if (boardFull && playable) cardEl.classList.add('is-combo-cast-ready');
+          if (!isItem && boardFull && playable) cardEl.classList.add('is-combo-cast-ready');
 
           const angle = (idx - mid) * 3.0;
           const lift = Math.abs(idx - mid) * 3;
@@ -1571,6 +1769,16 @@
           if (playable || canPitch) {
             cardEl.addEventListener('pointerenter', () => {
               if (this.phase !== 'player' || this.actionBusy || !playable) return;
+              if (isItem) {
+                for (let s = 0; s < 3; s++) {
+                  const u = this.playerSlots[s];
+                  if (u && u.hp > 0 && (u.attachedItems || []).length < 3) {
+                    const allyEl = this._getSlotCardEl('player', s);
+                    if (allyEl) allyEl.classList.add('is-equip-target');
+                  }
+                }
+                return;
+              }
               const eIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
               if (eIdx >= 0) {
                 const slotEmpty = this.container.querySelector(`#playerSlot${eIdx} .empty-board-slot`);
@@ -1581,7 +1789,7 @@
               }
             });
             cardEl.addEventListener('pointerleave', () => {
-              this.container.querySelectorAll('.is-drop-preview').forEach(el => el.classList.remove('is-drop-preview'));
+              this.container.querySelectorAll('.is-drop-preview, .is-equip-target').forEach(el => el.classList.remove('is-drop-preview', 'is-equip-target'));
               const mat = this.container.querySelector('#playmat');
               if (mat) mat.classList.remove('is-combo-preview');
             });
@@ -1611,13 +1819,14 @@
     }
 
     _attachHandDrag(cardEl, idx, card, playable) {
+      const isItem = card.cardType === 'item';
       let active = false, dragging = false, startX = 0, startY = 0, lastX = 0, pointerId = null;
       let ghost = null, halo = null, gw = 98, gh = 123, matR = null;
 
       const clearPreviews = () => {
         if (!this.container) return;
-        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-pitch-ready, .is-pitch-hot').forEach(el => {
-          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-pitch-ready', 'is-pitch-hot');
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over');
         });
         const mat = this.container.querySelector('#playmat');
         if (mat) mat.classList.remove('is-combo-preview');
@@ -1649,20 +1858,34 @@
         if (discBadge && !this.pitchUsedTurn) discBadge.classList.add('is-pitch-ready');
 
         if (playable) {
-          const boardFull = this.playerSlots.every(u => u && u.hp > 0);
-          if (!boardFull) {
+          if (isItem) {
             for (let i = 0; i < 3; i++) {
-              if (!this.playerSlots[i] || this.playerSlots[i].hp <= 0) {
-                const es = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
-                if (es) es.classList.add('is-drop-preview');
+              const u = this.playerSlots[i];
+              if (u && u.hp > 0 && (u.attachedItems || []).length < 3) {
+                const allyEl = this._getSlotCardEl('player', i);
+                if (allyEl) allyEl.classList.add('is-equip-target');
               }
             }
+            halo = document.createElement('div');
+            halo.className = 'combo-drop-halo is-item-halo';
+            halo.textContent = `⚙ DROP ON AN ALLY CARD TO UPGRADE`;
+            mat.appendChild(halo);
+          } else {
+            const boardFull = this.playerSlots.every(u => u && u.hp > 0);
+            if (!boardFull) {
+              for (let i = 0; i < 3; i++) {
+                if (!this.playerSlots[i] || this.playerSlots[i].hp <= 0) {
+                  const es = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
+                  if (es) es.classList.add('is-drop-preview');
+                }
+              }
+            }
+            const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
+            halo = document.createElement('div');
+            halo.className = 'combo-drop-halo';
+            halo.textContent = `✦ ${boardFull ? 'COMBO CAST' : 'DROP TO CAST'}: ${playSlot ? playSlot.name : card.name}`;
+            mat.appendChild(halo);
           }
-          const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
-          halo = document.createElement('div');
-          halo.className = 'combo-drop-halo';
-          halo.textContent = `✦ ${boardFull ? 'COMBO CAST' : 'DROP TO CAST'}: ${playSlot ? playSlot.name : card.name}`;
-          mat.appendChild(halo);
         }
       };
 
@@ -1682,6 +1905,28 @@
           const dr = discBadge.getBoundingClientRect();
           const overDisc = e.clientX >= dr.left - 14 && e.clientX <= dr.right + 14 && e.clientY >= dr.top - 16 && e.clientY <= dr.bottom + 16;
           discBadge.classList.toggle('is-pitch-hot', overDisc);
+        }
+
+        if (isItem) {
+          this.container.querySelectorAll('.player-slot .is-equip-over').forEach(el => el.classList.remove('is-equip-over'));
+          let hitAlly = -1;
+          if (playable) {
+            for (let i = 0; i < 3; i++) {
+              const u = this.playerSlots[i];
+              if (!u || u.hp <= 0 || (u.attachedItems || []).length >= 3) continue;
+              const slotEl = this.container.querySelector(`#playerSlot${i}`);
+              if (!slotEl) continue;
+              const r = slotEl.getBoundingClientRect();
+              if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12) {
+                const allyEl = this._getSlotCardEl('player', i);
+                if (allyEl) allyEl.classList.add('is-equip-over');
+                hitAlly = i;
+                break;
+              }
+            }
+            if (halo) halo.classList.toggle('is-hot', hitAlly >= 0);
+          }
+          return;
         }
 
         // Hit-test empty slots or center Combo Cast halo
@@ -1719,8 +1964,12 @@
         if (!dragging) {
           clearPreviews();
           if (!canceled && this.phase === 'player' && !this.actionBusy && playable) {
-            const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
-            this._playHandCardToSlot(idx, emptyIdx);
+            if (isItem) {
+              this._equipItemToSlot(idx, -1);
+            } else {
+              const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
+              this._playHandCardToSlot(idx, emptyIdx);
+            }
           }
           return;
         }
@@ -1732,7 +1981,12 @@
         let hitSlot = -1;
         if (playable && !canceled && !droppedOnDisc) {
           for (let i = 0; i < 3; i++) {
-            if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+            if (isItem) {
+              const u = this.playerSlots[i];
+              if (!u || u.hp <= 0 || (u.attachedItems || []).length >= 3) continue;
+            } else {
+              if (this.playerSlots[i] && this.playerSlots[i].hp > 0) continue;
+            }
             const slotEl = this.container.querySelector(`#playerSlot${i}`);
             if (!slotEl) continue;
             const r = slotEl.getBoundingClientRect();
@@ -1748,7 +2002,7 @@
         const centerBar = this.container.querySelector('.sts-center-bar');
         const cR = centerBar ? centerBar.getBoundingClientRect() : null;
         const boardFull = this.playerSlots.every(u => u && u.hp > 0);
-        const droppedOnCenter = playable && !canceled && !droppedOnDisc && hitSlot < 0 && !!cR && e.clientY <= cR.bottom + 10;
+        const droppedOnCenter = !isItem && playable && !canceled && !droppedOnDisc && hitSlot < 0 && !!cR && e.clientY <= cR.bottom + 10;
         const aboveFan = playable && !canceled && !droppedOnDisc && hitSlot < 0 && !!fanR && e.clientY < fanR.top - 12;
 
         clearPreviews();
@@ -1757,7 +2011,11 @@
           const gRect = ghost ? ghost.getBoundingClientRect() : null;
           if (ghost) { ghost.remove(); ghost = null; }
           this._pitchHandCard(idx, { fromRect: gRect });
-        } else if (!canceled && this.phase === 'player' && !this.actionBusy && (hitSlot >= 0 || droppedOnCenter || aboveFan)) {
+        } else if (isItem && !canceled && this.phase === 'player' && !this.actionBusy && playable && (hitSlot >= 0 || aboveFan)) {
+          const gRect = ghost ? ghost.getBoundingClientRect() : null;
+          if (ghost) { ghost.remove(); ghost = null; }
+          this._equipItemToSlot(idx, hitSlot, { fromRect: gRect });
+        } else if (!isItem && !canceled && this.phase === 'player' && !this.actionBusy && (hitSlot >= 0 || droppedOnCenter || aboveFan)) {
           const gRect = ghost ? ghost.getBoundingClientRect() : null;
           if (ghost) { ghost.remove(); ghost = null; }
           const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);

@@ -84,11 +84,14 @@
       discounted = false,
       playable = true,
       selected = false,
+      equippedItem = null,
     } = options;
 
+    const isItem = card.cardType === 'item';
     const rarity = CD.RARITIES[card.rarityTier];
     const affinity = CD.AFFINITIES[card.affinity];
     const arch = CE.ARCHETYPES[entity ? entity.archetype : card.archetype] || CE.ARCHETYPES.tempo;
+    const eqItem = !isItem && !entity ? equippedItem : null;
     const stats = entity
       ? {
           hp: Math.max(0, Math.round(entity.hp)),
@@ -103,15 +106,23 @@
           vulnerable: Math.round(entity.vulnerable || 0),
         }
       : (() => {
-          const s = CD.getScaledStats(card, flair);
+          const s = CD.getScaledStats(card, flair, eqItem);
           return { ...s, maxHp: s.hp, shield: 0, maxShield: 0, poison: 0, burn: 0, vulnerable: 0 };
         })();
 
-    const cp = CD.computeCardPower(card, flair);
-    const kitIds = entity ? entity.kit : (card.kit || ['atk_strike', 'play_war_cry']);
+    const cp = CD.computeCardPower(card, flair, eqItem);
+    const kitIds = entity
+      ? entity.kit
+      : (() => {
+          const baseKit = (card.kit || ['atk_strike', 'play_war_cry']).slice();
+          if (eqItem && eqItem.upgrade && eqItem.upgrade.grantSlotId && baseKit.length < 4 && !baseKit.includes(eqItem.upgrade.grantSlotId)) {
+            baseKit.push(eqItem.upgrade.grantSlotId);
+          }
+          return baseKit;
+        })();
     const kitObjs = kitIds.map(id => CE.KIT_SLOTS[id]).filter(Boolean);
     const playSlot = kitObjs.find(s => s.kind === 'PLAY') || CE.KIT_SLOTS.play_war_cry;
-    const bCost = baseCost !== null ? baseCost : CE.getBaseCost(card.rarityTier);
+    const bCost = baseCost !== null ? baseCost : CE.getBaseCost(card);
     const eCost = effectiveCost !== null ? effectiveCost : bCost;
 
     const wrap = document.createElement('div');
@@ -119,16 +130,19 @@
       'tcg-card-wrap',
       `variant-${variant}`,
       `rarity-${rarity.key}`,
-      `foil-${rarity.foil}`,
-      rarity.fullArt ? 'is-full-art' : 'is-framed',
+      `foil-${isItem ? (rarity.tier >= 4 ? rarity.foil : 'satin') : rarity.foil}`,
+      (!isItem && rarity.fullArt) ? 'is-full-art' : 'is-framed',
+      isItem ? 'is-item-card' : '',
       locked ? 'is-locked' : '',
       inDeck ? 'is-in-deck' : '',
       faceDown ? 'is-face-down' : '',
       variant === 'hand' && !playable ? 'is-unplayable' : '',
       variant === 'hand' && pinned ? 'is-pinned' : '',
       selected ? 'is-selected-hand' : '',
+      eqItem ? 'has-equipped-item' : '',
     ].filter(Boolean).join(' ');
     wrap.dataset.cardId = card.id;
+    wrap.dataset.cardType = isItem ? 'item' : 'fighter';
     wrap.dataset.rarity = String(card.rarityTier);
     wrap.dataset.archetype = arch.key;
     if (entity && entity.uid) wrap.dataset.entityUid = entity.uid;
@@ -141,18 +155,90 @@
 
     const uid = Art.nextUid('card');
     const artSvg = Art.renderCardArtwork(card.artKey, {
-      fullArt: rarity.fullArt,
+      fullArt: !isItem && rarity.fullArt,
       rarityTier: card.rarityTier,
       plate: card.plate || 'std',
       uid,
     });
 
-    const flairHtml = flair > 0
+    const flairHtml = flair > 0 && !isItem
       ? `<span class="card-flair-pips" title="Flair Rank ${flair}">${'✦'.repeat(Math.min(3, flair))}</span>`
       : '';
 
+    const equippedPillHtml = eqItem
+      ? `<span class="card-equipped-pill" title="Pre-Battle Equipped: ${eqItem.name} (${eqItem.shortEffect})">⚙ ${eqItem.icon} ${eqItem.name.split(' ')[0]}</span>`
+      : '';
+
     let innerBody = '';
-    if (variant === 'mini') {
+    if (isItem) {
+      const up = card.upgrade || {};
+      const boostChips = [];
+      if (up.atk) boostChips.push(`<span class="ib-chip is-atk">+${up.atk} ATK</span>`);
+      if (up.hp) boostChips.push(`<span class="ib-chip is-hp">+${up.hp} HP</span>`);
+      if (up.def) boostChips.push(`<span class="ib-chip is-def">+${up.def} DEF</span>`);
+      if (up.spd) boostChips.push(`<span class="ib-chip is-spd">+${up.spd} SPD</span>`);
+      if (up.shield) boostChips.push(`<span class="ib-chip is-shield">+${up.shield} ⛨</span>`);
+      if (up.heal) boostChips.push(`<span class="ib-chip is-heal">Heal ${up.heal}</span>`);
+      if (up.draw) boostChips.push(`<span class="ib-chip is-draw">Draw +${up.draw}</span>`);
+      const grantSlot = up.grantSlotId ? CE.KIT_SLOTS[up.grantSlotId] : null;
+
+      if (variant === 'mini') {
+        innerBody = `
+          <div class="card-header">
+            <span class="hp-val">${card.icon || '⚙'}</span>
+            <span class="item-mini-tag">UPG</span>
+          </div>
+          <div class="card-art-window">${artSvg}</div>
+          <div class="mini-cp-row"><span class="card-rarity-sigil">${rarity.symbol}</span></div>
+        `;
+      } else if (variant === 'hand') {
+        innerBody = `
+          <div class="card-header">
+            <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''}" title="${discounted ? 'Resonance Discount −1E!' : 'Upgrade Energy Cost'}">⚡${eCost}</span>
+            <span class="item-banner-tag is-sm">GEAR</span>
+            <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 11)}</span>
+          </div>
+          <div class="card-art-window">${artSvg}</div>
+          <div class="hand-card-name">${card.icon || '⚙'} ${card.name}</div>
+          <div class="hand-item-effect">${card.shortEffect || 'Upgrade Ally'}</div>
+          <div class="hand-onplay tone-gold" title="Drag onto any living ally card to upgrade!">
+            <span>⚙</span> <strong>DRAG→ALLY</strong>
+          </div>
+        `;
+      } else {
+        innerBody = `
+          <div class="card-header">
+            <div class="card-title-group">
+              <span class="cost-badge-inline is-item-cost" title="Upgrade Energy Cost">⚡${bCost}</span>
+              <span class="card-name">${card.icon || '⚙'} ${card.name}</span>
+            </div>
+            <span class="item-banner-tag">ITEM</span>
+          </div>
+          <div class="card-art-window">${artSvg}<div class="art-win-foil"></div></div>
+          <div class="item-boost-chips">${boostChips.join('')}</div>
+          <div class="kit-rack item-kit-rack">
+            ${grantSlot ? `
+              <div class="kit-slot-row kind-${grantSlot.kind.toLowerCase()} tone-${grantSlot.tone}" title="${grantSlot.full}">
+                <span class="ks-kind">+${_kindTag(grantSlot.kind)}</span>
+                <strong class="ks-name">${grantSlot.icon} ${grantSlot.name}</strong>
+                <span class="ks-short">${grantSlot.short}</span>
+              </div>
+            ` : `
+              <div class="kit-slot-row kind-play tone-gold">
+                <span class="ks-kind">BUFF</span>
+                <strong class="ks-name">${card.icon || '⚙'} Permanent Boost</strong>
+                <span class="ks-short">${card.shortEffect}</span>
+              </div>
+            `}
+          </div>
+          <div class="card-footer">
+            <span class="card-arch-tag" style="color:${arch.color}">⚙ UPGRADE</span>
+            <span class="card-rarity-sigil" title="${rarity.label}">${rarity.symbol}</span>
+            <span class="item-cp-tag">+${cp} CP</span>
+          </div>
+        `;
+      }
+    } else if (variant === 'mini') {
       innerBody = `
         <div class="card-header">
           <span class="hp-val">${stats.hp}</span>
@@ -168,7 +254,7 @@
           ${renderKitPips(kitObjs.length)}
           <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 12)}</span>
         </div>
-        <div class="card-art-window">${artSvg}</div>
+        <div class="card-art-window">${artSvg}${equippedPillHtml}</div>
         <div class="hand-card-name">${card.name}</div>
         <div class="hand-stat-line">
           <span><b>${stats.atk}</b> ATK</span>
@@ -186,6 +272,9 @@
           <span class="sk-lbl">${sl.name.split(' ')[0]}</span>
         </span>
       `).join('');
+      const gearHtml = (entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length)
+        ? entity.attachedItems.map(it => `<span class="slot-gear-chip" style="border-color:${it.color || '#C79A24'}" title="${it.name}: ${it.shortEffect || 'Upgrade'}">${it.icon || '⚙'}</span>`).join('')
+        : '';
 
       innerBody = `
         <div class="card-header">
@@ -198,6 +287,7 @@
         <div class="card-art-window">
           ${artSvg}
           ${flairHtml}
+          <div class="slot-gear-bar" data-role="gear-bar" ${gearHtml ? '' : 'hidden'}>${gearHtml}</div>
           <div class="art-status-stack">
             <span class="shield-chip" data-role="shield-chip" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
             <span class="poison-chip" data-role="poison-chip" ${stats.poison > 0 ? '' : 'hidden'}>☠${stats.poison}</span>
@@ -245,8 +335,8 @@
           </div>
         </div>
         ${!rarity.fullArt
-          ? `<div class="card-art-window">${artSvg}<div class="art-win-foil"></div>${flairHtml}</div>`
-          : `<div class="card-full-art-spacer">${flairHtml}</div>`
+          ? `<div class="card-art-window">${artSvg}<div class="art-win-foil"></div>${flairHtml}${equippedPillHtml}</div>`
+          : `<div class="card-full-art-spacer">${flairHtml}${equippedPillHtml}</div>`
         }
         <div class="card-stat-ribbon">
           <span>CP <b>${cp}</b></span>
@@ -385,6 +475,34 @@
     if (defEl) defEl.textContent = String(Math.round(entity.def));
     const spdEl = cardEl.querySelector('[data-role="spd-val"]');
     if (spdEl) spdEl.textContent = String(Math.round(entity.spd));
+
+    const gearBar = cardEl.querySelector('[data-role="gear-bar"]');
+    if (gearBar) {
+      const items = Array.isArray(entity.attachedItems) ? entity.attachedItems : [];
+      gearBar.hidden = items.length === 0;
+      const nextSig = items.map(it => `${it.id}:${it.icon}`).join('|');
+      if (gearBar.dataset.sig !== nextSig) {
+        gearBar.dataset.sig = nextSig;
+        gearBar.innerHTML = items.map(it => `<span class="slot-gear-chip" style="border-color:${it.color || '#C79A24'}" title="${it.name}: ${it.shortEffect || 'Upgrade'}">${it.icon || '⚙'}</span>`).join('');
+      }
+    }
+
+    const kitStrip = cardEl.querySelector('[data-role="kit-strip"]');
+    if (kitStrip && Array.isArray(entity.kit)) {
+      const nextKitSig = entity.kit.join('|');
+      if (kitStrip.dataset.sig !== nextKitSig) {
+        kitStrip.dataset.sig = nextKitSig;
+        kitStrip.innerHTML = entity.kit
+          .map(id => CE.KIT_SLOTS[id])
+          .filter(Boolean)
+          .map(sl => `
+            <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
+              <span class="sk-ico">${sl.icon}</span>
+              <span class="sk-lbl">${sl.name.split(' ')[0]}</span>
+            </span>
+          `).join('');
+      }
+    }
 
     cardEl.classList.toggle('is-fainted', hp <= 0);
     cardEl.classList.toggle('is-poisoned', psn > 0);

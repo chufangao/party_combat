@@ -54,6 +54,18 @@
     tengu:       'assets/art/tengu.jpg',
     paladin:     'assets/art/paladin.jpg',
     witch:       'assets/art/witch.jpg',
+    item_ramen:  'assets/art/item_ramen.jpg',
+    item_vial:   'assets/art/item_vial.jpg',
+    item_shield: 'assets/art/item_shield.jpg',
+    item_scroll: 'assets/art/item_scroll.jpg',
+    item_chili:  'assets/art/item_chili.jpg',
+    item_teacup: 'assets/art/item_teacup.jpg',
+    item_thorns: 'assets/art/item_thorns.jpg',
+    item_dice:   'assets/art/item_dice.jpg',
+    item_fan:    'assets/art/item_fan.jpg',
+    item_mirror: 'assets/art/item_mirror.jpg',
+    item_katana: 'assets/art/item_katana.jpg',
+    item_crown:  'assets/art/item_crown.jpg',
   };
 
   function artUrlFor(artKey, fullArt = false) {
@@ -68,11 +80,11 @@
   }
 
   /**
-   * Renders hand-painted woodblock illustration HTML with subtle print-plate tint.
+   * Renders hand-drawn comedic anime illustration HTML with subtle print-plate tint.
    */
   function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);
-    const alt = `${artKey} woodblock illustration`;
+    const alt = `${artKey} anime illustration`;
     const plateCls = plate && plate !== 'std' ? `plate-${plate}` : '';
 
     if (!fullArt) {
@@ -123,7 +135,7 @@
         <circle cx="28" cy="308" r="3.5"/><circle cx="212" cy="308" r="3.5"/>
       </g>
       <text x="120" y="64" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="14" letter-spacing="3" fill="#F0D488" font-weight="600">POCKET ARENA</text>
-      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">FIRST EDITION • 156</text>
+      <text x="120" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.2" fill="#E0BC68" opacity="0.85">ANIME EDITION • 168</text>
     </svg>`;
   }
 

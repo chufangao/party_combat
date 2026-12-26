@@ -30,37 +30,37 @@
 
   // Preserved original 26 cards (IDs c_001..c_026 keep existing saves compatible!)
   const CORE_26 = [
-    { id: 'c_001', name: 'Risen Zombie',          artKey: 'zombie',    rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 88,  atk: 30, def: 6,  spd: 6  }, moves: ['Quick Strike', 'Plague Flask'],   abilityId: 'venom_fang',    flavor: 'Staggers from the mossy crypt with ink-stained claws and relentless hunger.' },
-    { id: 'c_002', name: 'Wandering Squire',      artKey: 'human',     rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 96,  atk: 31, def: 8,  spd: 9  }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'battle_fury',   flavor: 'Carries a notched broadsword and a folded map smudged with cedar rain.' },
-    { id: 'c_003', name: 'Iron Shieldbearer',     artKey: 'tanker',    rarityTier: 1, affinity: 'colossal', plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 112, atk: 27, def: 11, spd: 5  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Holds the stone bridge alone until the lantern bell rings at dusk.' },
-    { id: 'c_004', name: 'Apprentice Mage',       artKey: 'wizard',    rarityTier: 1, affinity: 'arcane',   plate: 'std',      packTags: ['iron'],           stats: { hp: 86,  atk: 33, def: 7,  spd: 8  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Sketches indigo sigils in rice-paper margins between candle flickers.' },
-    { id: 'c_005', name: 'Plague Alchemist',      artKey: 'poisoner',  rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 90,  atk: 30, def: 7,  spd: 8  }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'Bottles pine-resin toxins beside dried belladonna in lacquered vials.' },
-    { id: 'c_006', name: 'Fleet Scout',           artKey: 'speedster', rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 84,  atk: 31, def: 6,  spd: 13 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'windstep',      flavor: 'Crosses three terraced ridges before the morning mist lifts from the river.' },
+    { id: 'c_001', name: 'Risen Zombie',          artKey: 'zombie',    rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 88,  atk: 30, def: 6,  spd: 6  }, moves: ['Quick Strike', 'Plague Flask'],   abilityId: 'venom_fang',    flavor: 'Shuffles out of the crypt half-asleep, still munching a midnight onigiri.' },
+    { id: 'c_002', name: 'Wandering Squire',      artKey: 'human',     rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 96,  atk: 31, def: 8,  spd: 9  }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'battle_fury',   flavor: 'Holding her map upside-down with 200% confidence and zero sense of direction.' },
+    { id: 'c_003', name: 'Iron Shieldbearer',     artKey: 'tanker',    rarityTier: 1, affinity: 'colossal', plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 112, atk: 27, def: 11, spd: 5  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Tiny smug fortress gremlin peeking over a door-sized shield: “Nice try, pal.”' },
+    { id: 'c_004', name: 'Apprentice Mage',       artKey: 'wizard',    rarityTier: 1, affinity: 'arcane',   plate: 'std',      packTags: ['iron'],           stats: { hp: 86,  atk: 33, def: 7,  spd: 8  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Panics whenever her spellbook floats away—which is roughly every four minutes.' },
+    { id: 'c_005', name: 'Plague Alchemist',      artKey: 'poisoner',  rarityTier: 1, affinity: 'venom',    plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 90,  atk: 30, def: 7,  spd: 8  }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'Giggles like a raccoon while shaking mysterious bubbling green jars.' },
+    { id: 'c_006', name: 'Fleet Scout',           artKey: 'speedster', rarityTier: 1, affinity: 'martial',  plate: 'std',      packTags: ['iron', 'crown'],  stats: { hp: 84,  atk: 31, def: 6,  spd: 13 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'windstep',      flavor: 'Late for morning roll-call again—scroll in mouth, scarf at Mach 3.' },
 
-    { id: 'c_007', name: 'Vanguard Fighter',      artKey: 'fighter',   rarityTier: 2, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 102, atk: 35, def: 9,  spd: 9  }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'Bears a vermilion pennant scarred by a hundred courtyard duels.' },
-    { id: 'c_008', name: 'Arcane Scholar',        artKey: 'wizard',    rarityTier: 2, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 94,  atk: 36, def: 8,  spd: 9  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Reads constellations reflected in brass astrolabes above the archive roofs.' },
-    { id: 'c_009', name: 'Bastion Tanker',        artKey: 'tanker',    rarityTier: 2, affinity: 'colossal', plate: 'sepia',    packTags: ['iron', 'crown'],  stats: { hp: 120, atk: 30, def: 13, spd: 6  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Every dent in his lamellar pauldrons marks a storm weathered unbroken.' },
-    { id: 'c_010', name: 'Venom Stalker',         artKey: 'poisoner',  rarityTier: 2, affinity: 'venom',    plate: 'jade',     packTags: ['iron', 'abyss'],  stats: { hp: 98,  atk: 33, def: 8,  spd: 10 }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'A quiet breath through jade bamboo settles quarrels before blades clear leather.' },
-    { id: 'c_011', name: 'Gale Speedster',        artKey: 'speedster', rarityTier: 2, affinity: 'martial',  plate: 'benizuri', packTags: ['iron', 'crown'],  stats: { hp: 92,  atk: 34, def: 7,  spd: 14 }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'windstep',      flavor: 'Strikes between thunderclaps, leaving only swirling maple leaves behind.' },
-    { id: 'c_012', name: 'Mirror Trickster',      artKey: 'trickster', rarityTier: 2, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 96,  atk: 33, def: 9,  spd: 11 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'mirror_mask',   flavor: 'Wears a painted fox mask whose grin never matches the duelists’ reflection.' },
+    { id: 'c_007', name: 'Vanguard Fighter',      artKey: 'fighter',   rarityTier: 2, affinity: 'martial',  plate: 'std',      packTags: ['iron'],           stats: { hp: 102, atk: 35, def: 9,  spd: 9  }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'Solves 99% of tactical puzzles by yelling louder and waving her flag.' },
+    { id: 'c_008', name: 'Arcane Scholar',        artKey: 'wizard',    rarityTier: 2, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 94,  atk: 36, def: 8,  spd: 9  }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Pulls dramatic all-nighters studying constellations and forgetting her shoes.' },
+    { id: 'c_009', name: 'Bastion Tanker',        artKey: 'tanker',    rarityTier: 2, affinity: 'colossal', plate: 'sepia',    packTags: ['iron', 'crown'],  stats: { hp: 120, atk: 30, def: 13, spd: 6  }, moves: ['Shield Bash', 'Siphon Strike'],   abilityId: 'iron_guard',    flavor: 'Flashes peace signs from behind three tons of riveted oak and brass.' },
+    { id: 'c_010', name: 'Venom Stalker',         artKey: 'poisoner',  rarityTier: 2, affinity: 'venom',    plate: 'jade',     packTags: ['iron', 'abyss'],  stats: { hp: 98,  atk: 33, def: 8,  spd: 10 }, moves: ['Venom Dart', 'Plague Flask'],     abilityId: 'venom_fang',    flavor: 'Insists the neon-green foam is “just extra-spicy matcha tea.”' },
+    { id: 'c_011', name: 'Gale Speedster',        artKey: 'speedster', rarityTier: 2, affinity: 'martial',  plate: 'benizuri', packTags: ['iron', 'crown'],  stats: { hp: 92,  atk: 34, def: 7,  spd: 14 }, moves: ['Quick Strike', 'Heavy Cleave'],   abilityId: 'windstep',      flavor: 'Steals your maple leaves and your turn order before you blink.' },
+    { id: 'c_012', name: 'Mirror Trickster',      artKey: 'trickster', rarityTier: 2, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 96,  atk: 33, def: 9,  spd: 11 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'mirror_mask',   flavor: 'Smugly hides three extra aces behind her crooked fox mask.' },
 
-    { id: 'c_013', name: 'Berserker Champion',    artKey: 'fighter',   rarityTier: 3, affinity: 'martial',  plate: 'benizuri', packTags: ['iron'],           stats: { hp: 108, atk: 39, def: 10, spd: 10 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'The hotter the battle flares, the steadier his stance upon the scorched tatami.' },
-    { id: 'c_014', name: 'Archmage Luminary',     artKey: 'wizard',    rarityTier: 3, affinity: 'arcane',   plate: 'twilight', packTags: ['iron', 'abyss'],  stats: { hp: 102, atk: 40, def: 9,  spd: 10 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Folds starlight through paper prisms to mend allies and shatter iron.' },
-    { id: 'c_015', name: 'Phantom Trickster',     artKey: 'trickster', rarityTier: 3, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 104, atk: 36, def: 10, spd: 12 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'counter_ward',  flavor: 'Steals your finest technique with a bow before turning the blade against you.' },
-    { id: 'c_016', name: 'Seraphic Angel',        artKey: 'angel',     rarityTier: 3, affinity: 'radiant',  plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 36, def: 11, spd: 10 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'mend',          flavor: 'Gold-leaf wings hush the storm over the white shrine as morning breaks.' },
-    { id: 'c_017', name: 'Abyssal Demon',         artKey: 'demon',     rarityTier: 3, affinity: 'infernal', plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 39, def: 9,  spd: 10 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'battle_fury',   flavor: 'Carved from lacquered basalt and hearth-ember, laughing into the ash wind.' },
+    { id: 'c_013', name: 'Berserker Champion',    artKey: 'fighter',   rarityTier: 3, affinity: 'martial',  plate: 'benizuri', packTags: ['iron'],           stats: { hp: 108, atk: 39, def: 10, spd: 10 }, moves: ['Quick Strike', 'Reckless Rush'],  abilityId: 'battle_fury',   flavor: 'Nose bandage freshly taped, spirit gauge permanently stuck at 1000%.' },
+    { id: 'c_014', name: 'Archmage Luminary',     artKey: 'wizard',    rarityTier: 3, affinity: 'arcane',   plate: 'twilight', packTags: ['iron', 'abyss'],  stats: { hp: 102, atk: 40, def: 9,  spd: 10 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mend',          flavor: 'Finally kept her hat straight—for about six whole seconds.' },
+    { id: 'c_015', name: 'Phantom Trickster',     artKey: 'trickster', rarityTier: 3, affinity: 'arcane',   plate: 'aizuri',   packTags: ['iron', 'abyss'],  stats: { hp: 104, atk: 36, def: 10, spd: 12 }, moves: ['Arcane Bolt', 'Heavy Cleave'],    abilityId: 'counter_ward',  flavor: 'Turns serious duels into lantern-bridge comedy routines.' },
+    { id: 'c_016', name: 'Seraphic Angel',        artKey: 'angel',     rarityTier: 3, affinity: 'radiant',  plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 36, def: 11, spd: 10 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'mend',          flavor: 'Lopsided halo, spotless enthusiasm, feathers clogging the shrine roof.' },
+    { id: 'c_017', name: 'Abyssal Demon',         artKey: 'demon',     rarityTier: 3, affinity: 'infernal', plate: 'std',      packTags: ['abyss'],          stats: { hp: 106, atk: 39, def: 9,  spd: 10 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'battle_fury',   flavor: '“Fufufu! Behold my sealed left eye—actually wait, I blinked into smoke.”' },
 
-    { id: 'c_018', name: 'Colossus Titan EX',     artKey: 'titan',     rarityTier: 4, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 124, atk: 37, def: 13, spd: 7  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'When it kneels to drink from the caldera, the valley forgets how to echo.' },
-    { id: 'c_019', name: 'Elder Wyrm EX',         artKey: 'dragon',    rarityTier: 4, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 112, atk: 41, def: 10, spd: 11 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: 'Coils around cedar peaks like painted mist, exhaling jade lightning.' },
-    { id: 'c_020', name: 'Radiant Archangel EX',  artKey: 'angel',     rarityTier: 4, affinity: 'radiant',  plate: 'sepia',    packTags: ['abyss'],          stats: { hp: 116, atk: 38, def: 12, spd: 11 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'divine_aegis',  flavor: 'Holds an unblinking brass halo forged from a thousand vows of dawn.' },
-    { id: 'c_021', name: 'Hellfire Overlord EX',  artKey: 'demon',     rarityTier: 4, affinity: 'infernal', plate: 'benizuri', packTags: ['abyss'],          stats: { hp: 114, atk: 42, def: 10, spd: 11 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'eclipse_drain', flavor: 'Every step splits slate tiles into glowing cinnabar calligraphy.' },
+    { id: 'c_018', name: 'Colossus Titan EX',     artKey: 'titan',     rarityTier: 4, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 124, atk: 37, def: 13, spd: 7  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'Could flatten a mountain, chooses instead to go cross-eyed at a tiny sparrow.' },
+    { id: 'c_019', name: 'Elder Wyrm EX',         artKey: 'dragon',    rarityTier: 4, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 112, atk: 41, def: 10, spd: 11 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: 'Coils over misty peaks strictly to hog the shiniest orb for herself.' },
+    { id: 'c_020', name: 'Radiant Archangel EX',  artKey: 'angel',     rarityTier: 4, affinity: 'radiant',  plate: 'sepia',    packTags: ['abyss'],          stats: { hp: 116, atk: 38, def: 12, spd: 11 }, moves: ['Radiant Spark', 'Holy Lance'],    abilityId: 'divine_aegis',  flavor: 'Practiced her heroic sky entrance all week and still tripped on a cloud.' },
+    { id: 'c_021', name: 'Hellfire Overlord EX',  artKey: 'demon',     rarityTier: 4, affinity: 'infernal', plate: 'benizuri', packTags: ['abyss'],          stats: { hp: 114, atk: 42, def: 10, spd: 11 }, moves: ['Ember Claw', 'Hellfire Slam'],    abilityId: 'eclipse_drain', flavor: 'Maximum dramatic cape billow powered by pure chuunibyou conviction.' },
 
-    { id: 'c_022', name: 'Sovereign Dragon ★',    artKey: 'dragon',    rarityTier: 5, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 118, atk: 43, def: 11, spd: 12 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: 'Captured in a single master woodblock pulling ink straight from the monsoon clouds.' },
-    { id: 'c_023', name: 'Worldbreaker Titan ★',  artKey: 'titan',     rarityTier: 5, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 130, atk: 40, def: 14, spd: 8  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'Old maps end abruptly where its bronze footsteps sank into the sea.' },
-    { id: 'c_024', name: 'Astral Trickster ★',    artKey: 'trickster', rarityTier: 5, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 114, atk: 40, def: 11, spd: 14 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mirror_mask',   flavor: 'Dances along paper lanterns hanging between two moons, borrowing every legend.' },
+    { id: 'c_022', name: 'Sovereign Dragon ★',    artKey: 'dragon',    rarityTier: 5, affinity: 'draconic', plate: 'std',      packTags: ['crown'],          stats: { hp: 118, atk: 43, def: 11, spd: 12 }, moves: ['Jade Fang', 'Draco Tempest'],     abilityId: 'dragon_breath', flavor: '“My orb! No touching! Unless you brought spicy ramen.”' },
+    { id: 'c_023', name: 'Worldbreaker Titan ★',  artKey: 'titan',     rarityTier: 5, affinity: 'colossal', plate: 'std',      packTags: ['crown'],          stats: { hp: 130, atk: 40, def: 14, spd: 8  }, moves: ['Stone Fist', 'Titan Crash'],      abilityId: 'titan_shell',   flavor: 'Towering mountain goddess flashing a cheerful two-story peace sign.' },
+    { id: 'c_024', name: 'Astral Trickster ★',    artKey: 'trickster', rarityTier: 5, affinity: 'arcane',   plate: 'std',      packTags: ['iron', 'abyss'],  stats: { hp: 114, atk: 40, def: 11, spd: 14 }, moves: ['Arcane Bolt', 'Starfall Blast'],  abilityId: 'mirror_mask',   flavor: 'Definitely did NOT swap your good dice while jumping that lantern bridge.' },
 
-    { id: 'c_025', name: 'Ascendant Demigod',     artKey: 'demigod',   rarityTier: 6, affinity: 'radiant',  plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 124, atk: 43, def: 13, spd: 13 }, moves: ['Radiant Spark', 'Crown Judgment'],abilityId: 'divine_aegis',  flavor: 'Struck in liquid gold leaf over ivory washi — the summit of the pocket pantheon.' },
-    { id: 'c_026', name: 'Eclipse Sovereign',     artKey: 'eclipse',   rarityTier: 6, affinity: 'infernal', plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 122, atk: 45, def: 12, spd: 13 }, moves: ['Ember Claw', 'Eclipse Ruin'],     abilityId: 'eclipse_drain', flavor: 'Where the gilded sun yields to vermilion shadow, the sovereign rolls all sixes.' },
+    { id: 'c_025', name: 'Ascendant Demigod',     artKey: 'demigod',   rarityTier: 6, affinity: 'radiant',  plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 124, atk: 43, def: 13, spd: 13 }, moves: ['Radiant Spark', 'Crown Judgment'],abilityId: 'divine_aegis',  flavor: 'Supreme goddess of pocket chaos — literally rains golden d6s from heaven.' },
+    { id: 'c_026', name: 'Eclipse Sovereign',     artKey: 'eclipse',   rarityTier: 6, affinity: 'infernal', plate: 'std',      packTags: ['crown', 'abyss'], stats: { hp: 122, atk: 45, def: 12, spd: 13 }, moves: ['Ember Claw', 'Eclipse Ruin'],     abilityId: 'eclipse_drain', flavor: '“Behold, mortals: double sixes! Yes, I totally rolled them fair.”' },
   ];
 
   // Compact tuple specs for the 130 expansion plates (c_027..c_156)
@@ -305,6 +305,7 @@
     const built = sig || _buildCardArchetypeAndKit(base, idx);
     return {
       ...base,
+      cardType: 'fighter',
       setNum: `${String(idx + 1).padStart(3, '0')}/156`,
       archetype: built.archetype,
       kit: built.kit,
@@ -326,24 +327,157 @@
     }),
   ];
 
-  const CARD_BY_ID = Object.fromEntries(CARD_CATALOG.map(c => [c.id, c]));
+  // ---------- 12 Collectible Item / Upgrade Cards (UPG 01/12 – 12/12) ----------
+  const ITEM_CATALOG = [
+    {
+      id: 'i_001', setNum: 'UPG 01/12', cardType: 'item', icon: '🍜',
+      name: 'Spicy Battle Ramen', artKey: 'item_ramen', rarityTier: 1, affinity: 'martial', archetype: 'tempo', cost: 1,
+      plate: 'std', packTags: ['iron', 'crown'],
+      upgrade: { atk: 10, hp: 16 },
+      shortEffect: '+10 ATK · +16 HP',
+      flavor: 'Extra chili oil, two eggs, and +300% shonen protagonist shouting volume.',
+    },
+    {
+      id: 'i_002', setNum: 'UPG 02/12', cardType: 'item', icon: '🧪',
+      name: 'Gremlin Slime Flask', artKey: 'item_vial', rarityTier: 1, affinity: 'venom', archetype: 'venom', cost: 1,
+      plate: 'std', packTags: ['iron', 'abyss'],
+      upgrade: { atk: 6, hp: 10, grantSlotId: 'trg_toxic_aura' },
+      shortEffect: '+6 ATK · +10 HP · +Toxic Aura',
+      flavor: 'Do NOT lick the winking skull cork. Yes, she already licked it.',
+    },
+    {
+      id: 'i_003', setNum: 'UPG 03/12', cardType: 'item', icon: '🛡️',
+      name: 'Padded Kotatsu Shield', artKey: 'item_shield', rarityTier: 1, affinity: 'colossal', archetype: 'bastion', cost: 1,
+      plate: 'std', packTags: ['iron', 'crown'],
+      upgrade: { shield: 24, def: 4, grantSlotId: 'trg_barricade' },
+      shortEffect: '+24 ⛨ · +4 DEF · +Barricade',
+      flavor: 'Too cozy to leave, too iron-plated for bosses to flip over.',
+    },
+    {
+      id: 'i_004', setNum: 'UPG 04/12', cardType: 'item', icon: '📜',
+      name: 'Overclocked Cram Scroll', artKey: 'item_scroll', rarityTier: 1, affinity: 'arcane', archetype: 'storm', cost: 1,
+      plate: 'std', packTags: ['iron', 'abyss'],
+      upgrade: { atk: 8, draw: 1, grantSlotId: 'trg_storm_zap' },
+      shortEffect: '+8 ATK · Draw +1 · +Storm Zap',
+      flavor: 'Three semesters of lightning magic scribbled inside one panicked margin.',
+    },
+    {
+      id: 'i_005', setNum: 'UPG 05/12', cardType: 'item', icon: '🥟',
+      name: 'Supernova Chili Bun', artKey: 'item_chili', rarityTier: 2, affinity: 'infernal', archetype: 'inferno', cost: 1,
+      plate: 'std', packTags: ['abyss'],
+      upgrade: { atk: 10, grantSlotId: 'trg_wildfire' },
+      shortEffect: '+10 ATK · +Wildfire',
+      flavor: 'One bite gives your breath its own dramatic anime fireball cutscene.',
+    },
+    {
+      id: 'i_006', setNum: 'UPG 06/12', cardType: 'item', icon: '🍵',
+      name: 'Immortal Matcha Mug', artKey: 'item_teacup', rarityTier: 2, affinity: 'radiant', archetype: 'eclipse', cost: 1,
+      plate: 'std', packTags: ['abyss', 'crown'],
+      upgrade: { hp: 22, heal: 18, grantSlotId: 'trg_overheal' },
+      shortEffect: '+22 HP · Heal 18 · +Drain',
+      flavor: 'Served piping hot at 3 AM between questionable dungeon choices.',
+    },
+    {
+      id: 'i_007', setNum: 'UPG 07/12', cardType: 'item', icon: '🦔',
+      name: 'Spiky Sea-Urchin Cape', artKey: 'item_thorns', rarityTier: 2, affinity: 'colossal', archetype: 'bastion', cost: 1,
+      plate: 'std', packTags: ['crown'],
+      upgrade: { shield: 20, def: 3, grantSlotId: 'trg_thorns' },
+      shortEffect: '+20 ⛨ · +3 DEF · +Iron Thorns',
+      flavor: 'Guaranteed zero hugs and maximum reflected regret.',
+    },
+    {
+      id: 'i_008', setNum: 'UPG 08/12', cardType: 'item', icon: '🎲',
+      name: 'Loaded Bento Dice', artKey: 'item_dice', rarityTier: 3, affinity: 'martial', archetype: 'tempo', cost: 1,
+      plate: 'std', packTags: ['iron', 'crown'],
+      upgrade: { atk: 8, spd: 3, grantSlotId: 'trg_loaded_dice' },
+      shortEffect: '+8 ATK · +3 SPD · +Loaded Dice',
+      flavor: 'Hidden politely beneath the pickled plum. Totally regulation-legal, probably.',
+    },
+    {
+      id: 'i_009', setNum: 'UPG 09/12', cardType: 'item', icon: '🪭',
+      name: 'Turbo Tengu Fan', artKey: 'item_fan', rarityTier: 3, affinity: 'draconic', archetype: 'tempo', cost: 1,
+      plate: 'std', packTags: ['iron', 'crown'],
+      upgrade: { atk: 6, spd: 5, grantSlotId: 'trg_windstep' },
+      shortEffect: '+6 ATK · +5 SPD · +Windstep',
+      flavor: 'One lazy flick launches rival hats and entire turn orders into orbit.',
+    },
+    {
+      id: 'i_010', setNum: 'UPG 10/12', cardType: 'item', icon: '🪞',
+      name: 'Kitsune Selfie Mirror', artKey: 'item_mirror', rarityTier: 3, affinity: 'arcane', archetype: 'storm', cost: 1,
+      plate: 'std', packTags: ['iron', 'abyss'],
+      upgrade: { atk: 10, hp: 14, grantSlotId: 'trg_counter' },
+      shortEffect: '+10 ATK · +14 HP · +Counter Ward',
+      flavor: 'Bounces back bad spells, bad vibes, and unflattering battle angles.',
+    },
+    {
+      id: 'i_011', setNum: 'UPG 11/12', cardType: 'item', icon: '🗡️',
+      name: 'Rubber-Duck Katana EX', artKey: 'item_katana', rarityTier: 4, affinity: 'infernal', archetype: 'inferno', cost: 2,
+      plate: 'std', packTags: ['iron', 'abyss'],
+      upgrade: { atk: 18, hp: 20, grantSlotId: 'trg_fury' },
+      shortEffect: '+18 ATK · +20 HP · +Berserk Fury',
+      flavor: 'Forged in volcanic steel. The squeaky duck charm gives +100 morale.',
+    },
+    {
+      id: 'i_012', setNum: 'UPG 12/12', cardType: 'item', icon: '👑',
+      name: 'Cardboard Sovereign Crown ★', artKey: 'item_crown', rarityTier: 5, affinity: 'radiant', archetype: 'eclipse', cost: 2,
+      plate: 'std', packTags: ['crown', 'abyss'],
+      upgrade: { atk: 16, hp: 28, shield: 20, grantSlotId: 'ult_crit_blender' },
+      shortEffect: '+16 ATK · +28 HP · +20 ⛨ · +ULT',
+      flavor: 'Taped together with gold duct tape and unstoppable protagonist energy.',
+    },
+  ];
 
-  function getScaledStats(card, flair = 0) {
+  const ITEM_BY_ID = Object.fromEntries(ITEM_CATALOG.map(it => [it.id, it]));
+  const ALL_CARDS = [...CARD_CATALOG, ...ITEM_CATALOG];
+  const CARD_BY_ID = Object.fromEntries(ALL_CARDS.map(c => [c.id, c]));
+
+  function getScaledStats(card, flair = 0, equippedItem = null) {
+    if (!card) return { hp: 0, atk: 0, def: 0, spd: 0 };
+    if (card.cardType === 'item') {
+      const up = card.upgrade || {};
+      return {
+        hp: Math.round(up.hp || 0),
+        atk: Math.round(up.atk || 0),
+        def: Math.round(up.def || 0),
+        spd: Math.round(up.spd || 0),
+      };
+    }
     const rMult = RARITIES[card.rarityTier].mult;
     const fMult = 1 + Math.min(3, flair || 0) * 0.04;
     const m = rMult * fMult;
     const s = card.stats;
-    return {
+    const out = {
       hp:  Math.round(s.hp  * m),
       atk: Math.round(s.atk * m),
       def: Math.round(s.def * m),
       spd: Math.round(s.spd * m),
     };
+    if (equippedItem && equippedItem.upgrade) {
+      const up = equippedItem.upgrade;
+      out.hp += Math.round(up.hp || 0);
+      out.atk += Math.round(up.atk || 0);
+      out.def += Math.round(up.def || 0);
+      out.spd += Math.round(up.spd || 0);
+      if (up.grantSlotId && (card.kit || []).length >= 4) {
+        out.atk += 8;
+        out.hp += 12;
+      }
+    }
+    return out;
   }
 
-  function computeCardPower(card, flair = 0) {
-    const s = getScaledStats(card, flair);
-    const kit = card.kit || [];
+  function computeCardPower(card, flair = 0, equippedItem = null) {
+    if (!card) return 0;
+    if (card.cardType === 'item') {
+      const up = card.upgrade || {};
+      const slBonus = up.grantSlotId ? ((CE.KIT_SLOTS[up.grantSlotId] && CE.KIT_SLOTS[up.grantSlotId].kind === 'ULT') ? 36 : 22) : 0;
+      return Math.round((up.hp || 0) * 0.9 + (up.atk || 0) * 2.5 + (up.def || 0) * 2.1 + (up.spd || 0) * 1.4 + (up.shield || 0) * 1.1 + (up.heal || 0) * 0.8 + (up.draw || 0) * 18 + slBonus);
+    }
+    const s = getScaledStats(card, flair, equippedItem);
+    const kit = (card.kit || []).slice();
+    if (equippedItem && equippedItem.upgrade && equippedItem.upgrade.grantSlotId && kit.length < 4 && !kit.includes(equippedItem.upgrade.grantSlotId)) {
+      kit.push(equippedItem.upgrade.grantSlotId);
+    }
     const slotValue = kit.reduce((sum, id) => {
       const sl = CE.KIT_SLOTS[id];
       if (!sl) return sum;
@@ -355,9 +489,9 @@
     return Math.round(s.hp * 0.9 + s.atk * 2.5 + s.def * 2.1 + s.spd * 1.4 + slotValue);
   }
 
-  function cardToEntity(card, flair = 0) {
-    const s = getScaledStats(card, flair);
-    return new CE.Entity({
+  function cardToEntity(card, flair = 0, equippedItem = null) {
+    const s = getScaledStats(card, flair, null);
+    const ent = new CE.Entity({
       name: card.name,
       cardId: card.id,
       rarityTier: card.rarityTier,
@@ -368,25 +502,29 @@
       hp: s.hp, atk: s.atk, def: s.def, spd: s.spd,
       kit: (card.kit || ['atk_strike', 'play_war_cry']).slice(),
     });
+    if (equippedItem && equippedItem.cardType === 'item' && CE.applyItemUpgrade) {
+      CE.applyItemUpgrade(ent, equippedItem);
+    }
+    return ent;
   }
 
   // ---------- 3 Booster Packs ----------
   const PACK_TYPES = [
     {
-      id: 'iron', name: 'Iron & Arcana', subtitle: 'Edition I • Steel, Shadow & Spirits',
-      description: 'Samurai, Shinobi, Wizards, Tricksters & Starbound Demigod 👑.',
+      id: 'iron', name: 'Iron & Arcana', subtitle: 'Edition I • Goofy Blades, Mages & Gear',
+      description: 'Clumsy Wizards, Deadpan Samurai, Fox Tricksters & Battle Ramen gear!',
       featuredCardId: 'c_024',
       palette: { bg: '#203F36', accent: '#D5B15B', trim: '#E8DEC7', ink: '#FBF9F4' },
     },
     {
-      id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Edition II • Dawn, Flame & Oni',
-      description: 'Angels, Valkyries, Phoenix, Oni Lords & Eclipse Sovereign 👑.',
+      id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Edition II • Idols, Demons & Oni',
+      description: 'Clumsy Angels, Chuuni Demons, Sneezing Phoenixes & Eclipse Empress 👑!',
       featuredCardId: 'c_020',
       palette: { bg: '#5B1E28', accent: '#E0BA62', trim: '#F4E9D6', ink: '#FBF9F4' },
     },
     {
-      id: 'crown', name: 'Primordial Crown', subtitle: 'Edition III • Dragons, Titans & Sea',
-      description: 'Dragons, Sea Serpents, Golems, Titans & Ascendant Demigod 👑.',
+      id: 'crown', name: 'Primordial Crown', subtitle: 'Edition III • Dragons, Titans & Dice',
+      description: 'Smug Dragon Girls, Mountain Maidens, Loaded Dice & Crown Goddess 👑!',
       featuredCardId: 'c_025',
       palette: { bg: '#1F2329', accent: '#E4BA4E', trim: '#F5E8C3', ink: '#FBF9F4' },
     },
@@ -417,6 +555,15 @@
     return _pickWeightedDie(pool, weights);
   }
 
+  function _pickItemCard(packId) {
+    const weights = ITEM_CATALOG.map(it => {
+      const packBonus = it.packTags.includes(packId) ? 2 : 1;
+      const tierWeight = Math.max(2, 16 - it.rarityTier * 3);
+      return tierWeight * packBonus;
+    });
+    return _pickWeightedDie(ITEM_CATALOG, weights);
+  }
+
   function _rollSlotTier(slotNum, nextEx, nextStar) {
     const d = CE.rollDie(100);
     if (slotNum <= 2) return d <= 65 ? 1 : 2;
@@ -441,13 +588,16 @@
         _pickCardOfTier(4, packId),
         _pickCardOfTier(4, packId),
         _pickCardOfTier(5, packId),
-        _pickCardOfTier(5, packId),
+        _pickItemCard(packId),
         _pickCardOfTier(CE.rollDie(6) >= 4 ? 6 : 5, packId),
       ];
       return { cards, isGodPack: true, godRoll, newPityEx: 0, newPityStar: 0 };
     }
 
-    const slots = [1, 2, 3, 4, 5].map(n => _pickCardOfTier(_rollSlotTier(n, nextEx, nextStar), packId));
+    const slots = [1, 2, 3, 4, 5].map(n => {
+      if (n === 4 && CE.rollDie(6) >= 5) return _pickItemCard(packId);
+      return _pickCardOfTier(_rollSlotTier(n, nextEx, nextStar), packId);
+    });
     const hitEx = slots.some(c => c.rarityTier >= 4);
     const hitStar = slots.some(c => c.rarityTier >= 5);
 
@@ -488,43 +638,43 @@
     {
       id: 'st_1', num: 1, title: 'Courtyard Apprentice', subtitle: '10-Card Tempo Duel',
       archetype: 'tempo', deckLabel: 'Apprentice Tempo', aiLevel: 1,
-      enemyDeckIds: ['c_002', 'c_006', 'c_027', 'c_028', 'c_036', 'c_040', 'c_044', 'c_046', 'c_001', 'c_004'],
+      enemyDeckIds: ['c_002', 'c_006', 'c_027', 'c_028', 'c_036', 'c_040', 'c_044', 'c_046', 'c_001', 'i_001'],
       rewardDust: 80, rewardPacks: 1,
     },
     {
       id: 'st_2', num: 2, title: 'Plague Alchemist', subtitle: '10-Card Venom Catalyst',
       archetype: 'venom', deckLabel: 'Venom Catalyst', aiLevel: 1,
-      enemyDeckIds: ['c_001', 'c_005', 'c_010', 'c_031', 'c_032', 'c_039', 'c_043', 'c_047', 'c_064', 'c_074'],
+      enemyDeckIds: ['c_001', 'c_005', 'c_010', 'c_031', 'c_032', 'c_039', 'c_043', 'c_047', 'i_002', 'i_001'],
       rewardDust: 110, rewardPacks: 1,
     },
     {
       id: 'st_3', num: 3, title: 'Iron Bridge Warden', subtitle: '10-Card Fortress Slam',
       archetype: 'bastion', deckLabel: 'Fortress Barricade', aiLevel: 2,
-      enemyDeckIds: ['c_003', 'c_009', 'c_033', 'c_041', 'c_052', 'c_062', 'c_076', 'c_086', 'c_090', 'c_008'],
+      enemyDeckIds: ['c_003', 'c_009', 'c_033', 'c_041', 'c_052', 'c_062', 'c_076', 'c_086', 'i_003', 'i_007'],
       rewardDust: 150, rewardPacks: 1,
     },
     {
       id: 'st_4', num: 4, title: 'Lantern Stormcaller', subtitle: '10-Card Arcane Storm',
       archetype: 'storm', deckLabel: 'Storm Draw Engine', aiLevel: 2,
-      enemyDeckIds: ['c_004', 'c_008', 'c_012', 'c_014', 'c_015', 'c_081', 'c_087', 'c_091', 'c_117', 'c_032'],
+      enemyDeckIds: ['c_004', 'c_008', 'c_012', 'c_014', 'c_015', 'c_081', 'c_087', 'c_091', 'i_004', 'i_010'],
       rewardDust: 200, rewardPacks: 2,
     },
     {
       id: 'st_5', num: 5, title: 'Crimson Warlord', subtitle: '10-Card Burn Detonate',
       archetype: 'inferno', deckLabel: 'Inferno Supernova', aiLevel: 2,
-      enemyDeckIds: _pickDeckIds('inferno', 2, 4, ['c_017', 'c_021', 'c_126']),
+      enemyDeckIds: _pickDeckIds('inferno', 2, 4, ['c_017', 'c_021', 'c_126', 'i_005', 'i_011']),
       rewardDust: 260, rewardPacks: 2,
     },
     {
       id: 'st_6', num: 6, title: 'Eclipse Vanguard', subtitle: '10-Card Immortal Drain',
       archetype: 'eclipse', deckLabel: 'Immortal Drain ★', aiLevel: 3,
-      enemyDeckIds: _pickDeckIds('eclipse', 3, 5, ['c_020', 'c_021', 'c_025']),
+      enemyDeckIds: _pickDeckIds('eclipse', 3, 5, ['c_020', 'c_021', 'c_025', 'i_006', 'i_012']),
       rewardDust: 340, rewardPacks: 2,
     },
     {
       id: 'st_7', num: 7, title: 'Grand Pantheon Master', subtitle: '10-Card 4-Slot Legends',
       archetype: 'tempo', deckLabel: 'Crown Pantheon 👑', aiLevel: 3,
-      enemyDeckIds: ['c_022', 'c_023', 'c_024', 'c_025', 'c_026', 'c_149', 'c_150', 'c_151', 'c_152', 'c_154'],
+      enemyDeckIds: ['c_022', 'c_023', 'c_024', 'c_025', 'c_026', 'c_149', 'c_150', 'c_151', 'i_011', 'i_012'],
       rewardDust: 550, rewardPacks: 3,
     },
   ];
@@ -534,45 +684,52 @@
     {
       id: 'venom_catalyst_duel', title: '999 Poison Catalyst', subtitle: '10-Card Venom Engine (AI L3)',
       archetype: 'venom', deckLabel: '999 Poison Catalyst', aiLevel: 3,
-      enemyDeckIds: _pickDeckIds('venom', 1, 5, ['c_005', 'c_001', 'c_127', 'c_110']),
+      enemyDeckIds: _pickDeckIds('venom', 1, 5, ['c_005', 'c_001', 'c_127', 'i_002', 'i_006']),
     },
     {
       id: 'fortress_slam_clash', title: '200 Shield Barricade', subtitle: '10-Card Fortress Slam (AI L3)',
       archetype: 'bastion', deckLabel: 'Fortress Slam', aiLevel: 3,
-      enemyDeckIds: _pickDeckIds('bastion', 2, 5, ['c_018', 'c_023', 'c_131', 'c_009']),
+      enemyDeckIds: _pickDeckIds('bastion', 2, 5, ['c_018', 'c_023', 'c_131', 'i_003', 'i_007']),
     },
     {
       id: 'infinite_storm_mirror', title: 'Arcane Storm Engine', subtitle: '10-Card Draw Storm (AI L3)',
       archetype: 'storm', deckLabel: 'Infinite Storm', aiLevel: 3,
-      enemyDeckIds: _pickDeckIds('storm', 2, 6, ['c_024', 'c_014', 'c_155', 'c_004']),
+      enemyDeckIds: _pickDeckIds('storm', 2, 6, ['c_024', 'c_014', 'c_155', 'i_004', 'i_010']),
     },
     {
       id: 'crown_pantheon_duel', title: 'Crown 4-Slot Legends', subtitle: '10-Card Pantheon Boss (AI L3)',
       archetype: 'eclipse', deckLabel: 'Crown Legends 👑', aiLevel: 3,
-      enemyDeckIds: ['c_025', 'c_026', 'c_151', 'c_152', 'c_153', 'c_154', 'c_155', 'c_156', 'c_022', 'c_023'],
+      enemyDeckIds: ['c_025', 'c_026', 'c_151', 'c_152', 'c_153', 'c_154', 'c_155', 'c_156', 'i_011', 'i_012'],
     },
   ];
 
-  // 10-card starter deck featuring Poison+Catalyst, Shield+Body Slam, Draw+Storm, Flurry+War Cry & Burn+Combust!
+  // Starter items granted to every collection so players can equip & play upgrades immediately!
+  const STARTER_ITEM_IDS = ['i_001', 'i_002', 'i_003', 'i_004'];
+
+  // 10-card starter deck: 8 combo fighters + 2 ready-to-drag Item/Upgrade cards!
   const STARTER_DECK_IDS = [
     'c_001', 'c_005', // Venom + Catalyst
     'c_003', 'c_033', // Bastion Fortify + Body Slam/Entrench
     'c_004', 'c_032', // Storm Draw + Mana Surge
     'c_002', 'c_006', // Tempo Twin Slash + Flurry/Mark
-    'c_029', 'c_036', // Eclipse Sanctuary + Inferno Combust
+    'i_001', 'i_003', // Spicy Battle Ramen + Padded Kotatsu Shield
   ];
-  const STARTER_CARD_IDS = STARTER_DECK_IDS.slice();
+  const STARTER_CARD_IDS = [...STARTER_DECK_IDS, 'c_029', 'c_036', 'i_002', 'i_004'];
 
   global.CardData = {
     RARITIES,
     AFFINITIES,
     CARD_CATALOG,
+    ITEM_CATALOG,
+    ITEM_BY_ID,
+    ALL_CARDS,
     CARD_BY_ID,
     PACK_TYPES,
     PACK_BY_ID,
     D100_SLOT5_TABLE,
     CAMPAIGN_STAGES,
     CLASSIC_MATCHUPS,
+    STARTER_ITEM_IDS,
     STARTER_CARD_IDS,
     STARTER_DECK_IDS,
     getScaledStats,

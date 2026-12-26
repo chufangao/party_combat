@@ -18,10 +18,11 @@
 
   function defaultState() {
     const col = {};
-    CD.STARTER_DECK_IDS.forEach(id => { col[id] = 1; });
+    CD.STARTER_CARD_IDS.forEach(id => { col[id] = 1; });
     return {
       collection: col,
       flair: {},
+      equippedItems: {},
       deck: CD.STARTER_DECK_IDS.slice(),
       packs: 3,
       stardust: 200,
@@ -62,6 +63,11 @@
         if (!raw) return defaultState();
         const st = { ...defaultState(), ...JSON.parse(raw) };
         st.collection = st.collection || {};
+        st.equippedItems = st.equippedItems || {};
+        // Grant starter items to legacy saves so players can immediately equip & drag upgrades
+        (CD.STARTER_ITEM_IDS || []).forEach(id => {
+          if (!st.collection[id]) st.collection[id] = 1;
+        });
         // Seamlessly migrate legacy 3-card saves into a ready 10-card starter combo deck
         if (!Array.isArray(st.deck) || st.deck.length < 6) {
           CD.STARTER_DECK_IDS.forEach(id => {
@@ -227,11 +233,20 @@
       else if (this.activeTab === 'cards') this.renderCardsView(container);
     }
 
-    // ---------- Unified Cards Screen: Party Strip + Swipeable 156-Card Binder ----------
+    // ---------- Unified Cards Screen: Party Strip + Swipeable 168-Card Binder ----------
+    _getEquippedItem(cardId) {
+      const eqId = this.state.equippedItems && this.state.equippedItems[cardId];
+      if (!eqId) return null;
+      const item = CD.CARD_BY_ID[eqId];
+      return (item && item.cardType === 'item' && (this.state.collection[eqId] || 0) > 0) ? item : null;
+    }
+
     _filteredCards() {
       const s = this.state;
-      return CD.CARD_CATALOG.filter(c => {
+      return CD.ALL_CARDS.filter(c => {
         if (this.binderScope === 'owned' && !(s.collection[c.id] > 0)) return false;
+        if (this.binderScope === 'fighters' && c.cardType === 'item') return false;
+        if (this.binderScope === 'items' && c.cardType !== 'item') return false;
         if (this.binderRarity !== 'all' && String(c.rarityTier) !== this.binderRarity) return false;
         if (this.binderArchetype !== 'all' && c.archetype !== this.binderArchetype) return false;
         return true;
@@ -269,9 +284,11 @@
 
     renderCardsView(container) {
       const s = this.state;
-      const ownedUnique = CD.CARD_CATALOG.filter(c => (s.collection[c.id] || 0) > 0).length;
+      const ownedUnique = CD.ALL_CARDS.filter(c => (s.collection[c.id] || 0) > 0).length;
       const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
-      const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
+      const fighterCount = deckCards.filter(c => c.cardType !== 'item').length;
+      const itemCount = deckCards.filter(c => c.cardType === 'item').length;
+      const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0, this._getEquippedItem(c.id)), 0);
 
       // Compute archetype synergy breakdown (hot at 4+!)
       const archCounts = {};
@@ -304,12 +321,12 @@
           <div class="deck-builder-strip">
             <div class="deck-strip-head">
               <div class="party-meta">
-                <span class="pm-label">DECK ${s.deck.length}/10</span>
+                <span class="pm-label">DECK ${s.deck.length}/10 · ${fighterCount}F/${itemCount}⚙</span>
                 <strong>${totalCP} CP</strong>
               </div>
               <div class="syn-row">${synergyHtml}</div>
               <div class="party-bar-right">
-                <span class="binder-mini-count">${ownedUnique}/${CD.CARD_CATALOG.length}</span>
+                <span class="binder-mini-count">${ownedUnique}/${CD.ALL_CARDS.length}</span>
                 <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Build 10</button>
               </div>
             </div>
@@ -318,8 +335,10 @@
 
           <div class="binder-bar">
             <div class="segmented seg-sm">
-              <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.CARD_CATALOG.length}</button>
-              <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned (${ownedUnique})</button>
+              <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.ALL_CARDS.length}</button>
+              <button class="seg-btn ${this.binderScope === 'fighters' ? 'is-active' : ''}" data-scope="fighters" type="button">Fighters</button>
+              <button class="seg-btn ${this.binderScope === 'items' ? 'is-active' : ''}" data-scope="items" type="button">⚙ Items</button>
+              <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned</button>
             </div>
             <div class="chip-row">${rarChips}</div>
             <div class="pager-controls">
@@ -331,7 +350,7 @@
           <div class="chip-row arch-filter-row">${archChips}</div>
 
           <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
-          <p class="binder-swipe-tip">Tap owned card to add/remove (max 10, up to 2× dupes) · Build <strong>4+ same archetype</strong> for hype combos · Tap <strong>i</strong> for all 4 slots</p>
+          <p class="binder-swipe-tip">Tap owned card to add/remove (6+ Fighters, max 4 ⚙ Items) · Tap <strong>i</strong> to equip permanent <strong>Gear Upgrades</strong> on any Fighter!</p>
         </section>
       `;
 
@@ -346,9 +365,11 @@
 
       const thumbs = container.querySelector('#deckThumbs');
       deckCards.forEach((card, i) => {
+        const isItem = card.cardType === 'item';
+        const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.className = 'deck-thumb-pill';
+        chip.className = `deck-thumb-pill ${isItem ? 'is-item-pill' : ''} ${eqItem ? 'has-gear' : ''}`;
         if (cascade) {
           chip.classList.add('anim-pill-land');
           chip.style.animationDelay = `${i * 28}ms`;
@@ -356,11 +377,16 @@
           chip.classList.add('anim-pill-land');
         }
         const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
-        chip.style.borderColor = arch.color;
-        chip.title = `Remove ${card.name} (${arch.label}) from deck`;
-        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card.rarityTier)}</span><span class="dt-arch">${arch.icon}</span><span class="dt-name">${card.name}</span><span class="dt-x">×</span>`;
+        chip.style.borderColor = isItem ? '#C79A24' : arch.color;
+        chip.title = `Remove ${card.name} (${isItem ? 'Item Upgrade' : arch.label}) from deck`;
+        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card)}</span><span class="dt-arch">${isItem ? (card.icon || '⚙') : arch.icon}</span><span class="dt-name">${card.name}</span>${eqItem ? `<span class="dt-gear" title="Equipped: ${eqItem.name}">⚙</span>` : ''}<span class="dt-x">×</span>`;
         chip.addEventListener('click', () => {
           if (s.deck.length <= 6 || chip.dataset.removing) return;
+          if (!isItem && fighterCount <= 6) {
+            chip.classList.add('anim-pile-shake');
+            setTimeout(() => chip.classList.remove('anim-pile-shake'), 300);
+            return;
+          }
           chip.dataset.removing = '1';
           SFX.playClick();
           chip.classList.add('anim-pill-remove');
@@ -381,9 +407,11 @@
         grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter yet — open packs!</div>';
       } else {
         slice.forEach((card, cardIdx) => {
+          const isItem = card.cardType === 'item';
           const count = s.collection[card.id] || 0;
           const owned = count > 0;
           const inDeckCount = s.deck.filter(id => id === card.id).length;
+          const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
           const wrapEl = CR.createCardElement(card, {
             variant: 'grid',
             count: owned ? count : null,
@@ -391,6 +419,7 @@
             inDeck: inDeckCount > 0,
             locked: !owned,
             tilt: owned,
+            equippedItem: eqItem,
             onClick: () => {
               SFX.playClick();
               if (!owned) {
@@ -398,7 +427,13 @@
                 return;
               }
               const maxCopies = Math.min(2, count);
+              const curItemCount = s.deck.filter(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType === 'item').length;
+              const curFighterCount = s.deck.length - curItemCount;
               if (inDeckCount < maxCopies && s.deck.length < 10) {
+                if (isItem && curItemCount >= 4) {
+                  this.openInspectModal(card, list);
+                  return;
+                }
                 const clone = wrapEl.cloneNode(true);
                 clone.style.transform = '';
                 this._flyUICard(wrapEl, thumbs, clone.outerHTML, { durationMs: 280, arcY: -34, endScale: 0.26 });
@@ -406,11 +441,13 @@
                 this._justAddedDeckIdx = s.deck.length - 1;
                 this.saveState();
                 setTimeout(() => this.renderCardsView(container), 130);
-              } else if (inDeckCount > 0 && s.deck.length > 6) {
+              } else if (inDeckCount > 0 && s.deck.length > 6 && (isItem || curFighterCount > 6)) {
                 const idx = s.deck.indexOf(card.id);
                 if (idx >= 0) s.deck.splice(idx, 1);
                 this.saveState();
                 this.renderCardsView(container);
+              } else {
+                this.openInspectModal(card, list);
               }
             },
             onInspect: () => {
@@ -449,32 +486,42 @@
       });
       container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
-        const owned = CD.CARD_CATALOG
+        const ownedFighters = CD.CARD_CATALOG
           .filter(c => (s.collection[c.id] || 0) > 0)
-          .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0));
-        // Score each archetype by top 6 owned cards so Auto-Build builds a coherent combo engine!
+          .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0, this._getEquippedItem(b.id)) - CD.computeCardPower(a, s.flair[a.id] || 0, this._getEquippedItem(a.id)));
         const archFocus = this.binderArchetype !== 'all' ? this.binderArchetype : (() => {
           let bestArch = 'tempo', bestScore = -1;
           CE.ARCHETYPE_LIST.forEach(a => {
-            const top = owned.filter(c => c.archetype === a.key).slice(0, 6);
-            const sc = top.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0), 0);
+            const top = ownedFighters.filter(c => c.archetype === a.key).slice(0, 6);
+            const sc = top.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0, this._getEquippedItem(c.id)), 0);
             if (top.length >= 3 && sc > bestScore) { bestScore = sc; bestArch = a.key; }
           });
           return bestArch;
         })();
         const prioritized = [
-          ...owned.filter(c => c.archetype === archFocus),
-          ...owned.filter(c => c.archetype !== archFocus),
+          ...ownedFighters.filter(c => c.archetype === archFocus),
+          ...ownedFighters.filter(c => c.archetype !== archFocus),
         ];
+        const ownedItems = CD.ITEM_CATALOG
+          .filter(it => (s.collection[it.id] || 0) > 0)
+          .sort((a, b) => {
+            const sa = (a.archetype === archFocus ? 30 : 0) + CD.computeCardPower(a);
+            const sb = (b.archetype === archFocus ? 30 : 0) + CD.computeCardPower(b);
+            return sb - sa;
+          })
+          .slice(0, 2);
+
         const nextDeck = [];
+        const targetFighters = Math.max(6, 10 - ownedItems.length);
         for (const c of prioritized) {
-          if (nextDeck.length >= 10) break;
+          if (nextDeck.length >= targetFighters) break;
           nextDeck.push(c.id);
         }
         for (const c of prioritized) {
-          if (nextDeck.length >= 10) break;
+          if (nextDeck.length >= targetFighters) break;
           if ((s.collection[c.id] || 0) >= 2) nextDeck.push(c.id);
         }
+        ownedItems.forEach(it => { if (nextDeck.length < 10) nextDeck.push(it.id); });
         if (nextDeck.length >= 6) {
           s.deck = nextDeck;
           this._cascadeDeck = true;
@@ -499,43 +546,142 @@
       const body = document.getElementById('cardModalBody');
       if (!modal || !body) return;
 
-      this.inspectList = list && list.length ? list : CD.CARD_CATALOG;
+      this.inspectList = list && list.length ? list : CD.ALL_CARDS;
       this.inspectIdx = Math.max(0, this.inspectList.findIndex(c => c.id === card.id));
 
       const s = this.state;
+      s.equippedItems = s.equippedItems || {};
+      const isItem = card.cardType === 'item';
       const count = s.collection[card.id] || 0;
       const flair = s.flair[card.id] || 0;
       const owned = count > 0;
       const rar = CD.RARITIES[card.rarityTier];
       const aff = CD.AFFINITIES[card.affinity];
       const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
-      const stats = CD.getScaledStats(card, flair);
-      const cp = CD.computeCardPower(card, flair);
-      const kitIds = card.kit || ['atk_strike', 'play_war_cry'];
-      const baseCost = CE.getBaseCost(card.rarityTier);
-      const canFlair = owned && count >= 2 && flair < 3;
+      const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
+      const stats = CD.getScaledStats(card, flair, eqItem);
+      const cp = CD.computeCardPower(card, flair, eqItem);
+      const baseCost = CE.getBaseCost(card);
+      const canFlair = !isItem && owned && count >= 2 && flair < 3;
 
-      const slotCardsHtml = [0, 1, 2, 3].map(slotIdx => {
-        const slId = kitIds[slotIdx];
-        const sl = slId ? CE.KIT_SLOTS[slId] : null;
-        if (!sl) {
-          const req = slotIdx === 2 ? 'Uncommon (◊◊)+' : 'Double Rare (EX)+';
-          return `<div class="inspect-ability-card is-empty-kit-slot">
-            <div class="ability-head">
-              <span class="ability-trigger">SLOT ${slotIdx + 1}</span>
-              <strong>Empty Slot</strong>
+      let middleHtml = '';
+      if (isItem) {
+        const up = card.upgrade || {};
+        const grantSlot = up.grantSlotId ? CE.KIT_SLOTS[up.grantSlotId] : null;
+        const deckFighters = [...new Set(s.deck.filter(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType !== 'item'))]
+          .map(id => CD.CARD_BY_ID[id])
+          .filter(Boolean);
+        const equippedOnFighters = Object.entries(s.equippedItems)
+          .filter(([, itId]) => itId === card.id)
+          .map(([fId]) => fId);
+
+        const effectsRows = [];
+        if (up.atk) effectsRows.push(`<div><span>Attack Boost</span><strong>+${up.atk} ATK</strong></div>`);
+        if (up.hp) effectsRows.push(`<div><span>Max HP Boost</span><strong>+${up.hp} HP</strong></div>`);
+        if (up.def) effectsRows.push(`<div><span>Defense Boost</span><strong>+${up.def} DEF</strong></div>`);
+        if (up.spd) effectsRows.push(`<div><span>Speed Boost</span><strong>+${up.spd} SPD</strong></div>`);
+        if (up.shield) effectsRows.push(`<div><span>Instant Shield</span><strong>+${up.shield} ⛨</strong></div>`);
+        if (up.heal) effectsRows.push(`<div><span>Instant Heal</span><strong>+${up.heal} HP</strong></div>`);
+        if (up.draw) effectsRows.push(`<div><span>Card Draw</span><strong>+${up.draw} Card</strong></div>`);
+
+        const quickEquipHtml = owned && deckFighters.length ? `
+          <div class="inspect-equip-section">
+            <h4>Quick-Equip to Deck Fighter (${equippedOnFighters.length ? 'Equipped' : 'Unassigned'})</h4>
+            <div class="equip-picker-row">
+              ${deckFighters.map(f => {
+                const isHere = s.equippedItems[f.id] === card.id;
+                const fArch = CE.ARCHETYPES[f.archetype] || CE.ARCHETYPES.tempo;
+                return `<button class="equip-chip-btn ${isHere ? 'is-equipped' : ''}" data-quick-fighter="${f.id}" type="button" title="${isHere ? 'Click to unequip' : `Attach ${card.name} to ${f.name}`}">
+                  <span>${fArch.icon}</span>
+                  <strong>${f.name}</strong>
+                  <small>${isHere ? '✓ ON' : 'EQUIP'}</small>
+                </button>`;
+              }).join('')}
             </div>
-            <p>Unlocked on ${req} cards.</p>
-          </div>`;
-        }
-        return `<div class="inspect-ability-card tone-${sl.tone}">
-          <div class="ability-head">
-            <span class="ability-trigger">SLOT ${slotIdx + 1} · ${sl.kind}</span>
-            <strong>${sl.icon} ${sl.name}</strong>
           </div>
-          <p>${sl.full}</p>
-        </div>`;
-      }).join('');
+        ` : '';
+
+        middleHtml = `
+          <div class="inspect-stat-grid">${effectsRows.join('')}<div><span>Upgrade Value</span><strong>+${cp} CP</strong></div></div>
+          ${grantSlot ? `
+            <div class="inspect-section">
+              <h4>Grants Extra Kit Slot (Or Overclock +8 ATK / +12 HP on 4/4!)</h4>
+              <div class="inspect-ability-card tone-${grantSlot.tone}">
+                <div class="ability-head">
+                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <strong>${grantSlot.icon} ${grantSlot.name}</strong>
+                </div>
+                <p>${grantSlot.full}</p>
+              </div>
+            </div>
+          ` : ''}
+          ${quickEquipHtml}
+        `;
+      } else {
+        const kitIds = (card.kit || ['atk_strike', 'play_war_cry']).slice();
+        if (eqItem && eqItem.upgrade && eqItem.upgrade.grantSlotId && kitIds.length < 4 && !kitIds.includes(eqItem.upgrade.grantSlotId)) {
+          kitIds.push(eqItem.upgrade.grantSlotId);
+        }
+        const slotCardsHtml = [0, 1, 2, 3].map(slotIdx => {
+          const slId = kitIds[slotIdx];
+          const sl = slId ? CE.KIT_SLOTS[slId] : null;
+          if (!sl) {
+            const req = slotIdx === 2 ? 'Uncommon (◊◊)+ or Gear' : 'EX+ or Gear Upgrade';
+            return `<div class="inspect-ability-card is-empty-kit-slot">
+              <div class="ability-head">
+                <span class="ability-trigger">SLOT ${slotIdx + 1}</span>
+                <strong>Empty Slot</strong>
+              </div>
+              <p>Unlocked on ${req}.</p>
+            </div>`;
+          }
+          const fromGear = eqItem && eqItem.upgrade && eqItem.upgrade.grantSlotId === slId && !(card.kit || []).includes(slId);
+          return `<div class="inspect-ability-card tone-${sl.tone} ${fromGear ? 'is-gear-slot' : ''}">
+            <div class="ability-head">
+              <span class="ability-trigger">${fromGear ? '⚙ GEAR' : `SLOT ${slotIdx + 1} · ${sl.kind}`}</span>
+              <strong>${sl.icon} ${sl.name}</strong>
+            </div>
+            <p>${sl.full}</p>
+          </div>`;
+        }).join('');
+
+        const ownedItems = CD.ITEM_CATALOG.filter(it => (s.collection[it.id] || 0) > 0);
+        const equipWorkshopHtml = owned ? `
+          <div class="inspect-equip-section">
+            <div class="equip-sec-head">
+              <h4>⚙ Equipped Gear (${eqItem ? '1/1' : '0/1'})</h4>
+              ${eqItem ? `<button class="btn btn-ghost btn-sm" id="unequipItemBtn" type="button">Unequip ${eqItem.icon}</button>` : '<span class="equip-hint">Tap an item below to permanently boost this card!</span>'}
+            </div>
+            <div class="equip-picker-row">
+              ${ownedItems.map(it => {
+                const isThis = eqItem && eqItem.id === it.id;
+                const holderEntry = Object.entries(s.equippedItems).find(([fId, itId]) => itId === it.id && fId !== card.id);
+                const holderCard = holderEntry && (s.collection[it.id] || 0) < 2 ? CD.CARD_BY_ID[holderEntry[0]] : null;
+                return `<button class="equip-chip-btn ${isThis ? 'is-equipped' : ''}" data-equip-item="${it.id}" type="button" title="${it.name}: ${it.shortEffect}${holderCard ? ` (moves from ${holderCard.name})` : ''}">
+                  <span>${it.icon}</span>
+                  <strong>${it.name.replace(' EX', '').replace(' ★', '')}</strong>
+                  <small>${isThis ? '✓ ON' : it.shortEffect.split(' · ')[0]}</small>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : '';
+
+        middleHtml = `
+          <div class="inspect-stat-grid">
+            <div><span>Power</span><strong>${cp} CP</strong></div>
+            <div><span>Health</span><strong>${stats.hp} HP</strong></div>
+            <div><span>Attack</span><strong>${stats.atk}</strong></div>
+            <div><span>Defense</span><strong>${stats.def}</strong></div>
+            <div><span>Speed</span><strong>${stats.spd}</strong></div>
+          </div>
+          <div class="inspect-section">
+            <h4>4-Slot Kit (${kitIds.length}/4 Filled) · ${arch.pitch}</h4>
+            <div class="inspect-kit-grid">${slotCardsHtml}</div>
+          </div>
+          ${equipWorkshopHtml}
+        `;
+      }
 
       body.innerHTML = `
         <div class="inspect-layout" id="inspectSwipeRoot">
@@ -543,29 +689,16 @@
           <div class="inspect-details">
             <div class="inspect-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
-              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${arch.icon} ${arch.label}</span>
+              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item Upgrade' : arch.label}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 13)} ${aff.label}</span>
               <span class="cost-badge-inline" title="Base Energy Cost (Match Affinity: −1E)">⚡${baseCost}E</span>
               <span class="set-pill">${card.setNum}</span>
             </div>
-            <h2 class="inspect-title">${card.name}</h2>
+            <h2 class="inspect-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h2>
             <p class="inspect-flavor">“${card.flavor}”</p>
-
-            <div class="inspect-stat-grid">
-              <div><span>Power</span><strong>${cp} CP</strong></div>
-              <div><span>Health</span><strong>${stats.hp} HP</strong></div>
-              <div><span>Attack</span><strong>${stats.atk}</strong></div>
-              <div><span>Defense</span><strong>${stats.def}</strong></div>
-              <div><span>Speed</span><strong>${stats.spd}</strong></div>
-            </div>
-
-            <div class="inspect-section">
-              <h4>4-Slot Kit (${kitIds.length}/4 Filled) · ${arch.pitch}</h4>
-              <div class="inspect-kit-grid">${slotCardsHtml}</div>
-            </div>
-
+            ${middleHtml}
             <div class="inspect-actions">
-              <span class="owned-note">${owned ? `Owned ×${count} · Flair ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}` : `Uncollected · ${rar.craftCost} pts to craft`}</span>
+              <span class="owned-note">${owned ? `Owned ×${count}${isItem ? ' · Put in Deck or Equip to Fighter!' : ` · Flair ${'✦'.repeat(flair)}${'✧'.repeat(3 - flair)}`}` : `Uncollected · ${rar.craftCost} pts to craft`}</span>
               <div class="inspect-btn-row">
                 <button class="pager-btn" id="inspPrevBtn" type="button" aria-label="Previous card">‹</button>
                 ${canFlair ? `<button class="btn btn-gold btn-sm" id="ascendFlairBtn">Flair +4%</button>` : ''}
@@ -577,7 +710,7 @@
         </div>
       `;
 
-      const inspCardEl = CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true });
+      const inspCardEl = CR.createCardElement(card, { variant: 'inspect', flair, locked: !owned, tilt: true, equippedItem: eqItem });
       const inspDir = this._inspectDir;
       const celebrate = this._inspectCelebrate;
       this._inspectDir = 0;
@@ -594,6 +727,63 @@
       this.bindSwipe(body.querySelector('#inspectSwipeRoot'), {
         onLeft: () => this._stepInspect(1),
         onRight: () => this._stepInspect(-1),
+        ignoreSelector: '.equip-picker-row, button',
+      });
+
+      const unequipBtn = body.querySelector('#unequipItemBtn');
+      if (unequipBtn) {
+        unequipBtn.addEventListener('click', () => {
+          SFX.playClick();
+          delete s.equippedItems[card.id];
+          this.saveState();
+          this.openInspectModal(card, this.inspectList);
+          this.renderCurrentTab();
+        });
+      }
+
+      body.querySelectorAll('[data-equip-item]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const itemId = btn.dataset.equipItem;
+          if (s.equippedItems[card.id] === itemId) {
+            delete s.equippedItems[card.id];
+            SFX.playClick();
+          } else {
+            // If player only owns 1 copy, move it off previous wearer cleanly
+            if ((s.collection[itemId] || 0) < 2) {
+              Object.keys(s.equippedItems).forEach(fId => {
+                if (s.equippedItems[fId] === itemId) delete s.equippedItems[fId];
+              });
+            }
+            s.equippedItems[card.id] = itemId;
+            SFX.playRarityChime(4);
+            this._inspectCelebrate = true;
+          }
+          this.saveState();
+          this.openInspectModal(card, this.inspectList);
+          this.renderCurrentTab();
+        });
+      });
+
+      body.querySelectorAll('[data-quick-fighter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const fId = btn.dataset.quickFighter;
+          if (s.equippedItems[fId] === card.id) {
+            delete s.equippedItems[fId];
+            SFX.playClick();
+          } else {
+            if ((s.collection[card.id] || 0) < 2) {
+              Object.keys(s.equippedItems).forEach(k => {
+                if (s.equippedItems[k] === card.id) delete s.equippedItems[k];
+              });
+            }
+            s.equippedItems[fId] = card.id;
+            SFX.playRarityChime(4);
+            this._inspectCelebrate = true;
+          }
+          this.saveState();
+          this.openInspectModal(card, this.inspectList);
+          this.renderCurrentTab();
+        });
       });
 
       const flairBtn = body.querySelector('#ascendFlairBtn');
@@ -636,7 +826,7 @@
 
       const rangeMap = { 1: 'Slots 1–3', 2: '01–40 (40%)', 3: '41–68 (28%)', 4: '69–86 (18%)', 5: '87–96 (10%)', 6: '97–100 (4%)' };
       const ratesHtml = `
-        <p class="odds-note">Every pack rolls <strong>d100</strong> for Slot 5 (<strong>99–100 = 2% God Pack</strong>). EX guarantee every 5 packs, ★/👑 every 10. Current pity: EX <strong>${s.pityEx}/5</strong>, ★/👑 <strong>${s.pityStar}/10</strong>.</p>
+        <p class="odds-note">Every pack rolls <strong>d100</strong> for Slot 5 (<strong>99–100 = 2% God Pack</strong>) and <strong>d6</strong> for Slot 4 (<strong>5–6 = ⚙ Item Upgrade!</strong>). EX guarantee every 5 packs, ★/👑 every 10. Current pity: EX <strong>${s.pityEx}/5</strong>, ★/👑 <strong>${s.pityStar}/10</strong>.</p>
         <table class="odds-table">
           <thead><tr><th>Rarity</th><th>Scale</th><th>d100 Roll</th><th>Dust</th></tr></thead>
           <tbody>${[6,5,4,3,2,1].map(t => {
@@ -647,15 +837,15 @@
       `;
 
       const craftHtml = `
-        <p class="odds-note">Balance: <strong>${s.packPoints} Pack Points</strong> (+15 per pack opened).</p>
-        <div class="craft-list">${CD.CARD_CATALOG.slice().sort((a,b) => b.rarityTier - a.rarityTier).map(c => {
+        <p class="odds-note">Balance: <strong>${s.packPoints} Pack Points</strong> (+15 per pack opened). Includes all 156 Anime Fighters &amp; 12 ⚙ Item Upgrades.</p>
+        <div class="craft-list">${CD.ALL_CARDS.slice().sort((a,b) => (b.cardType === 'item' ? 1 : 0) - (a.cardType === 'item' ? 1 : 0) || b.rarityTier - a.rarityTier).map(c => {
           const rar = CD.RARITIES[c.rarityTier];
           const owned = (s.collection[c.id] || 0) > 0;
           const canBuy = s.packPoints >= rar.craftCost;
           return `<div class="craft-row">
             <div class="craft-info">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol}</span>
-              <strong>${c.name}</strong>
+              <strong>${c.cardType === 'item' ? `${c.icon || '⚙'} ` : ''}${c.name}</strong>
               <span class="craft-sub">${c.setNum}${owned ? ' · Owned' : ''}</span>
             </div>
             <button class="btn btn-sm ${canBuy ? 'btn-gold' : 'btn-ghost'}" data-craft-id="${c.id}" ${!canBuy ? 'disabled' : ''}>${rar.craftCost} pts</button>
@@ -670,7 +860,7 @@
         </div>
         <div class="drawer-body">${view === 'rates' ? ratesHtml : craftHtml}</div>
         <div class="drawer-foot">
-          <span class="mono">Pocket Arena · 156 Cards · 35 Woodblock Prints</span>
+          <span class="mono">Pocket Arena · 156 Anime Fighters + 12 Gear Upgrades</span>
           <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
         </div>
       `;

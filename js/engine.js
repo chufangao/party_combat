@@ -65,15 +65,21 @@
   const ARCHETYPE_LIST = Object.values(ARCHETYPES);
 
   // ---------- Energy Costs & Resonance Discount ----------
-  function getBaseCost(rarityTier) {
-    if (rarityTier <= 1) return 1;
-    if (rarityTier <= 3) return 2;
+  function getBaseCost(cardOrTier) {
+    if (typeof cardOrTier === 'object' && cardOrTier !== null) {
+      if (cardOrTier.cardType === 'item') return cardOrTier.cost || 1;
+      const tier = cardOrTier.rarityTier || 1;
+      if (tier <= 1) return 1;
+      if (tier <= 3) return 2;
+      return 3;
+    }
+    if (cardOrTier <= 1) return 1;
+    if (cardOrTier <= 3) return 2;
     return 3;
   }
   function getEffectiveCost(cardOrTier, friendlySlots = []) {
-    const tier = typeof cardOrTier === 'number' ? cardOrTier : cardOrTier.rarityTier;
-    const aff = typeof cardOrTier === 'object' ? cardOrTier.affinity : null;
-    const base = getBaseCost(tier);
+    const base = getBaseCost(cardOrTier);
+    const aff = typeof cardOrTier === 'object' && cardOrTier !== null ? cardOrTier.affinity : null;
     if (!aff) return base;
     const hasMatch = friendlySlots.some(u => u && u.hp > 0 && u.affinity === aff);
     return hasMatch ? Math.max(1, base - 1) : base;
@@ -160,6 +166,7 @@
       kit = ['atk_strike', 'play_war_cry'],
       archetype = 'tempo',
       cardId = null, rarityTier = 1, affinity = 'martial', artKey = 'human', plate = 'std',
+      attachedItems = [],
     } = {}) {
       this.uid = 'ent_' + (++entitySeq);
       this.name = name;
@@ -178,6 +185,7 @@
 
       this.kit = Array.isArray(kit) && kit.length ? kit.slice(0, 4) : ['atk_strike', 'play_war_cry'];
       this.copiedSlotId = null;
+      this.attachedItems = Array.isArray(attachedItems) ? attachedItems.map(it => ({ ...it })) : [];
 
       this.shield = 0;
       this.maxShield = 0;
@@ -244,6 +252,7 @@
         kit: this.kit.slice(), archetype: this.archetype,
         cardId: this.cardId, rarityTier: this.rarityTier, affinity: this.affinity,
         artKey: this.artKey, plate: this.plate,
+        attachedItems: this.attachedItems,
       });
     }
   }
@@ -933,20 +942,130 @@
     return events;
   }
 
+  // ---------- Apply Item / Upgrade Card to an Entity (Pre-Battle or In-Battle) ----------
+  function applyItemUpgrade(entity, itemCard, opts = {}) {
+    if (!entity || !itemCard) return null;
+    const up = itemCard.upgrade || {};
+    const statDeltas = { hp: 0, atk: 0, def: 0, spd: 0 };
+    const parts = [];
+
+    if (up.hp) {
+      const amt = Math.round(up.hp);
+      entity.maxHp += amt;
+      entity.hp += amt;
+      entity.baseStats.hp += amt;
+      statDeltas.hp += amt;
+      parts.push(`+${amt} HP`);
+    }
+    if (up.atk) {
+      const amt = Math.round(up.atk);
+      entity.atk += amt;
+      entity.baseStats.atk += amt;
+      statDeltas.atk += amt;
+      parts.push(`+${amt} ATK`);
+    }
+    if (up.def) {
+      const amt = Math.round(up.def);
+      entity.def += amt;
+      entity.baseStats.def += amt;
+      statDeltas.def += amt;
+      parts.push(`+${amt} DEF`);
+    }
+    if (up.spd) {
+      const amt = Math.round(up.spd);
+      entity.spd += amt;
+      entity.baseStats.spd += amt;
+      statDeltas.spd += amt;
+      parts.push(`+${amt} SPD`);
+    }
+
+    let shieldAdded = 0;
+    if (up.shield) {
+      shieldAdded = entity.addShield(up.shield);
+      if (shieldAdded > 0) parts.push(`+${shieldAdded} ⛨`);
+    }
+
+    let healed = 0;
+    let overhealShield = 0;
+    if (up.heal) {
+      const hRes = entity.healWithOverheal(up.heal, true);
+      healed = hRes.healed;
+      overhealShield = hRes.shielded;
+      if (healed > 0) parts.push(`+${healed} HP`);
+      if (overhealShield > 0) parts.push(`+${overhealShield} Overheal ⛨`);
+    }
+
+    let grantedSlot = null;
+    let overclocked = false;
+    if (up.grantSlotId && KIT_SLOTS[up.grantSlotId]) {
+      if (!entity.hasSlot(up.grantSlotId) && entity.kit.length < 4) {
+        entity.kit.push(up.grantSlotId);
+        grantedSlot = KIT_SLOTS[up.grantSlotId];
+        parts.push(`+${grantedSlot.icon} ${grantedSlot.name}`);
+      } else {
+        entity.atk += 8;
+        entity.baseStats.atk += 8;
+        entity.maxHp += 12;
+        entity.hp += 12;
+        entity.baseStats.hp += 12;
+        statDeltas.atk += 8;
+        statDeltas.hp += 12;
+        overclocked = true;
+        parts.push('OVERCLOCK +8 ATK +12 HP');
+      }
+    }
+
+    const drawCount = up.draw || 0;
+    if (drawCount > 0) parts.push(`Draw +${drawCount}`);
+
+    if (opts.record !== false) {
+      const arch = ARCHETYPES[itemCard.archetype] || ARCHETYPES.tempo;
+      entity.attachedItems = Array.isArray(entity.attachedItems) ? entity.attachedItems : [];
+      entity.attachedItems.push({
+        id: itemCard.id,
+        name: itemCard.name,
+        icon: itemCard.icon || '⚙',
+        color: arch.color,
+        shortEffect: itemCard.shortEffect || parts.join(', '),
+      });
+    }
+
+    return {
+      item: itemCard,
+      target: entity,
+      statDeltas,
+      shieldAdded,
+      healed,
+      overhealShield,
+      grantedSlot,
+      overclocked,
+      drawCount,
+      detail: parts.join(' · ') || (itemCard.shortEffect || 'Upgraded!'),
+    };
+  }
+
   // ---------- 3-Tier Opponent / Auto Deck AI ----------
   // Returns ONE action at a time so battle.js animates each card play smoothly!
   function decideEnemyTurn({
     hand = [], energy = 0, friendlySlots = [], enemySlots = [],
     aiLevel = 1, stormCount = 0, pitchUsed = false,
   }) {
+    const equippableAllies = [];
+    friendlySlots.forEach((u, i) => {
+      if (u && u.hp > 0 && (u.attachedItems || []).length < 3) equippableAllies.push({ unit: u, slotIdx: i });
+    });
+
     const playable = hand
       .map((card, handIdx) => ({
         card,
         handIdx,
+        isItem: card.cardType === 'item',
         cost: getEffectiveCost(card, friendlySlots),
-        playSlot: (card.kit || []).map(id => KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY') || KIT_SLOTS.play_war_cry,
+        playSlot: card.cardType === 'item'
+          ? null
+          : ((card.kit || []).map(id => KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY') || KIT_SLOTS.play_war_cry),
       }))
-      .filter(p => p.cost <= energy);
+      .filter(p => p.cost <= energy && (!p.isItem || equippableAllies.length > 0));
 
     const openSlots = [];
     for (let i = 0; i < 3; i++) {
@@ -955,9 +1074,9 @@
 
     // Dead hand pitch to dig for energy + combos (AI level 2+ or when nothing is playable)
     if (!pitchUsed && hand.length >= 2 && (playable.length === 0 || (aiLevel >= 2 && energy <= 1 && hand.some(c => getEffectiveCost(c, friendlySlots) > energy)))) {
-      let pitchIdx = hand.findIndex(c => getEffectiveCost(c, friendlySlots) > energy);
+      let pitchIdx = hand.findIndex(c => c.cardType === 'item' && equippableAllies.length === 0);
+      if (pitchIdx < 0) pitchIdx = hand.findIndex(c => getEffectiveCost(c, friendlySlots) > energy);
       if (pitchIdx < 0 && aiLevel >= 3) {
-        // Pitch weakest-tier card if all affordable but looking for finishers
         let minTier = 99;
         hand.forEach((c, i) => { if (c.rarityTier < minTier) { minTier = c.rarityTier; pitchIdx = i; } });
       }
@@ -971,13 +1090,21 @@
     const allyHasShield = friendlySlots.some(u => u && u.hp > 0 && u.shield >= 12);
 
     const scorePlay = (p) => {
+      if (p.isItem) {
+        const up = p.card.upgrade || {};
+        let sc = p.card.rarityTier * 9 + 18;
+        if (up.grantSlotId && equippableAllies.some(a => a.unit.kit.length < 4 && !a.unit.hasSlot(up.grantSlotId))) sc += 22;
+        if (up.heal && equippableAllies.some(a => a.unit.hp < a.unit.maxHp * 0.72)) sc += 16;
+        if (up.draw) sc += 18;
+        if (equippableAllies.some(a => a.unit.archetype === p.card.archetype)) sc += 12;
+        if (aiLevel === 1) return sc - 6 + (rollDie(6) - 3);
+        return sc;
+      }
       const pid = p.playSlot.id;
       let sc = p.card.rarityTier * 8 + (p.cost === 1 ? 4 : 0);
       if (aiLevel === 1) {
-        // Casual: slight bias to filling empty slots, ignores setup sequencing
         return sc + (openSlots.length > 0 ? 15 : 0) + (rollDie(6) - 3);
       }
-      // Smart sequencing (AI Level 2 & 3)
       if (pid === 'play_overcharge') sc += 36;
       if (pid === 'play_spark_draw' && hand.length <= 3) sc += 30;
       if (pid === 'play_blood_ritual' && energy <= 2 && friendlySlots.some(u => u && u.hp > 40)) sc += 26;
@@ -994,7 +1121,6 @@
         sc += wounded ? 28 : 12;
       }
       if (aiLevel >= 3) {
-        // Prefer chaining Storm pieces early
         if (friendlySlots.some(u => u && u.hp > 0 && u.hasSlot('trg_storm_zap'))) sc += 12;
         if (p.card.kit.includes('ult_infinite_storm') && stormCount >= 2) sc += 24;
       }
@@ -1004,12 +1130,24 @@
     playable.sort((a, b) => scorePlay(b) - scorePlay(a));
     const best = playable[0];
 
+    if (best.isItem) {
+      const up = best.card.upgrade || {};
+      const scored = equippableAllies.map(a => {
+        let s = a.unit.effectiveAtk * 0.6 + a.unit.rarityTier * 8;
+        if (up.grantSlotId && a.unit.kit.length < 4 && !a.unit.hasSlot(up.grantSlotId)) s += 38;
+        if (a.unit.archetype === best.card.archetype) s += 20;
+        if (up.heal && a.unit.hp < a.unit.maxHp * 0.75) s += 30;
+        if (up.shield && a.unit.hasSlot('atk_shield_slam')) s += 28;
+        return { slotIdx: a.slotIdx, s };
+      }).sort((a, b) => b.s - a.s);
+      return { action: 'equip', handIdx: best.handIdx, slotIdx: scored[0].slotIdx };
+    }
+
     let targetSlot = -1;
     let forceComboCast = false;
 
     if (openSlots.length > 0) {
       if (aiLevel >= 3) {
-        // Smart lane matching: seek WEAK ×1.5 matchup, else match strongest living foe
         let bestSlotScore = -999;
         for (const sIdx of openSlots) {
           const opp = enemySlots[sIdx];
@@ -1034,7 +1172,7 @@
   }
 
   // ---------- Post-Battle Skill Grade (Casual vs Great Player Feedback!) ----------
-  function computeSkillGrade({ victory, playerPrizes, enemyPrizes, peakPoison, peakShield, peakBurn, peakStorm, pitchesUsed, comboCastsUsed }) {
+  function computeSkillGrade({ victory, playerPrizes, enemyPrizes, peakPoison, peakShield, peakBurn, peakStorm, pitchesUsed, comboCastsUsed, upgradesApplied = 0 }) {
     let score = 0;
     if (victory) score += 50;
     score += playerPrizes * 8;
@@ -1049,6 +1187,7 @@
     else if (peakStorm >= 3) score += 10;
     if (pitchesUsed >= 1) score += 8;
     if (comboCastsUsed >= 1) score += 8;
+    if (upgradesApplied >= 1) score += 8;
 
     let grade = 'C';
     if (victory && score >= 82) grade = 'S';
@@ -1062,7 +1201,8 @@
     if (peakBurn >= 6) highlights.push(`🔥${peakBurn} Peak Burn`);
     if (peakStorm >= 3) highlights.push(`⚡Storm ×${peakStorm}`);
     if (pitchesUsed >= 1) highlights.push(`${pitchesUsed} Pitch${pitchesUsed > 1 ? 'es' : ''}`);
-    return { grade, score, summary: highlights.length ? highlights.join(' · ') : (victory ? 'Clean Duel!' : 'Pitch dead draws & chain Catalyst/Entrench!') };
+    if (upgradesApplied >= 1) highlights.push(`⚙${upgradesApplied} Upgrade${upgradesApplied > 1 ? 's' : ''}`);
+    return { grade, score, summary: highlights.length ? highlights.join(' · ') : (victory ? 'Clean Duel!' : 'Pitch dead draws & equip upgrades!') };
   }
 
   global.CombatEngine = {
@@ -1084,6 +1224,7 @@
     pickTargetSlot,
     previewEnemyIntent,
     applyPlaySlot,
+    applyItemUpgrade,
     triggerStormConduits,
     triggerMirrorEcho,
     triggerTurnStart,

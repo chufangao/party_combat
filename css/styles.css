@@ -4661,6 +4661,343 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   }
 }
 
+/* =================================================================
+   Item / Upgrade Cards, Gear Badges & Equip Workshop (v11)
+   Rigid-body only — zero skew, scaleX, or scaleY distortion!
+   ================================================================= */
+
+.tcg-card-wrap.is-item-card .card-surface {
+  background: linear-gradient(160deg, #FBF4DE 0%, #F4E6BE 55%, #EAD6A2 100%);
+  border-color: #9C7118;
+  box-shadow: inset 0 0 0 1px rgba(217, 174, 66, 0.55), 0 6px 14px rgba(28, 27, 24, 0.14);
+}
+
+.item-banner-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: #9C7118;
+  color: #FBF5E6;
+  border: 1px solid #1C1B18;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.item-banner-tag.is-sm {
+  padding: 1px 4px;
+  font-size: 7px;
+  letter-spacing: 0.04em;
+}
+
+.item-mini-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7px;
+  font-weight: 800;
+  color: #7D5810;
+  background: #F6E6BA;
+  border: 1px solid #B68A2D;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
+.cost-badge-inline.is-item-cost {
+  background: #9C7118;
+  color: #FBF5E6;
+  border-color: #1C1B18;
+}
+
+.item-boost-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: center;
+  padding: 3px 2px 1px;
+}
+
+.ib-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(28, 27, 24, 0.25);
+  background: #FBF5E6;
+  color: #1C1B18;
+  white-space: nowrap;
+}
+
+.ib-chip.is-atk    { background: #F4DFDC; color: #8F2519; border-color: rgba(196, 62, 47, 0.4); }
+.ib-chip.is-hp     { background: #DCECE4; color: #1E5A3E; border-color: rgba(46, 122, 86, 0.4); }
+.ib-chip.is-def    { background: #DDE6F2; color: #1F4478; border-color: rgba(43, 91, 158, 0.4); }
+.ib-chip.is-spd    { background: #EFE7D3; color: #5B4B1A; border-color: rgba(156, 113, 24, 0.4); }
+.ib-chip.is-shield { background: #DDE6F2; color: #1F4478; border-color: rgba(43, 91, 158, 0.45); }
+.ib-chip.is-heal   { background: #F0DADF; color: #7C1E2B; border-color: rgba(142, 36, 48, 0.4); }
+.ib-chip.is-draw   { background: #ECE2F2; color: #512C5D; border-color: rgba(110, 66, 122, 0.4); }
+
+.hand-item-effect {
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  color: #5E430B;
+  padding: 1px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item-kit-rack {
+  margin-top: 2px;
+}
+
+.item-cp-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #7D5810;
+}
+
+/* Pre-battle Equipped Item Pill on Fighter Cards */
+.card-equipped-pill {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 8px);
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(251, 240, 201, 0.96);
+  color: #5D4208;
+  border: 1.5px solid #9C7118;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 4px rgba(28, 27, 24, 0.25);
+  pointer-events: none;
+}
+
+.variant-hand .card-equipped-pill {
+  font-size: 6.8px;
+  padding: 1px 4px;
+  left: 2px;
+  bottom: 2px;
+}
+
+/* Attached Gear Badge Bar on Battle Board Cards (top-left, opposite status stack) */
+.slot-gear-bar {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.slot-gear-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(251, 244, 222, 0.96);
+  border: 1.5px solid #C79A24;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(28, 27, 24, 0.35);
+}
+
+/* Drag-to-Equip Ally Highlights & Upgrade Stamp Animation */
+.tcg-card-wrap.is-equip-target {
+  box-shadow: 0 0 0 3px #D9AE42, 0 0 16px rgba(217, 174, 66, 0.65);
+  animation: equipTargetPulse 0.95s ease-in-out infinite;
+}
+
+.tcg-card-wrap.is-equip-over {
+  transform: translateY(-4px) scale(1.04);
+  box-shadow: 0 0 0 3.5px #B87D0B, 0 0 22px rgba(217, 174, 66, 0.9);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+@keyframes equipTargetPulse {
+  0%, 100% { box-shadow: 0 0 0 2.5px rgba(217, 174, 66, 0.72), 0 0 10px rgba(217, 174, 66, 0.38); }
+  50%      { box-shadow: 0 0 0 4px rgba(217, 174, 66, 1), 0 0 20px rgba(217, 174, 66, 0.78); }
+}
+
+.combo-drop-halo.is-item-halo {
+  background: #FBF0C9;
+  border-color: #9C7118;
+  color: #5D4208;
+}
+
+.anim-card-upgrade {
+  animation: cardUpgradeStamp 0.46s cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes cardUpgradeStamp {
+  0%   { transform: translateY(0) scale(1);       box-shadow: 0 0 0 0 rgba(217, 174, 66, 0); }
+  35%  { transform: translateY(-6px) scale(1.07); box-shadow: 0 0 0 5px rgba(217, 174, 66, 0.72), 0 0 24px rgba(217, 174, 66, 0.55); }
+  68%  { transform: translateY(1px) scale(0.99);  box-shadow: 0 0 0 3px rgba(217, 174, 66, 0.42); }
+  100% { transform: translateY(0) scale(1);       box-shadow: 0 0 0 0 rgba(217, 174, 66, 0); }
+}
+
+/* Deck Strip Pills for Items & Equipped Fighters */
+.deck-thumb-pill.is-item-pill {
+  background: linear-gradient(135deg, #FBF2D4 0%, #F2E0AE 100%);
+  border-color: #C79A24;
+  color: #5B3E07;
+}
+
+.deck-thumb-pill .dt-gear {
+  font-size: 10px;
+  color: #9C7118;
+  font-weight: 800;
+}
+
+/* Inspector Gear Workshop */
+.inspect-equip-section {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F6EED8;
+  border: 1.5px solid #C79A24;
+}
+
+.equip-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+}
+
+.inspect-equip-section h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5D4208;
+}
+
+.equip-sec-head h4 {
+  margin: 0;
+}
+
+.equip-hint {
+  font-size: 10.5px;
+  color: #70634D;
+}
+
+.equip-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.equip-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(28, 27, 24, 0.25);
+  background: #FBF5E6;
+  color: #1C1B18;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.equip-chip-btn:hover {
+  border-color: #9C7118;
+  transform: translateY(-1px);
+}
+
+.equip-chip-btn strong {
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.equip-chip-btn small {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #7D5810;
+  background: #F3E4BC;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.equip-chip-btn.is-equipped {
+  background: #EFE0A8;
+  border-color: #9C7118;
+  box-shadow: 0 0 0 2px rgba(217, 174, 66, 0.45);
+}
+
+.equip-chip-btn.is-equipped small {
+  background: #9C7118;
+  color: #FBF5E6;
+}
+
+.inspect-ability-card.is-gear-slot {
+  border-color: #C79A24;
+  background: #FBF2D4;
+}
+
+@media (max-width: 640px) {
+  .binder-bar .segmented.seg-sm {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+  }
+  .binder-bar .segmented.seg-sm .seg-btn {
+    padding: 5px 4px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    text-align: center;
+    justify-content: center;
+  }
+  .equip-picker-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .equip-chip-btn {
+    flex-shrink: 0;
+  }
+  .slot-gear-chip {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+  }
+  .card-equipped-pill {
+    font-size: 7px;
+    padding: 1px 4px;
+  }
+  .ib-chip {
+    font-size: 7.5px;
+    padding: 1px 4px;
+  }
+}
+
 
 
 

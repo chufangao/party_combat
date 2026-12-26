@@ -194,6 +194,8 @@
       this.vulnerable = 0;
       this.furyStacks = 0;
       this.tempAtkBuff = 0;
+      this.hasAttacked = false;
+      this.bonusStrikeUsed = false;
       this.baseStats = { hp: this.maxHp, atk: this.atk, def: this.def, spd: this.spd };
     }
 
@@ -322,26 +324,23 @@
     return { total: Math.round(rawDmg), hpDmg: rem, shielded };
   }
 
-  // ---------- Telegraphed Enemy Intent ----------
-  function previewEnemyIntent(enemy, enemySlotIdx, playerSlots, stormCount = 0) {
-    if (!enemy || enemy.hp <= 0) return null;
-    const tIdx = pickTargetSlot(enemySlotIdx, playerSlots);
-    const target = tIdx >= 0 ? playerSlots[tIdx] : null;
+  // ---------- Shared Solid-2d6 Attack Damage Preview ----------
+  function previewAttackDamage(attacker, target, stormCount = 0) {
     const defVal = target ? target.def : 8;
-    const atkSlot = enemy.getAttackSlot();
-    const weakMult = target && isSuperEffective(enemy.affinity, target.affinity) ? 1.5 : 1.0;
+    const atkSlot = attacker.getAttackSlot();
+    const weakMult = target && isSuperEffective(attacker.affinity, target.affinity) ? 1.5 : 1.0;
     const vulnMult = target && target.vulnerable > 0 ? 1.4 : 1.0;
     const execMult = (atkSlot.executeMult && target && target.hp < target.maxHp * 0.5) ? atkSlot.executeMult : 1.0;
-    const hits = (atkSlot.hits || 1) + (enemy.hasSlot('ult_infinite_storm') && stormCount >= 3 ? 1 : 0);
+    const hits = (atkSlot.hits || 1) + (attacker.hasSlot('ult_infinite_storm') && stormCount >= 3 ? 1 : 0);
     const stormPerHit = (atkSlot.stormDmgPer ? atkSlot.stormDmgPer * stormCount : 0)
-      + (enemy.hasSlot('ult_infinite_storm') && stormCount >= 3 ? stormCount * 3 : 0);
-    const shieldSlamBonus = atkSlot.shieldSlamPct ? Math.round(enemy.shield * atkSlot.shieldSlamPct) : 0;
-    const poisonPayoffBonus = (enemy.hasSlot('ult_plague_burst') && target) ? target.poison * 4 : 0;
+      + (attacker.hasSlot('ult_infinite_storm') && stormCount >= 3 ? stormCount * 3 : 0);
+    const shieldSlamBonus = atkSlot.shieldSlamPct ? Math.round(attacker.shield * atkSlot.shieldSlamPct) : 0;
+    const poisonPayoffBonus = (attacker.hasSlot('ult_plague_burst') && target) ? target.poison * 4 : 0;
     const hasBarricade = Boolean(target && target.hasSlot('trg_barricade'));
 
     let totalEst = 0;
     for (let h = 0; h < hits; h++) {
-      const raw = enemy.effectiveAtk * atkSlot.mult
+      const raw = attacker.effectiveAtk * atkSlot.mult
         + (h === 0 ? shieldSlamBonus : 0)
         + stormPerHit
         - defVal * (0.90 / hits);
@@ -359,16 +358,25 @@
     if (vulnMult > 1) reasons.push('VULN ×1.4');
     if (execMult > 1) reasons.push(`EXEC ×${execMult}`);
     const isSuper = reasons.length > 0;
-    const baseLabel = tIdx >= 0 ? `${prefix} ${amtLabel} → S${tIdx + 1}` : `${prefix} ${amtLabel}`;
-    const label = baseLabel + (isSuper ? ' ▲' : '');
-    const tooltip = `${enemy.name} (${atkSlot.name}) → ${tIdx >= 0 ? `S${tIdx + 1} (${target ? target.name : 'Empty'})` : 'No target'} · ~${totalEst} DMG on Solid 2d6${reasons.length ? ` · ${reasons.join(', ')}` : ''}`;
+    return { estDmg: totalEst, hits, perHitEst, prefix, amtLabel, weakMult, vulnMult, execMult, isSuper, reasons, atkSlot };
+  }
+
+  // ---------- Telegraphed Enemy Intent ----------
+  function previewEnemyIntent(enemy, enemySlotIdx, playerSlots, stormCount = 0) {
+    if (!enemy || enemy.hp <= 0) return null;
+    const tIdx = pickTargetSlot(enemySlotIdx, playerSlots);
+    const target = tIdx >= 0 ? playerSlots[tIdx] : null;
+    const p = previewAttackDamage(enemy, target, stormCount);
+    const baseLabel = tIdx >= 0 ? `${p.prefix} ${p.amtLabel} → S${tIdx + 1}` : `${p.prefix} ${p.amtLabel}`;
+    const label = baseLabel + (p.isSuper ? ' ▲' : '');
+    const tooltip = `${enemy.name} (${p.atkSlot.name}) → ${tIdx >= 0 ? `S${tIdx + 1} (${target ? target.name : 'Empty'})` : 'No target'} · ~${p.estDmg} DMG on Solid 2d6${p.reasons.length ? ` · ${p.reasons.join(', ')}` : ''}`;
     return {
       targetSlotIdx: tIdx,
-      estDmg: totalEst,
-      hits,
+      estDmg: p.estDmg,
+      hits: p.hits,
       label,
-      isSuper,
-      reasons,
+      isSuper: p.isSuper,
+      reasons: p.reasons,
       tooltip,
     };
   }
@@ -1290,6 +1298,7 @@
     KIT_SLOTS,
     Entity,
     pickTargetSlot,
+    previewAttackDamage,
     previewEnemyIntent,
     applyPlaySlot,
     applyItemUpgrade,

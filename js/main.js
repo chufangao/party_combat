@@ -930,19 +930,19 @@
         <div class="howto-list">
           <div class="howto-item">
             <span class="howto-num">1</span>
-            <div><strong>Deploy Fighters (S1–S3)</strong><p>Tap a card (or drag it up) to place it in an open lane. When all 3 lanes are full, playing a fighter triggers a <b>Combo Cast</b>.</p></div>
+            <div><strong>Play Fighters (S1–S3)</strong><p>Tap or drag fighters into open lanes. When all 3 lanes are full, playing a fighter triggers a <b>Combo Cast</b>.</p></div>
           </div>
           <div class="howto-item">
             <span class="howto-num">2</span>
-            <div><strong>Spend ⚡ Energy &amp; Gear</strong><p>Each turn rolls <b>Fate d6</b> (3⚡, or 4⚡ on 5–6). Matching a board card’s top-right icon costs <b>−1⚡</b>. Tap or drag ⚙ Gear onto allies to upgrade them.</p></div>
+            <div><strong>Attack Enemies Manually!</strong><p>Tap or drag any glowing <b>⚔ READY</b> ally onto an enemy to roll <b>2d6</b> (11–12 = CRIT ×1.5). Each ally attacks once per turn.</p></div>
           </div>
           <div class="howto-item">
             <span class="howto-num">3</span>
-            <div><strong>Stuck? Pitch or Pin</strong><p>Once per turn, Pitch any card to <b>DISC</b> for <b>+1⚡ &amp; Draw +1</b>. Tap <b>📌</b> on a card to keep it for next turn; the rest discard.</p></div>
+            <div><strong>Gear, Energy &amp; Pitch</strong><p>Each turn gives <b>3⚡</b> (4⚡ on Fate d6 5–6). Matching a top-right icon costs <b>−1⚡</b>. Attach ⚙ Gear onto allies, or Pitch 1 card/turn (+1⚡ &amp; Draw +1).</p></div>
           </div>
           <div class="howto-item">
             <span class="howto-num">4</span>
-            <div><strong>Clash! First to 3★ Wins</strong><p>Hit <b>Clash! ⚔</b> to fight by SPD + d6. Each attack rolls <b>2d6</b> (11–12 = CRIT ×1.5). First side to 3 KO Stars wins!</p></div>
+            <div><strong>End Turn → First to 3★ Wins</strong><p>Hit <b>End Turn →</b> when ready; surviving enemies strike back. First side to 3 KO Stars wins! (Toggle <b>Auto: ON</b> anytime after start.)</p></div>
           </div>
         </div>
         <div class="howto-quick-key">

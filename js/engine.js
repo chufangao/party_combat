@@ -105,56 +105,56 @@
   // Slot 0 is ALWAYS an ATK slot (takes 1 slot).
   const KIT_SLOTS = {
     // ===== ATK SLOTS (Slot 1 — every attack takes 1 slot) =====
-    atk_strike:      { id: 'atk_strike',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Quick Strike',   short: '1× 100% ATK',                 full: 'Deals 100% ATK.',                                                   tone: 'atk',    mult: 1.00, hits: 1, isMagic: false },
-    atk_twin:        { id: 'atk_twin',        kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Twin Slash',     short: '2× 62% ATK',                  full: '2 hits × 62% ATK.',                                                 tone: 'atk',    mult: 0.62, hits: 2, isMagic: false },
-    atk_flurry:      { id: 'atk_flurry',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Blade Flurry',   short: '3× 50% ATK',                  full: '3 hits × 50% ATK.',                                                 tone: 'crit',   mult: 0.50, hits: 3, isMagic: false },
-    atk_execute:     { id: 'atk_execute',     kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Reaper’s Edge',  short: '106% (×1.65 <50% HP)',        full: '106% ATK (×1.65 if target <50% HP).',                               tone: 'crit',   mult: 1.06, hits: 1, isMagic: false, executeMult: 1.65 },
-    atk_venom:       { id: 'atk_venom',       kind: 'ATK', archetype: 'venom',   icon: '☠',  name: 'Venom Fang',     short: '82% +4 Poison',               full: '82% ATK + 4 Poison.',                                               tone: 'poison', mult: 0.82, hits: 1, isMagic: false, poisonAdd: 4 },
-    atk_plague_bolt: { id: 'atk_plague_bolt', kind: 'ATK', archetype: 'venom',   icon: '☠',  name: 'Plague Bolt',    short: '84% +3/+2 PSN splash',        full: '84% magic ATK, +3 Poison (+2 adjacent).',                           tone: 'poison', mult: 0.84, hits: 1, isMagic: true,  poisonAdd: 3, poisonSplash: 2 },
-    atk_shield_slam: { id: 'atk_shield_slam', kind: 'ATK', archetype: 'bastion', icon: '⛨',  name: 'Body Slam',      short: '85% + 100% Shield DMG',       full: '85% ATK + 100% of current Shield.',                                 tone: 'shield', mult: 0.85, hits: 1, isMagic: false, shieldSlamPct: 1.0 },
-    atk_ember:       { id: 'atk_ember',       kind: 'ATK', archetype: 'inferno', icon: '🔥', name: 'Ember Claw',     short: '90% +3 Burn',                 full: '90% ATK + 3 Burn.',                                                 tone: 'crit',   mult: 0.90, hits: 1, isMagic: false, burnAdd: 3 },
-    atk_hellfire:    { id: 'atk_hellfire',    kind: 'ATK', archetype: 'inferno', icon: '🔥', name: 'Inferno Cleave', short: '94% +3 Burn +25% splash',     full: '94% ATK, +3 Burn, 25% adjacent splash.',                            tone: 'crit',   mult: 0.94, hits: 1, isMagic: false, burnAdd: 3, splashPct: 0.25 },
-    atk_arcane:      { id: 'atk_arcane',      kind: 'ATK', archetype: 'storm',   icon: '⚡', name: 'Arcane Bolt',    short: '88% +4/Storm',                full: '88% magic ATK (+4 per Storm).',                                     tone: 'magic',  mult: 0.88, hits: 1, isMagic: true,  stormDmgPer: 4 },
-    atk_starfall:    { id: 'atk_starfall',    kind: 'ATK', archetype: 'storm',   icon: '⚡', name: 'Starfall Storm', short: '94% +5/Storm (Crit 10+)',     full: '94% magic ATK (+5 per Storm). Crits on 10–12.',                     tone: 'magic',  mult: 0.94, hits: 1, isMagic: true,  stormDmgPer: 5, highCrit: true },
-    atk_siphon:      { id: 'atk_siphon',      kind: 'ATK', archetype: 'eclipse', icon: '🩸', name: 'Soul Siphon',    short: '102% · Drain 50%',            full: '102% ATK; heals 50% of damage (overheal→⛨).',                       tone: 'heal',   mult: 1.02, hits: 1, isMagic: false, drainPct: 0.50 },
-    atk_radiant:     { id: 'atk_radiant',     kind: 'ATK', archetype: 'eclipse', icon: '🩸', name: 'Holy Lance',     short: '108% · Heal lowest 42%',      full: '108% magic ATK; heals lowest ally 42% (→⛨).',                       tone: 'gold',   mult: 1.08, hits: 1, isMagic: true,  healLowestPct: 0.42 },
-    atk_draco:       { id: 'atk_draco',       kind: 'ATK', archetype: 'tempo',   icon: '⚔',  name: 'Draco Tempest',  short: '118% · Crit 10–12',           full: '118% magic ATK. Crits on 10–12.',                                   tone: 'crit',   mult: 1.18, hits: 1, isMagic: true,  highCrit: true },
+    atk_strike:      { id: 'atk_strike',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  chip: 'Strike',   name: 'Quick Strike',   short: '1× 100% ATK',                 full: 'Deals 100% ATK.',                                                   tone: 'atk',    mult: 1.00, hits: 1, isMagic: false },
+    atk_twin:        { id: 'atk_twin',        kind: 'ATK', archetype: 'tempo',   icon: '⚔',  chip: 'Twin ×2',  name: 'Twin Slash',     short: '2× 62% ATK',                  full: '2 hits × 62% ATK.',                                                 tone: 'atk',    mult: 0.62, hits: 2, isMagic: false },
+    atk_flurry:      { id: 'atk_flurry',      kind: 'ATK', archetype: 'tempo',   icon: '⚔',  chip: 'Flurry×3', name: 'Blade Flurry',   short: '3× 50% ATK',                  full: '3 hits × 50% ATK.',                                                 tone: 'crit',   mult: 0.50, hits: 3, isMagic: false },
+    atk_execute:     { id: 'atk_execute',     kind: 'ATK', archetype: 'tempo',   icon: '⚔',  chip: 'Execute',  name: 'Reaper’s Edge',  short: '106% (×1.65 <50% HP)',        full: '106% ATK (×1.65 if target <50% HP).',                               tone: 'crit',   mult: 1.06, hits: 1, isMagic: false, executeMult: 1.65 },
+    atk_venom:       { id: 'atk_venom',       kind: 'ATK', archetype: 'venom',   icon: '☠',  chip: 'Venom',    name: 'Venom Fang',     short: '82% +4 Poison',               full: '82% ATK + 4 Poison.',                                               tone: 'poison', mult: 0.82, hits: 1, isMagic: false, poisonAdd: 4 },
+    atk_plague_bolt: { id: 'atk_plague_bolt', kind: 'ATK', archetype: 'venom',   icon: '☠',  chip: 'Plague',   name: 'Plague Bolt',    short: '84% +3/+2 PSN splash',        full: '84% magic ATK, +3 Poison (+2 adjacent).',                           tone: 'poison', mult: 0.84, hits: 1, isMagic: true,  poisonAdd: 3, poisonSplash: 2 },
+    atk_shield_slam: { id: 'atk_shield_slam', kind: 'ATK', archetype: 'bastion', icon: '⛨',  chip: 'Slam',     name: 'Body Slam',      short: '85% + 100% Shield DMG',       full: '85% ATK + 100% of current Shield.',                                 tone: 'shield', mult: 0.85, hits: 1, isMagic: false, shieldSlamPct: 1.0 },
+    atk_ember:       { id: 'atk_ember',       kind: 'ATK', archetype: 'inferno', icon: '🔥', chip: 'Ember',    name: 'Ember Claw',     short: '90% +3 Burn',                 full: '90% ATK + 3 Burn.',                                                 tone: 'crit',   mult: 0.90, hits: 1, isMagic: false, burnAdd: 3 },
+    atk_hellfire:    { id: 'atk_hellfire',    kind: 'ATK', archetype: 'inferno', icon: '🔥', chip: 'Cleave',   name: 'Inferno Cleave', short: '94% +3 Burn +25% splash',     full: '94% ATK, +3 Burn, 25% adjacent splash.',                            tone: 'crit',   mult: 0.94, hits: 1, isMagic: false, burnAdd: 3, splashPct: 0.25 },
+    atk_arcane:      { id: 'atk_arcane',      kind: 'ATK', archetype: 'storm',   icon: '⚡', chip: 'Bolt',     name: 'Arcane Bolt',    short: '88% +4/Storm',                full: '88% magic ATK (+4 per Storm).',                                     tone: 'magic',  mult: 0.88, hits: 1, isMagic: true,  stormDmgPer: 4 },
+    atk_starfall:    { id: 'atk_starfall',    kind: 'ATK', archetype: 'storm',   icon: '⚡', chip: 'Starfall', name: 'Starfall Storm', short: '94% +5/Storm (Crit 10+)',     full: '94% magic ATK (+5 per Storm). Crits on 10–12.',                     tone: 'magic',  mult: 0.94, hits: 1, isMagic: true,  stormDmgPer: 5, highCrit: true },
+    atk_siphon:      { id: 'atk_siphon',      kind: 'ATK', archetype: 'eclipse', icon: '🩸', chip: 'Siphon',   name: 'Soul Siphon',    short: '102% · Drain 50%',            full: '102% ATK; heals 50% of damage (overheal→⛨).',                       tone: 'heal',   mult: 1.02, hits: 1, isMagic: false, drainPct: 0.50 },
+    atk_radiant:     { id: 'atk_radiant',     kind: 'ATK', archetype: 'eclipse', icon: '🩸', chip: 'Lance',    name: 'Holy Lance',     short: '108% · Heal lowest 42%',      full: '108% magic ATK; heals lowest ally 42% (→⛨).',                       tone: 'gold',   mult: 1.08, hits: 1, isMagic: true,  healLowestPct: 0.42 },
+    atk_draco:       { id: 'atk_draco',       kind: 'ATK', archetype: 'tempo',   icon: '⚔',  chip: 'Draco',    name: 'Draco Tempest',  short: '118% · Crit 10–12',           full: '118% magic ATK. Crits on 10–12.',                                   tone: 'crit',   mult: 1.18, hits: 1, isMagic: true,  highCrit: true },
 
     // ===== PLAY SLOTS (Trigger on Deploy AND Combo Cast!) =====
-    play_catalyst:     { id: 'play_catalyst',     kind: 'PLAY', archetype: 'venom',   icon: '☠',  name: 'Catalyst',       short: '×2 Foe Poison (or +3)',   full: 'Double target Poison (cap +80), or +3.',                            tone: 'poison' },
-    play_fumes:        { id: 'play_fumes',        kind: 'PLAY', archetype: 'venom',   icon: '☠',  name: 'Noxious Fumes',  short: '+3 Poison ALL foes',      full: '+3 Poison to all enemies.',                                         tone: 'poison' },
-    play_fortify:      { id: 'play_fortify',      kind: 'PLAY', archetype: 'bastion', icon: '⛨',  name: 'Fortify Wall',   short: '+25 ⛨ (+12 adj.)',        full: 'Deploy: +25 ⛨ self, +12 adj. Cast: +18 ⛨ all.',                     tone: 'shield' },
-    play_entrench:     { id: 'play_entrench',     kind: 'PLAY', archetype: 'bastion', icon: '⛨',  name: 'Entrench',       short: '×2 Top Ally ⛨ (or +26)',  full: 'Double top ally Shield (cap +100), or +26 ⛨.',                      tone: 'shield' },
-    play_spark_draw:   { id: 'play_spark_draw',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', name: 'Arcane Insight', short: 'Draw +2 Cards',           full: 'Draw 2 cards.',                                                     tone: 'magic' },
-    play_overcharge:   { id: 'play_overcharge',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', name: 'Mana Surge',     short: '+1⚡ & 10 Zap',           full: '+1 Energy and 10 magic DMG to a foe.',                              tone: 'magic' },
-    play_war_cry:      { id: 'play_war_cry',      kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'War Cry',        short: '+8 All Ally ATK',         full: '+8 ATK to all allies this turn.',                                   tone: 'buff' },
-    play_mark:         { id: 'play_mark',         kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'Hunter’s Mark',  short: 'Vuln ×1.4 (2t)',          full: 'Apply Vulnerable (+40% DMG, 2 turns).',                             tone: 'crit' },
-    play_sky_dive:     { id: 'play_sky_dive',     kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  name: 'Sky Dive',       short: 'Free 85% Hit',            full: 'Deals 85% ATK on play.',                                            tone: 'crit' },
-    play_ignite:       { id: 'play_ignite',       kind: 'PLAY', archetype: 'inferno', icon: '🔥', name: 'Pyre Ignite',    short: '8 DMG +4 Burn',           full: '8 DMG + 4 Burn.',                                                   tone: 'crit' },
-    play_combust:      { id: 'play_combust',      kind: 'PLAY', archetype: 'inferno', icon: '🔥', name: 'Combust!',       short: 'Explode Burn ×2.5',       full: 'Deal Burn ×2.5 to all foes (keeps Burn).',                          tone: 'crit' },
-    play_sanctuary:    { id: 'play_sanctuary',    kind: 'PLAY', archetype: 'eclipse', icon: '🩸', name: 'Sun Sanctuary',  short: '+28 HP (Overheal→⛨)',     full: 'Heal lowest ally +28 HP (overheal→⛨).',                             tone: 'gold' },
-    play_blood_ritual: { id: 'play_blood_ritual', kind: 'PLAY', archetype: 'eclipse', icon: '🩸', name: 'Blood Ritual',   short: '−8 HP → +2⚡ +8 ATK',     full: 'Top ally −8 HP: +2 Energy, +8 team ATK.',                           tone: 'crit' },
+    play_catalyst:     { id: 'play_catalyst',     kind: 'PLAY', archetype: 'venom',   icon: '☠',  chip: 'Cat ×2',   name: 'Catalyst',       short: '×2 Foe Poison (or +3)',   full: 'Double target Poison (cap +80), or +3.',                            tone: 'poison' },
+    play_fumes:        { id: 'play_fumes',        kind: 'PLAY', archetype: 'venom',   icon: '☠',  chip: 'Fumes',    name: 'Noxious Fumes',  short: '+3 Poison ALL foes',      full: '+3 Poison to all enemies.',                                         tone: 'poison' },
+    play_fortify:      { id: 'play_fortify',      kind: 'PLAY', archetype: 'bastion', icon: '⛨',  chip: 'Wall',     name: 'Fortify Wall',   short: '+25 ⛨ (+12 adj.)',        full: 'Deploy: +25 ⛨ self, +12 adj. Cast: +18 ⛨ all.',                     tone: 'shield' },
+    play_entrench:     { id: 'play_entrench',     kind: 'PLAY', archetype: 'bastion', icon: '⛨',  chip: 'Entrench', name: 'Entrench',       short: '×2 Top Ally ⛨ (or +26)',  full: 'Double top ally Shield (cap +100), or +26 ⛨.',                      tone: 'shield' },
+    play_spark_draw:   { id: 'play_spark_draw',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', chip: 'Draw+2',   name: 'Arcane Insight', short: 'Draw +2 Cards',           full: 'Draw 2 cards.',                                                     tone: 'magic' },
+    play_overcharge:   { id: 'play_overcharge',   kind: 'PLAY', archetype: 'storm',   icon: '⚡', chip: 'Surge',    name: 'Mana Surge',     short: '+1⚡ & 10 Zap',           full: '+1 Energy and 10 magic DMG to a foe.',                              tone: 'magic' },
+    play_war_cry:      { id: 'play_war_cry',      kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  chip: 'WarCry',   name: 'War Cry',        short: '+8 All Ally ATK',         full: '+8 ATK to all allies this turn.',                                   tone: 'buff' },
+    play_mark:         { id: 'play_mark',         kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  chip: 'Mark',     name: 'Hunter’s Mark',  short: 'Vuln ×1.4 (2t)',          full: 'Apply Vulnerable (+40% DMG, 2 turns).',                             tone: 'crit' },
+    play_sky_dive:     { id: 'play_sky_dive',     kind: 'PLAY', archetype: 'tempo',   icon: '⚔',  chip: 'Dive',     name: 'Sky Dive',       short: 'Free 85% Hit',            full: 'Deals 85% ATK on play.',                                            tone: 'crit' },
+    play_ignite:       { id: 'play_ignite',       kind: 'PLAY', archetype: 'inferno', icon: '🔥', chip: 'Ignite',   name: 'Pyre Ignite',    short: '8 DMG +4 Burn',           full: '8 DMG + 4 Burn.',                                                   tone: 'crit' },
+    play_combust:      { id: 'play_combust',      kind: 'PLAY', archetype: 'inferno', icon: '🔥', chip: 'Combust',  name: 'Combust!',       short: 'Explode Burn ×2.5',       full: 'Deal Burn ×2.5 to all foes (keeps Burn).',                          tone: 'crit' },
+    play_sanctuary:    { id: 'play_sanctuary',    kind: 'PLAY', archetype: 'eclipse', icon: '🩸', chip: 'Heal+28',  name: 'Sun Sanctuary',  short: '+28 HP (Overheal→⛨)',     full: 'Heal lowest ally +28 HP (overheal→⛨).',                             tone: 'gold' },
+    play_blood_ritual: { id: 'play_blood_ritual', kind: 'PLAY', archetype: 'eclipse', icon: '🩸', chip: 'Ritual',   name: 'Blood Ritual',   short: '−8 HP → +2⚡ +8 ATK',     full: 'Top ally −8 HP: +2 Energy, +8 team ATK.',                           tone: 'crit' },
 
     // ===== TRIGGER SLOTS (Tier 2+ Passives & Dice Combat Triggers) =====
-    trg_toxic_aura:  { id: 'trg_toxic_aura',  kind: 'TRIGGER', archetype: 'venom',   icon: '☠',  name: 'Toxic Aura',     short: 'd6 3+: +3 Poison',         full: 'On hit, d6 3+: +3 Poison.',                                        tone: 'poison', dieMin: 3 },
-    trg_barricade:   { id: 'trg_barricade',   kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Barricade',      short: 'No ⛨ decay · −22% DMG',    full: 'Shield never decays; −22% DMG taken.',                             tone: 'shield' },
-    trg_thorns:      { id: 'trg_thorns',      kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Iron Thorns',    short: 'Reflect 10 + 30% ⛨',       full: 'When hit, reflect 10 + 30% Shield.',                               tone: 'shield' },
-    trg_counter:     { id: 'trg_counter',     kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  name: 'Counter Ward',   short: 'd6 4+: Halve & Reflect',   full: 'When hit, d6 4+: halve DMG and reflect 50%.',                      tone: 'shield', dieMin: 4 },
-    trg_storm_zap:   { id: 'trg_storm_zap',   kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', name: 'Storm Conduit',  short: 'Any Play: 6 Zap',          full: 'Each card played zaps a foe for 6 DMG.',                           tone: 'magic' },
-    trg_mirror:      { id: 'trg_mirror',      kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', name: 'Mirror Echo',    short: 'd6 3+: Copy Foe Slot',     full: 'On deploy, d6 3+: copy a foe TRIGGER/ULT.',                        tone: 'magic',  dieMin: 3 },
-    trg_loaded_dice: { id: 'trg_loaded_dice', kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  name: 'Loaded Dice',    short: '+2 on 2d6 Rolls',          full: '+2 to 2d6 attack rolls (max 12).',                                 tone: 'gold' },
-    trg_windstep:    { id: 'trg_windstep',    kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  name: 'Windstep',       short: 'd6 5+: Bonus Strike',      full: 'After attacking, d6 5+: strike again (max 1).',                    tone: 'spd',    dieMin: 5 },
-    trg_fury:        { id: 'trg_fury',        kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', name: 'Berserk Fury',   short: '+5 ATK/hit (max +30)',     full: '+5 permanent ATK per hit (max +30).',                              tone: 'buff' },
-    trg_wildfire:    { id: 'trg_wildfire',    kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', name: 'Wildfire',       short: 'Turn: +2 Burn ALL foes',   full: 'Turn start: +2 Burn to all enemies.',                              tone: 'crit' },
-    trg_overheal:    { id: 'trg_overheal',    kind: 'TRIGGER', archetype: 'eclipse', icon: '🩸', name: 'Immortal Drain', short: 'Mend 12% · Overheal→⛨',    full: 'Turn start: heal 12% HP (overheal→⛨).',                           tone: 'heal' },
+    trg_toxic_aura:  { id: 'trg_toxic_aura',  kind: 'TRIGGER', archetype: 'venom',   icon: '☠',  chip: 'ToxAura', name: 'Toxic Aura',     short: 'd6 3+: +3 Poison',         full: 'On hit, d6 3+: +3 Poison.',                                        tone: 'poison', dieMin: 3 },
+    trg_barricade:   { id: 'trg_barricade',   kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  chip: 'Barric.', name: 'Barricade',      short: 'No ⛨ decay · −22% DMG',    full: 'Shield never decays; −22% DMG taken.',                             tone: 'shield' },
+    trg_thorns:      { id: 'trg_thorns',      kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  chip: 'Thorns',  name: 'Iron Thorns',    short: 'Reflect 10 + 30% ⛨',       full: 'When hit, reflect 10 + 30% Shield.',                               tone: 'shield' },
+    trg_counter:     { id: 'trg_counter',     kind: 'TRIGGER', archetype: 'bastion', icon: '⛨',  chip: 'Counter', name: 'Counter Ward',   short: 'd6 4+: Halve & Reflect',   full: 'When hit, d6 4+: halve DMG and reflect 50%.',                      tone: 'shield', dieMin: 4 },
+    trg_storm_zap:   { id: 'trg_storm_zap',   kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', chip: 'Zap +6',  name: 'Storm Conduit',  short: 'Any Play: 6 Zap',          full: 'Each card played zaps a foe for 6 DMG.',                           tone: 'magic' },
+    trg_mirror:      { id: 'trg_mirror',      kind: 'TRIGGER', archetype: 'storm',   icon: '⚡', chip: 'Mirror',  name: 'Mirror Echo',    short: 'd6 3+: Copy Foe Slot',     full: 'On deploy, d6 3+: copy a foe TRIGGER/ULT.',                        tone: 'magic',  dieMin: 3 },
+    trg_loaded_dice: { id: 'trg_loaded_dice', kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  chip: '2d6 +2',  name: 'Loaded Dice',    short: '+2 on 2d6 Rolls',          full: '+2 to 2d6 attack rolls (max 12).',                                 tone: 'gold' },
+    trg_windstep:    { id: 'trg_windstep',    kind: 'TRIGGER', archetype: 'tempo',   icon: '⚔',  chip: '2nd Hit', name: 'Windstep',       short: 'd6 5+: Bonus Strike',      full: 'After attacking, d6 5+: strike again (max 1).',                    tone: 'spd',    dieMin: 5 },
+    trg_fury:        { id: 'trg_fury',        kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', chip: 'Fury',    name: 'Berserk Fury',   short: '+5 ATK/hit (max +30)',     full: '+5 permanent ATK per hit (max +30).',                              tone: 'buff' },
+    trg_wildfire:    { id: 'trg_wildfire',    kind: 'TRIGGER', archetype: 'inferno', icon: '🔥', chip: 'BurnAll', name: 'Wildfire',       short: 'Turn: +2 Burn ALL foes',   full: 'Turn start: +2 Burn to all enemies.',                              tone: 'crit' },
+    trg_overheal:    { id: 'trg_overheal',    kind: 'TRIGGER', archetype: 'eclipse', icon: '🩸', chip: 'Mend',    name: 'Immortal Drain', short: 'Mend 12% · Overheal→⛨',    full: 'Turn start: heal 12% HP (overheal→⛨).',                           tone: 'heal' },
 
     // ===== ULT SLOTS (Tier 4 EX / Tier 5 ★ / Tier 6 👑 — 4th-Slot Build-Around Payoffs) =====
-    ult_plague_burst:   { id: 'ult_plague_burst',   kind: 'ULT', archetype: 'venom',   icon: '☠',  name: 'Plague Detonate', short: '+4/PSN · Spread on KO',   full: '+4 DMG per Poison. KO spreads half adj.',                          tone: 'poison' },
-    ult_fortress_slam:  { id: 'ult_fortress_slam',  kind: 'ULT', archetype: 'bastion', icon: '⛨',  name: 'Fortress Cannon', short: 'Post-hit: 55% Team ⛨',    full: 'After attack, deal 55% team Shield to lowest foe.',                tone: 'shield' },
-    ult_infinite_storm: { id: 'ult_infinite_storm', kind: 'ULT', archetype: 'storm',   icon: '⚡', name: 'Storm Overdrive', short: 'Storm 3+: ×2 +3/Storm',   full: 'At Storm ≥3, attack twice (+3 DMG/Storm).',                        tone: 'magic' },
-    ult_crit_blender:   { id: 'ult_crit_blender',   kind: 'ULT', archetype: 'tempo',   icon: '⚔',  name: 'Blade Tempest',   short: 'Crit: +1⚡ & Free Hit',    full: 'Crits grant +1 next-turn Energy + bonus strike.',                  tone: 'crit' },
-    ult_supernova:      { id: 'ult_supernova',      kind: 'ULT', archetype: 'inferno', icon: '🔥', name: 'Solar Supernova', short: '×2 Burn · Boom ≥8',       full: 'Double target Burn; at ≥8, detonate Burn ×1.5.',                   tone: 'crit' },
-    ult_soul_harvest:   { id: 'ult_soul_harvest',   kind: 'ULT', archetype: 'eclipse', icon: '🩸', name: 'Eclipse Harvest', short: 'KO: +12 ATK +24 HP +38',  full: 'On KO: +12 ATK, +24 Max HP, heal +38 (→⛨).',                       tone: 'gold' },
+    ult_plague_burst:   { id: 'ult_plague_burst',   kind: 'ULT', archetype: 'venom',   icon: '☠',  chip: 'Detonate', name: 'Plague Detonate', short: '+4/PSN · Spread on KO',   full: '+4 DMG per Poison. KO spreads half adj.',                          tone: 'poison' },
+    ult_fortress_slam:  { id: 'ult_fortress_slam',  kind: 'ULT', archetype: 'bastion', icon: '⛨',  chip: 'Cannon',   name: 'Fortress Cannon', short: 'Post-hit: 55% Team ⛨',    full: 'After attack, deal 55% team Shield to lowest foe.',                tone: 'shield' },
+    ult_infinite_storm: { id: 'ult_infinite_storm', kind: 'ULT', archetype: 'storm',   icon: '⚡', chip: 'Overdrv',  name: 'Storm Overdrive', short: 'Storm 3+: ×2 +3/Storm',   full: 'At Storm ≥3, attack twice (+3 DMG/Storm).',                        tone: 'magic' },
+    ult_crit_blender:   { id: 'ult_crit_blender',   kind: 'ULT', archetype: 'tempo',   icon: '⚔',  chip: 'Tempest',  name: 'Blade Tempest',   short: 'Crit: +1⚡ & Free Hit',    full: 'Crits grant +1 next-turn Energy + bonus strike.',                  tone: 'crit' },
+    ult_supernova:      { id: 'ult_supernova',      kind: 'ULT', archetype: 'inferno', icon: '🔥', chip: 'Nova',     name: 'Solar Supernova', short: '×2 Burn · Boom ≥8',       full: 'Double target Burn; at ≥8, detonate Burn ×1.5.',                   tone: 'crit' },
+    ult_soul_harvest:   { id: 'ult_soul_harvest',   kind: 'ULT', archetype: 'eclipse', icon: '🩸', chip: 'Harvest',  name: 'Eclipse Harvest', short: 'KO: +12 ATK +24 HP +38',  full: 'On KO: +12 ATK, +24 Max HP, heal +38 (→⛨).',                       tone: 'gold' },
   };
 
   // ---------- 4-Stat Board Entity (with Generalized 2–4 Slot Kit & Status Stacks) ----------
@@ -302,7 +302,7 @@
     let bestIdx = -1;
     let bestHp = 0;
     slots.forEach((u, i) => {
-      if (u && u.hp > 10 && u.hp > bestHp) {
+      if (u && u.hp > 1 && u.hp > bestHp) {
         bestHp = u.hp;
         bestIdx = i;
       }
@@ -331,21 +331,45 @@
     const atkSlot = enemy.getAttackSlot();
     const weakMult = target && isSuperEffective(enemy.affinity, target.affinity) ? 1.5 : 1.0;
     const vulnMult = target && target.vulnerable > 0 ? 1.4 : 1.0;
+    const execMult = (atkSlot.executeMult && target && target.hp < target.maxHp * 0.5) ? atkSlot.executeMult : 1.0;
     const hits = (atkSlot.hits || 1) + (enemy.hasSlot('ult_infinite_storm') && stormCount >= 3 ? 1 : 0);
-    let perHit = enemy.effectiveAtk * atkSlot.mult
-      + (atkSlot.stormDmgPer ? atkSlot.stormDmgPer * stormCount : 0)
+    const stormPerHit = (atkSlot.stormDmgPer ? atkSlot.stormDmgPer * stormCount : 0)
       + (enemy.hasSlot('ult_infinite_storm') && stormCount >= 3 ? stormCount * 3 : 0);
-    if (atkSlot.shieldSlamPct) perHit += Math.round(enemy.shield * atkSlot.shieldSlamPct);
-    const estPerHit = Math.max(4, Math.round((perHit - defVal * (0.90 / hits)) * weakMult * vulnMult));
-    const totalEst = estPerHit * hits;
+    const shieldSlamBonus = atkSlot.shieldSlamPct ? Math.round(enemy.shield * atkSlot.shieldSlamPct) : 0;
+    const poisonPayoffBonus = (enemy.hasSlot('ult_plague_burst') && target) ? target.poison * 4 : 0;
+    const hasBarricade = Boolean(target && target.hasSlot('trg_barricade'));
+
+    let totalEst = 0;
+    for (let h = 0; h < hits; h++) {
+      const raw = enemy.effectiveAtk * atkSlot.mult
+        + (h === 0 ? shieldSlamBonus : 0)
+        + stormPerHit
+        - defVal * (0.90 / hits);
+      let d = Math.max(4, Math.round(raw * weakMult * vulnMult * execMult))
+        + (h === 0 ? poisonPayoffBonus : 0);
+      if (hasBarricade) d = Math.max(2, d - Math.round(d * 0.22));
+      totalEst += d;
+    }
+
+    const perHitEst = Math.round(totalEst / hits);
     const prefix = atkSlot.shieldSlamPct ? '⛨' : atkSlot.poisonAdd ? '☠' : atkSlot.burnAdd ? '🔥' : atkSlot.drainPct ? '🩸' : '⚔';
-    const amtLabel = hits > 1 ? `${hits}×${estPerHit}` : `~${totalEst}`;
+    const amtLabel = hits > 1 ? `${hits}×${perHitEst}` : `~${totalEst}`;
+    const reasons = [];
+    if (weakMult > 1) reasons.push('WEAK ×1.5');
+    if (vulnMult > 1) reasons.push('VULN ×1.4');
+    if (execMult > 1) reasons.push(`EXEC ×${execMult}`);
+    const isSuper = reasons.length > 0;
+    const baseLabel = tIdx >= 0 ? `${prefix} ${amtLabel} → S${tIdx + 1}` : `${prefix} ${amtLabel}`;
+    const label = baseLabel + (isSuper ? ' ▲' : '');
+    const tooltip = `${enemy.name} (${atkSlot.name}) → ${tIdx >= 0 ? `S${tIdx + 1} (${target ? target.name : 'Empty'})` : 'No target'} · ~${totalEst} DMG on Solid 2d6${reasons.length ? ` · ${reasons.join(', ')}` : ''}`;
     return {
       targetSlotIdx: tIdx,
       estDmg: totalEst,
       hits,
-      label: tIdx >= 0 ? `${prefix} ${amtLabel} → S${tIdx + 1}` : `${prefix} ${amtLabel}`,
-      isSuper: weakMult > 1 || vulnMult > 1,
+      label,
+      isSuper,
+      reasons,
+      tooltip,
     };
   }
 
@@ -388,6 +412,8 @@
           poisonDeltas.push({ slotIdx: pIdx, add: 3, total: pFoe.poison, doubled: false });
           detail = `+3 Poison → ${pFoe.name} (☠${pFoe.poison})!`;
         }
+      } else {
+        detail = 'No foes on board.';
       }
     } else if (id === 'play_fumes') {
       enemySlots.forEach((f, i) => {
@@ -456,26 +482,38 @@
         }
       });
       detail = '+8 ATK to all allies!';
-    } else if (id === 'play_mark' && foe) {
-      foe.vulnerable = Math.max(foe.vulnerable, 2);
-      vulnSlotIdx = targetIdx;
-      enemySlotsHit.push(targetIdx);
-      detail = `${foe.name} Vulnerable (×1.4 DMG)!`;
-    } else if (id === 'play_sky_dive' && foe && actor) {
-      const weak = isSuperEffective(actor.affinity, foe.affinity) ? 1.5 : 1.0;
-      const vuln = foe.vulnerable > 0 ? 1.4 : 1.0;
-      const raw = Math.max(8, Math.round((actor.effectiveAtk * 0.85 - foe.def * 0.40) * weak * vuln));
-      const dRes = _applyDirectDamage(foe, raw, false);
-      instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: false });
-      enemySlotsHit.push(targetIdx);
-      detail = `Sky Dive ${dRes.total} DMG → ${foe.name}!`;
-    } else if (id === 'play_ignite' && foe) {
-      const dRes = _applyDirectDamage(foe, 8, false);
-      foe.burn += 4;
-      instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: true });
-      burnDeltas.push({ slotIdx: targetIdx, add: 4, total: foe.burn });
-      enemySlotsHit.push(targetIdx);
-      detail = `8 Fire DMG +4 Burn → ${foe.name}!`;
+    } else if (id === 'play_mark') {
+      if (foe) {
+        foe.vulnerable = Math.max(foe.vulnerable, 2);
+        vulnSlotIdx = targetIdx;
+        enemySlotsHit.push(targetIdx);
+        detail = `${foe.name} Vulnerable (×1.4 DMG)!`;
+      } else {
+        detail = 'No foes on board.';
+      }
+    } else if (id === 'play_sky_dive') {
+      if (foe && actor) {
+        const weak = isSuperEffective(actor.affinity, foe.affinity) ? 1.5 : 1.0;
+        const vuln = foe.vulnerable > 0 ? 1.4 : 1.0;
+        const raw = Math.max(8, Math.round((actor.effectiveAtk * 0.85 - foe.def * 0.40) * weak * vuln));
+        const dRes = _applyDirectDamage(foe, raw, false);
+        instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: false });
+        enemySlotsHit.push(targetIdx);
+        detail = `Sky Dive ${dRes.total} DMG → ${foe.name}!`;
+      } else {
+        detail = 'No foes on board.';
+      }
+    } else if (id === 'play_ignite') {
+      if (foe) {
+        const dRes = _applyDirectDamage(foe, 8, false);
+        foe.burn += 4;
+        instantHits.push({ targetSlotIdx: targetIdx, dmg: dRes.total, hpDmg: dRes.hpDmg, shielded: dRes.shielded, isMagic: true });
+        burnDeltas.push({ slotIdx: targetIdx, add: 4, total: foe.burn });
+        enemySlotsHit.push(targetIdx);
+        detail = `8 Fire DMG +4 Burn → ${foe.name}!`;
+      } else {
+        detail = 'No foes on board.';
+      }
     } else if (id === 'play_combust') {
       let totalBoom = 0;
       enemySlots.forEach((f, i) => {
@@ -493,6 +531,8 @@
         foe.burn += 4;
         burnDeltas.push({ slotIdx: targetIdx, add: 4, total: foe.burn });
         detail = `No Burn yet → +4 Burn on ${foe.name}!`;
+      } else {
+        detail = 'No foes on board.';
       }
     } else if (id === 'play_sanctuary') {
       const lIdx = _pickLowestHpSlot(friendlySlots);
@@ -503,16 +543,22 @@
           if (res.healed > 0) allySlotsHit.push({ slotIdx: lIdx, kind: 'heal', amount: res.healed });
           if (res.shielded > 0) allySlotsHit.push({ slotIdx: lIdx, kind: 'shield', amount: res.shielded });
         }
-        detail = res.shielded > 0
+        detail = res.healed > 0 && res.shielded > 0
           ? `+${res.healed} HP & +${res.shielded} Overheal ⛨ → ${ally.name}!`
-          : `+${res.healed} HP → ${ally.name}!`;
+          : res.shielded > 0
+            ? `+${res.shielded} Overheal ⛨ → ${ally.name}!`
+            : `+${res.healed} HP → ${ally.name}!`;
       }
     } else if (id === 'play_blood_ritual') {
       const hIdx = _pickHighestHpSlot(friendlySlots);
       const donor = hIdx >= 0 ? friendlySlots[hIdx] : null;
+      let paid = 0;
       if (donor) {
-        donor.hp = Math.max(1, donor.hp - 8);
-        allySlotsHit.push({ slotIdx: hIdx, kind: 'hpCost', amount: 8 });
+        paid = Math.min(8, Math.max(0, donor.hp - 1));
+        if (paid > 0) {
+          donor.hp -= paid;
+          allySlotsHit.push({ slotIdx: hIdx, kind: 'hpCost', amount: paid });
+        }
       }
       energyGain = 2;
       if (grantEnergyFn) grantEnergyFn(2);
@@ -522,7 +568,7 @@
           allySlotsHit.push({ slotIdx: i, kind: 'atk', amount: 8 });
         }
       });
-      detail = '−8 HP → +2⚡ & +8 All ATK!';
+      detail = paid > 0 ? `−${paid} HP → +2⚡ & +8 All ATK!` : '+2⚡ & +8 All ATK!';
     }
 
     return {
@@ -636,8 +682,16 @@
         events.push({
           side, actor, kind: 'overheal', slotId: 'trg_overheal', name: 'Immortal Drain',
           healed: res.healed, shielded: res.shielded, tone: 'heal',
-          toast: res.shielded > 0 ? `+${res.healed} HP / +${res.shielded} ⛨` : `+${res.healed} HP`,
-          summary: `Immortal Drain restored +${res.healed} HP${res.shielded ? ` & +${res.shielded} Overheal ⛨` : ''}.`,
+          toast: res.healed > 0 && res.shielded > 0
+            ? `+${res.healed} HP / +${res.shielded} ⛨`
+            : res.shielded > 0
+              ? `+${res.shielded} Overheal ⛨`
+              : `+${res.healed} HP`,
+          summary: res.healed > 0 && res.shielded > 0
+            ? `Immortal Drain restored +${res.healed} HP & +${res.shielded} Overheal ⛨.`
+            : res.shielded > 0
+              ? `Immortal Drain granted +${res.shielded} Overheal ⛨.`
+              : `Immortal Drain restored +${res.healed} HP.`,
         });
       }
     }
@@ -696,6 +750,7 @@
 
     for (let h = 0; h < hitCount; h++) {
       if (defender.hp <= 0 || attacker.hp <= 0) break;
+      let hitReflect = 0;
       const rawPerHit = attacker.effectiveAtk * atkSlot.mult
         + (h === 0 ? shieldSlamBonus : 0)
         + stormBonusPerHit
@@ -720,7 +775,7 @@
         if (cdie >= 4) {
           const refl = Math.round(dmg * 0.50);
           dmg = Math.max(1, dmg - refl);
-          reflectedTotal += refl;
+          hitReflect += refl;
           abilityEvents.push({
             side: defenderSide, actor: defender, slotId: 'trg_counter', name: 'Counter Ward',
             tone: 'shield', toast: `REFLECT −${refl}!`, summary: `Counter Ward (d6=${cdie}) reflected ${refl} DMG!`,
@@ -730,7 +785,7 @@
 
       if (defender.hasSlot('trg_thorns') && h === 0 && dmg > 0) {
         const thorns = Math.round(10 + defender.shield * 0.30);
-        reflectedTotal += thorns;
+        hitReflect += thorns;
         abilityEvents.push({
           side: defenderSide, actor: defender, slotId: 'trg_thorns', name: 'Iron Thorns',
           tone: 'shield', toast: `THORNS −${thorns}!`, summary: `Iron Thorns dealt ${thorns} reflect DMG!`,
@@ -751,10 +806,12 @@
         defender.burn += atkSlot.burnAdd;
         burnAdded += atkSlot.burnAdd;
       }
-    }
 
-    if (reflectedTotal > 0) {
-      attacker.hp = Math.max(0, attacker.hp - reflectedTotal);
+      // Apply reflect immediately so a lethal counter stops remaining hits of multi-hit attacks!
+      if (hitReflect > 0) {
+        attacker.hp = Math.max(0, attacker.hp - hitReflect);
+        reflectedTotal += hitReflect;
+      }
     }
 
     // Plague Bolt poison splash
@@ -889,9 +946,12 @@
       const hRes = attacker.healWithOverheal(38, true);
       healTotal += hRes.healed;
       shieldFromOverhealTotal += hRes.shielded;
+      const gainParts = ['+12 ATK', '+24 Max HP'];
+      if (hRes.healed > 0) gainParts.push(`+${hRes.healed} HP`);
+      if (hRes.shielded > 0) gainParts.push(`+${hRes.shielded}⛨`);
       abilityEvents.push({
         side: attackerSide, actor: attacker, slotId: 'ult_soul_harvest', name: 'Eclipse Harvest',
-        tone: 'gold', toast: '+12 ATK +24 MAX!', summary: `Eclipse Harvest claimed a soul (+12 ATK, +24 Max HP, +${hRes.healed} HP${hRes.shielded ? ` +${hRes.shielded}⛨` : ''})!`,
+        tone: 'gold', toast: '+12 ATK +24 MAX!', summary: `Eclipse Harvest claimed a soul (${gainParts.join(', ')})!`,
       });
     }
 

@@ -46,6 +46,10 @@
       this.handKeys = [];
       this.discardPile = [];
       this.pinnedHandKey = null;
+      this.selectedHandKey = null;
+      this._emptyClashWarnedTurn = -1;
+      this._activeDragCleanup = null;
+      this._tutorialStep = null;
       this.pitchUsedTurn = false;
       this.energy = 3;
       this.maxEnergy = 3;
@@ -67,6 +71,7 @@
 
       this.vfxParticles = [];
       this.activeArrow = null;
+      this.hoverArrow = null;
       this.vfxSlashes = [];
       this.vfxProjectiles = [];
       this.vfxRings = [];
@@ -95,16 +100,29 @@
       });
     }
 
+    _cleanupActiveDrag() {
+      if (typeof this._activeDragCleanup === 'function') {
+        const fn = this._activeDragCleanup;
+        this._activeDragCleanup = null;
+        try { fn(); } catch { /* ignore */ }
+      }
+    }
+
     get speedMult() { return SPEEDS[this.speedIdx].mult; }
 
     abort() {
+      this._cleanupActiveDrag();
       this.sessionId++;
       this.phase = 'idle';
       this.battleStarted = false;
       this.autoPlay = false;
       this._autoLoopRunning = false;
       this.actionBusy = false;
+      this.selectedHandKey = null;
+      this._tutorialStep = null;
+      this._emptyClashWarnedTurn = -1;
       this.activeArrow = null;
+      this.hoverArrow = null;
       this.vfxSlashes = [];
       const pendingProj = this.vfxProjectiles;
       this.vfxProjectiles = [];
@@ -120,9 +138,13 @@
           delete mat.dataset.phase;
           delete mat.dataset.controlMode;
         }
+        const hab = this.container.querySelector('#handActionBar');
+        if (hab) hab.hidden = true;
+        const tut = this.container.querySelector('#tutCoachBar');
+        if (tut) tut.hidden = true;
         this.container.querySelectorAll('.battle-ready-overlay, .flying-card-ghost, .flying-card-back, .flying-flip-card, .dragging-card-ghost, .combo-cast-stage-card, .combo-drop-halo, .playmat-phase-banner, .move-windup-chip, .orb-float-callout').forEach(el => el.remove());
-        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over').forEach(el => {
-          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over');
+        this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-combo-preview, .has-active-turn, .is-turn-active, .is-slot-landed, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over, .is-tap-target, .is-hover-target, .tut-spotlight, .is-ready-pulse, .anim-nudge-card').forEach(el => {
+          el.classList.remove('is-drag-over', 'is-drop-preview', 'is-combo-preview', 'has-active-turn', 'is-turn-active', 'is-slot-landed', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over', 'is-tap-target', 'is-hover-target', 'tut-spotlight', 'is-ready-pulse', 'anim-nudge-card');
         });
       }
     }
@@ -209,6 +231,7 @@
           <div class="battle-layout ${this.logOpen ? 'has-log' : ''}">
             <div class="playmat sts-playmat" id="playmat">
               <canvas class="playmat-vfx" id="vfxCanvas"></canvas>
+              <div class="tut-coach-bar" id="tutCoachBar" hidden></div>
               <span class="mat-corner tl"></span><span class="mat-corner tr"></span>
               <span class="mat-corner bl"></span><span class="mat-corner br"></span>
 
@@ -233,11 +256,11 @@
               <div class="clash-wrap">
                 <div class="sts-center-bar">
                   <div class="sts-energy-group">
-                    <div class="energy-orb" id="energyOrb" title="Energy per turn: 3 (+1 on Fate d6 5–6) + Pitch +1">
+                    <div class="energy-orb" id="energyOrb" title="Turn Energy: 3⚡ base (+1⚡ on Fate d6 5–6) · Pitch +1⚡">
                       <span class="e-bolt">⚡</span><strong id="energyVal">3/3</strong>
                     </div>
                     <span class="combo-chip" id="comboChip" hidden>STORM ×0</span>
-                    <span class="pitch-chip" id="pitchChip" title="Drag any card to DISC once per turn for +1 Energy & Draw +1!">Pitch 1/1</span>
+                    <span class="pitch-chip" id="pitchChip" title="Drag any card to DISC (or select & tap here) once per turn for +1 Energy & Draw +1!">Pitch 1/1</span>
                   </div>
 
                   <div class="callout-pill sts-callout" id="calloutPill">
@@ -249,7 +272,7 @@
                   </div>
 
                   <div class="sts-right-actions">
-                    <div class="dice-tray compact-dice" id="diceTray">
+                    <div class="dice-tray compact-dice" id="diceTray" title="2d6 Attack: 2=×0.5 · 3–5=×0.8 · 6–8=×1.0 · 9–10=×1.25 · 11–12=×1.5 CRIT | Fate d6: 1–4=3⚡ · 5–6=4⚡">
                       <div class="die-slot" id="diceVisualSlot">${Art.renderDieFaceSVG(6, 26)}${Art.renderDieFaceSVG(5, 26)}</div>
                       <div class="dice-readout"><span class="dice-formula" id="diceFormula">2d6</span><strong class="dice-total" id="diceTotal">—</strong></div>
                     </div>
@@ -259,13 +282,13 @@
                 <div class="dice-key-bar">
                   <span class="dk-item"><b>2d6:</b> 11–12 <b class="is-crit">CRIT</b></span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item"><b>Match</b> −1E</span>
+                  <span class="dk-item"><b>Match<span class="dk-long"> Icon</span></b> −1⚡</span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item"><b>DISC:</b> Pitch +1⚡+1🃏</span>
+                  <span class="dk-item"><b class="dk-long">DISC: </b><b>Pitch</b> +1⚡+1🃏</span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item"><b>📌</b> Keep 1</span>
+                  <span class="dk-item"><b>📌</b> Keep 1<span class="dk-long"> (rest discard)</span></span>
                   <span class="dk-sep">·</span>
-                  <span class="dk-item is-crit"><b>First to 3★</b></span>
+                  <span class="dk-item is-crit"><b><span class="dk-long">First to </span>3★</b></span>
                 </div>
               </div>
 
@@ -274,11 +297,14 @@
                 ${[0, 1, 2].map(i => `<div class="board-slot player-slot" id="playerSlot${i}" data-slot="${i}"></div>`).join('')}
               </div>
 
+              <!-- Selected Hand Card Quick Action Bar (Mobile & Unplayable Explanation) -->
+              <div class="hand-action-bar" id="handActionBar" hidden></div>
+
               <!-- Fanned Player Hand Tray -->
               <div class="hand-dock" id="handDock">
                 <div class="pile-badge" id="drawPileBadge" title="Draw Pile"><span>DRAW</span><strong id="drawCount">10</strong></div>
                 <div class="hand-fan" id="handFan"></div>
-                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile — Drag a card here to Pitch (+1⚡ & Draw +1) once/turn"><span>DISC</span><strong id="discardCount">0</strong><em class="pitch-drop-lbl" id="pitchDropLbl">PITCH</em></div>
+                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile — Drag or tap a card here to Pitch (+1⚡ & Draw +1) once/turn"><span>DISC</span><strong id="discardCount">0</strong><em class="pitch-drop-lbl" id="pitchDropLbl">PITCH</em></div>
               </div>
             </div>
 
@@ -314,6 +340,11 @@
         if (!this.battleStarted || (this.phase !== 'player' && this.phase !== 'enemy' && this.phase !== 'clash')) return;
         SFX.playClick();
         this.autoPlay = !this.autoPlay;
+        if (this.autoPlay) {
+          this.selectedHandKey = null;
+          this._renderHandActionBar();
+          if (this._tutorialStep !== null) this._endTutorial(true);
+        }
         this._syncModeHUD();
         const pill = container.querySelector('#battleModePill');
         if (pill) this._pulseEl(pill, 'anim-chip-pop', 300);
@@ -364,9 +395,71 @@
         this.prepareEncounter();
       });
 
+      // Tap-to-deploy / tap-to-equip on player slots when a hand card is selected
+      [0, 1, 2].forEach(slotIdx => {
+        const slotEl = container.querySelector(`#playerSlot${slotIdx}`);
+        if (!slotEl) return;
+        slotEl.addEventListener('click', (e) => {
+          if (this.phase !== 'player' || this.actionBusy || this.autoPlay || !this.selectedHandKey) return;
+          const hIdx = this.handKeys.indexOf(this.selectedHandKey);
+          if (hIdx < 0) return;
+          const card = this.hand[hIdx];
+          if (!card) return;
+          const isItem = card.cardType === 'item';
+          const u = this.playerSlots[slotIdx];
+          const isOccupied = Boolean(u && u.hp > 0);
+          if (isItem && isOccupied && (u.attachedItems || []).length < 3) {
+            e.stopPropagation();
+            this._equipItemToSlot(hIdx, slotIdx);
+          } else if (!isItem && !isOccupied) {
+            e.stopPropagation();
+            this._playHandCardToSlot(hIdx, slotIdx);
+          }
+        });
+      });
+
+      // Tap DISC badge or Pitch chip to pitch currently selected hand card
+      const tryPitchSelected = () => {
+        if (this.phase !== 'player' || this.actionBusy || this.autoPlay || this.pitchUsedTurn) return;
+        if (!this.selectedHandKey) {
+          this._setCallout('PITCH', 'Select or drag a card to DISC', '1×/turn: +1⚡ Energy & Draw +1 card.', 'init');
+          return;
+        }
+        const hIdx = this.handKeys.indexOf(this.selectedHandKey);
+        if (hIdx >= 0) this._pitchHandCard(hIdx);
+      };
+      const discBadgeClick = container.querySelector('#discardPileBadge');
+      const pitchChipClick = container.querySelector('#pitchChip');
+      if (discBadgeClick) discBadgeClick.addEventListener('click', tryPitchSelected);
+      if (pitchChipClick) pitchChipClick.addEventListener('click', tryPitchSelected);
+
       container.querySelector('#clashBtn').addEventListener('click', () => {
         if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
+        // Guard against accidentally hitting Clash! with 0 fighters on board
+        const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
+        const hasPlayableFighter = this.hand.some(c => c.cardType !== 'item' && CE.getEffectiveCost(c, this.playerSlots) <= this.energy);
+        const canPitchToDig = !this.pitchUsedTurn && this.hand.length > 0;
+        if (!hasBoardFighter && (hasPlayableFighter || canPitchToDig) && this._emptyClashWarnedTurn !== this.roundNum) {
+          this._emptyClashWarnedTurn = this.roundNum;
+          SFX.playClick();
+          const fan = container.querySelector('#handFan');
+          if (fan) {
+            fan.querySelectorAll('.variant-hand').forEach((el, i) => {
+              const c = this.hand[i];
+              if (c && c.cardType !== 'item' && CE.getEffectiveCost(c, this.playerSlots) <= this.energy) {
+                this._pulseEl(el, 'anim-nudge-card', 500);
+              }
+            });
+          }
+          const s0 = container.querySelector('#playerSlot0 .empty-board-slot');
+          if (s0) this._pulseEl(s0, 'is-drop-preview', 900);
+          this._setCallout('PLAY A FIGHTER!', 'Tap or drag a card to S1–S3 first!', 'Or tap Clash! again to pass.', 'fumble');
+          return;
+        }
         SFX.playClick();
+        if (this._tutorialStep !== null) this._endTutorial(true);
+        this.selectedHandKey = null;
+        this._renderHandActionBar();
         this.resolveClashPhase();
       });
 
@@ -457,7 +550,7 @@
       const attachedList = entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length
         ? entity.attachedItems
         : (preEqItem ? [preEqItem] : []);
-      const cost = isItem ? CE.getBaseCost(card) : CE.getEffectiveCost(card, this.playerSlots);
+      const cost = CE.getEffectiveCost(card, side === 'enemy' ? this.enemySlots : this.playerSlots);
 
       let statsHtml = '';
       let bodyHtml = '';
@@ -495,13 +588,13 @@
         const baseStats = CD.getScaledStats(card, flair, preEqItem);
         const curHp = entity ? Math.max(0, Math.round(entity.hp)) : baseStats.hp;
         const maxHp = entity ? Math.max(1, Math.round(entity.maxHp)) : baseStats.hp;
-        const atk = entity ? Math.round(entity.atk) : baseStats.atk;
+        const atk = entity ? Math.round(entity.effectiveAtk) : baseStats.atk;
         const def = entity ? Math.round(entity.def) : baseStats.def;
         const spd = entity ? Math.round(entity.spd) : baseStats.spd;
         const shield = entity ? Math.round(entity.shield || 0) : 0;
         const poison = entity ? Math.round(entity.poison || 0) : 0;
         const burn = entity ? Math.round(entity.burn || 0) : 0;
-        const vuln = entity ? Math.round(entity.vuln || 0) : 0;
+        const vuln = entity ? Math.round(entity.vulnerable || 0) : 0;
         const kitIds = (entity && Array.isArray(entity.kit) && entity.kit.length)
           ? entity.kit.slice()
           : (card.kit || ['atk_strike', 'play_war_cry']).slice();
@@ -509,12 +602,22 @@
           kitIds.push(preEqItem.upgrade.grantSlotId);
         }
 
-        sig = `${entity ? entity.uid : card.id}:${side}:${curHp}/${maxHp}:${atk}:${def}:${spd}:${shield}:${poison}:${burn}:${vuln}:${kitIds.join(',')}:${attachedList.map(i => i.id).join(',')}`;
+        const mySlots = side === 'enemy' ? this.enemySlots : this.playerSlots;
+        const foeSlots = side === 'enemy' ? this.playerSlots : this.enemySlots;
+        const myIdx = entity ? mySlots.indexOf(entity) : -1;
+        const tIdx = (entity && myIdx >= 0 && (side === 'player' || side === 'enemy')) ? CE.pickTargetSlot(myIdx, foeSlots) : -1;
+        const targetEnt = tIdx >= 0 ? foeSlots[tIdx] : null;
+        const tWeak = Boolean(targetEnt && CE.isSuperEffective(entity.affinity, targetEnt.affinity));
+        const targetNoteHtml = targetEnt
+          ? `<div class="bcp-target-note">🎯 Attacks S${tIdx + 1} (${targetEnt.name})${tWeak ? ' · <b>WEAK ×1.5</b>' : ''}${targetEnt.vulnerable > 0 ? ' · <b>VULN ×1.4</b>' : ''}</div>`
+          : '';
+
+        sig = `${entity ? entity.uid : card.id}:${side}:${curHp}/${maxHp}:${atk}:${def}:${spd}:${shield}:${poison}:${burn}:${vuln}:${kitIds.join(',')}:${attachedList.map(i => i.id).join(',')}:${targetEnt ? `${targetEnt.uid}:${targetEnt.hp}:${targetEnt.vulnerable}` : ''}`;
         const statusChips = [];
         if (shield > 0) statusChips.push(`<span class="bcp-status is-shield">⛨ ${shield} Shield</span>`);
-        if (poison > 0) statusChips.push(`<span class="bcp-status is-poison">☠ ${poison} Poison</span>`);
-        if (burn > 0) statusChips.push(`<span class="bcp-status is-burn">🔥 ${burn} Burn</span>`);
-        if (vuln > 0) statusChips.push(`<span class="bcp-status is-vuln">⚡ Vulnerable ${vuln}</span>`);
+        if (poison > 0) statusChips.push(`<span class="bcp-status is-poison">☠ ${poison} Poison (${poison * 3}/turn)</span>`);
+        if (burn > 0) statusChips.push(`<span class="bcp-status is-burn">🔥 ${burn} Burn (${burn * 3} end)</span>`);
+        if (vuln > 0) statusChips.push(`<span class="bcp-status is-vuln">🔻 Vuln ${vuln}t (+40% DMG)</span>`);
 
         statsHtml = `
           <div class="bcp-stat-grid">
@@ -524,6 +627,7 @@
             <div><span>SPD</span><strong>${spd}</strong></div>
           </div>
           ${statusChips.length ? `<div class="bcp-status-row">${statusChips.join('')}</div>` : ''}
+          ${targetNoteHtml}
         `;
 
         const kitHtml = kitIds.map((slId, idx) => {
@@ -559,20 +663,20 @@
       if (sig === this._previewSig && host.querySelector('.bcp-wrap')) return;
       this._previewSig = sig;
 
-      const sideLabel = side === 'enemy' ? 'FOE' : side === 'hand' ? 'IN HAND' : side === 'item' ? 'ITEM' : 'ALLY';
+      const sideLabel = side === 'enemy' ? 'FOE' : side === 'hand' ? 'IN HAND' : side === 'item' ? 'GEAR' : 'ALLY';
 
       host.innerHTML = `
         <div class="bcp-wrap">
           <div class="bcp-art-stage ${isFullArt ? 'is-full-art' : ''}" id="bcpArtStage" title="Click to open Full Card Inspector">
             <img class="bcp-art-img" src="${artUrl}" alt="${card.name}" />
             <span class="bcp-side-badge is-${side}">${sideLabel}</span>
-            <span class="bcp-cost-badge">⚡${cost}E</span>
+            <span class="bcp-cost-badge">⚡${cost}</span>
             <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Inspect</button>
           </div>
           <div class="bcp-content">
             <div class="bcp-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
-              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item' : arch.shortLabel}</span>
+              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Gear' : arch.shortLabel}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 12)} ${aff.label}</span>
             </div>
             <h3 class="bcp-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h3>
@@ -715,6 +819,406 @@
       }
     }
 
+    // Guarantee an empty board never gets stuck with an all-item / unaffordable hand
+    _ensurePlayableFighterInHand(side) {
+      const slots = side === 'player' ? this.playerSlots : this.enemySlots;
+      const hand = side === 'player' ? this.hand : this.enemyHand;
+      const drawPile = side === 'player' ? this.drawPile : this.enemyDrawPile;
+      const discardPile = side === 'player' ? this.discardPile : this.enemyDiscardPile;
+      const energy = side === 'player' ? this.energy : this.enemyEnergy;
+
+      if (slots.some(u => u && u.hp > 0)) return { rescued: false, added: 0 };
+      const hasPlayable = () => hand.some(c => c && c.cardType !== 'item' && CE.getEffectiveCost(c, slots) <= energy);
+      if (hasPlayable()) return { rescued: false, added: 0 };
+
+      const pickLowestFighter = (pile) => {
+        let bestIdx = -1;
+        let bestCost = 999;
+        for (let i = 0; i < pile.length; i++) {
+          const c = pile[i];
+          if (!c || c.cardType === 'item') continue;
+          const cost = CE.getEffectiveCost(c, slots);
+          if (cost < bestCost) {
+            bestCost = cost;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      };
+
+      let srcPile = drawPile;
+      let srcIdx = pickLowestFighter(drawPile);
+      if (srcIdx < 0) {
+        srcPile = discardPile;
+        srcIdx = pickLowestFighter(discardPile);
+      }
+
+      let added = 0;
+      if (srcIdx >= 0) {
+        const picked = srcPile.splice(srcIdx, 1)[0];
+        if (hand.length >= 4) {
+          let repIdx = -1;
+          for (let i = hand.length - 1; i >= 0; i--) {
+            if (side !== 'player' || this.handKeys[i] !== this.pinnedHandKey) {
+              repIdx = i;
+              break;
+            }
+          }
+          if (repIdx < 0) repIdx = hand.length - 1;
+          const replaced = hand.splice(repIdx, 1)[0];
+          if (replaced) srcPile.push(replaced);
+          hand.splice(repIdx, 0, picked);
+        } else {
+          hand.push(picked);
+          if (side === 'player') this.handKeys.push(Art.nextUid('hc'));
+          added = 1;
+        }
+        if (srcPile === drawPile && drawPile.length > 1) {
+          const sh = CE.shuffleWithDice(drawPile);
+          drawPile.length = 0;
+          drawPile.push(...sh);
+        }
+      }
+
+      // Safety floor: if a fighter is in hand but costs more than energy on an empty board, bump energy
+      let minFighterCost = 999;
+      hand.forEach(c => {
+        if (c && c.cardType !== 'item') {
+          minFighterCost = Math.min(minFighterCost, CE.getEffectiveCost(c, slots));
+        }
+      });
+      if (minFighterCost < 999 && minFighterCost > energy) {
+        if (side === 'player') {
+          this.energy = minFighterCost;
+          this.maxEnergy = Math.max(this.maxEnergy, minFighterCost);
+        } else {
+          this.enemyEnergy = minFighterCost;
+        }
+      }
+      return { rescued: true, added };
+    }
+
+    _selectHandCard(handKey, explainIfBlocked = false) {
+      if (!handKey || !this.container) return;
+      const idx = this.handKeys.indexOf(handKey);
+      if (idx < 0) return;
+      const card = this.hand[idx];
+      if (!card) return;
+      const isItem = card.cardType === 'item';
+      const eCost = CE.getEffectiveCost(card, this.playerSlots);
+      const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
+
+      this.selectedHandKey = handKey;
+      SFX.playClick();
+      if (window.innerWidth >= 1024 && this.sideTab !== 'preview') {
+        this.sideTab = 'preview';
+        this._syncSidePanelTab();
+      }
+      this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
+      this._renderBoardAndHand();
+
+      if (explainIfBlocked) {
+        if (eCost > this.energy) {
+          const eOrb = this.container.querySelector('#energyOrb');
+          if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
+          this._spawnOrbFloat(`Need ⚡${eCost}`, 'spend');
+          this._setCallout(
+            'LOW ENERGY',
+            `Need ⚡${eCost} Energy (${this.energy} left)`,
+            this.pitchUsedTurn ? 'Hit Clash! ⚔ to fight.' : 'Pitch a card to DISC for +1⚡ & +1 Draw!',
+            'fumble'
+          );
+        } else if (!hasAllyTarget) {
+          const s0 = this.container.querySelector('#playerSlot0 .empty-board-slot');
+          if (s0) this._pulseEl(s0, 'is-drop-preview', 700);
+          this._setCallout('NO ALLY', 'Deploy a Fighter first!', 'Gear attaches onto a living ally in S1–S3.', 'fumble');
+        }
+      }
+    }
+
+    _renderHandActionBar() {
+      const bar = this.container && this.container.querySelector('#handActionBar');
+      if (!bar) return;
+
+      // Clear previous tap targets & matchup badges
+      this.container.querySelectorAll('#playerRow .board-slot.is-tap-target').forEach(el => el.classList.remove('is-tap-target'));
+      this._clearDeployMatchups();
+
+      if (this.phase !== 'player' || this.autoPlay || !this.selectedHandKey) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+      const idx = this.handKeys.indexOf(this.selectedHandKey);
+      if (idx < 0 || !this.hand[idx]) {
+        this.selectedHandKey = null;
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+
+      const card = this.hand[idx];
+      const isItem = card.cardType === 'item';
+      const eCost = CE.getEffectiveCost(card, this.playerSlots);
+      const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
+      const lowEnergy = eCost > this.energy;
+      const playable = !lowEnergy && hasAllyTarget;
+      const emptyIdx = this.playerSlots.findIndex(u => !u || u.hp <= 0);
+      const boardFull = emptyIdx < 0;
+
+      // Highlight valid tap targets directly on board slots
+      if (playable) {
+        for (let i = 0; i < 3; i++) {
+          const u = this.playerSlots[i];
+          const isOccupied = Boolean(u && u.hp > 0);
+          const slotEl = this.container.querySelector(`#playerSlot${i}`);
+          if (!slotEl) continue;
+          if ((isItem && isOccupied && (u.attachedItems || []).length < 3) || (!isItem && !isOccupied)) {
+            slotEl.classList.add('is-tap-target');
+          }
+        }
+        if (!isItem && !boardFull) this._showDeployMatchups(card);
+      }
+
+      let subText = '';
+      let primaryLabel = '';
+      if (lowEnergy) {
+        subText = `Need ⚡${eCost} Energy (${this.energy} left)${this.pitchUsedTurn ? '' : ' · Pitch +1⚡'}`;
+      } else if (!hasAllyTarget) {
+        subText = 'Deploy a Fighter first to attach Gear!';
+      } else if (isItem) {
+        subText = `${card.shortEffect || 'Upgrade Ally'} · Tap an ally or button`;
+        primaryLabel = '⚙ Equip';
+      } else if (boardFull) {
+        const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
+        subText = `Board full → Combo Cast: ${playSlot ? playSlot.short : 'Effect'}`;
+        primaryLabel = '✦ Cast';
+      } else {
+        subText = `⚡${eCost} · Tap S${emptyIdx + 1} or button`;
+        primaryLabel = `⚔ Play S${emptyIdx + 1}`;
+      }
+
+      const isPinned = this.pinnedHandKey === this.selectedHandKey;
+      bar.hidden = false;
+      bar.innerHTML = `
+        <div class="hab-info ${playable ? '' : 'is-blocked'}">
+          <strong>${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</strong>
+          <span>${subText}</span>
+        </div>
+        <div class="hab-actions">
+          ${playable ? `<button class="hab-btn ${isItem ? 'is-gold' : 'is-primary'}" id="habPlayBtn" type="button">${primaryLabel}</button>` : ''}
+          <button class="hab-btn ${isPinned ? 'is-gold' : ''}" id="habPinBtn" type="button" title="${isPinned ? 'Unpin card' : 'Keep this card for next turn'}">${isPinned ? '📌 Kept' : '📌 Pin'}</button>
+          ${!this.pitchUsedTurn ? `<button class="hab-btn is-pitch" id="habPitchBtn" type="button" title="Discard for +1 Energy & Draw +1">♻ Pitch</button>` : ''}
+          <button class="hab-btn" id="habInfoBtn" type="button" aria-label="Inspect card">i</button>
+          <button class="hab-btn" id="habCloseBtn" type="button" aria-label="Close">×</button>
+        </div>
+      `;
+
+      const playBtn = bar.querySelector('#habPlayBtn');
+      if (playBtn) {
+        playBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.phase !== 'player' || this.actionBusy) return;
+          this.selectedHandKey = null;
+          this._renderHandActionBar();
+          if (isItem) this._equipItemToSlot(idx, -1);
+          else this._playHandCardToSlot(idx, emptyIdx, { forceComboCast: boardFull });
+        });
+      }
+      const pinBtn = bar.querySelector('#habPinBtn');
+      if (pinBtn) {
+        pinBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.phase !== 'player' || this.actionBusy) return;
+          SFX.playClick();
+          const hk = this.handKeys[idx];
+          this.pinnedHandKey = (this.pinnedHandKey === hk) ? null : hk;
+          if (this._tutorialStep === 2) this._advanceTutorial('pin');
+          this._renderBoardAndHand();
+          this._setCallout(
+            this.pinnedHandKey ? 'PINNED 📌' : 'UNPINNED',
+            this.pinnedHandKey ? `Holding ${card.name} for next turn!` : `${card.name} will flush to DISC.`,
+            this.pinnedHandKey ? 'Kept for next turn.' : 'Discards at turn end.',
+            this.pinnedHandKey ? 'init' : ''
+          );
+        });
+      }
+      const pitchBtn = bar.querySelector('#habPitchBtn');
+      if (pitchBtn) {
+        pitchBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.phase !== 'player' || this.actionBusy || this.pitchUsedTurn) return;
+          this.selectedHandKey = null;
+          this._renderHandActionBar();
+          this._pitchHandCard(idx);
+        });
+      }
+      const infoBtn = bar.querySelector('#habInfoBtn');
+      if (infoBtn) {
+        infoBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          SFX.playClick();
+          this.app.openInspectModal(card);
+        });
+      }
+      const closeBtn = bar.querySelector('#habCloseBtn');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.selectedHandKey = null;
+          this._renderBoardAndHand();
+        });
+      }
+    }
+
+    _updateTurnGuidance() {
+      if (!this.container) return;
+      const clashBtn = this.container.querySelector('#clashBtn');
+      const discBadge = this.container.querySelector('#discardPileBadge');
+      if (!clashBtn) return;
+
+      const isPlayer = this.phase === 'player' && !this.actionBusy && !this.autoPlay;
+      const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
+      const playableCount = this.hand.filter(c => {
+        if (!c) return false;
+        const isItem = c.cardType === 'item';
+        const hasAlly = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
+        return hasAlly && CE.getEffectiveCost(c, this.playerSlots) <= this.energy;
+      }).length;
+
+      const shouldPulseClash = isPlayer && hasBoardFighter && playableCount === 0 && (this.pitchUsedTurn || this.hand.length === 0);
+      clashBtn.classList.toggle('is-ready-pulse', shouldPulseClash);
+
+      if (discBadge) {
+        const urgePitch = isPlayer && playableCount === 0 && !this.pitchUsedTurn && this.hand.length > 0;
+        discBadge.classList.toggle('is-pitch-ready', urgePitch);
+      }
+    }
+
+    // ---------- Non-Blocking 4-Step Interactive Battle Tutorial ----------
+    _startTutorial(force = false) {
+      if (force) {
+        this.app.state.tutorialSeen = false;
+        this.app.saveState();
+      }
+      if (this.app.state.tutorialSeen || this.autoPlay || this.phase !== 'player') return;
+      this._tutorialStep = 0;
+      this._renderTutorialStep();
+    }
+
+    _renderTutorialStep() {
+      if (!this.container) return;
+      this.container.querySelectorAll('.tut-spotlight').forEach(el => el.classList.remove('tut-spotlight'));
+      const bar = this.container.querySelector('#tutCoachBar');
+      if (!bar) return;
+
+      if (this._tutorialStep === null || this.phase === 'ended' || this.autoPlay) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+
+      const steps = [
+        {
+          badge: 'STEP 1/4',
+          title: 'Play a Fighter',
+          body: 'Tap a glowing card (or drag it up) to deploy it into S1–S3.',
+          target: '#handFan',
+          pos: 'top',
+          nextLabel: 'Next →',
+        },
+        {
+          badge: 'STEP 2/4',
+          title: 'Spend ⚡ Energy & Gear',
+          body: 'Matching a board card’s top-right icon costs −1⚡. Play another card or equip ⚙ Gear onto an ally.',
+          target: '#energyOrb',
+          pos: 'top',
+          nextLabel: 'Next →',
+        },
+        {
+          badge: 'STEP 3/4',
+          title: 'Stuck? Pitch or Pin',
+          body: 'Pitch 1 card to DISC per turn for +1⚡ & Draw +1. Tap 📌 on a card to keep it.',
+          target: '#discardPileBadge',
+          pos: 'top',
+          nextLabel: 'Next →',
+        },
+        {
+          badge: 'STEP 4/4',
+          title: 'Hit Clash! ⚔',
+          body: 'Fighters roll 2d6 (11–12 = CRIT ×1.5) and battle. First to 3★ KOs wins!',
+          target: '#clashBtn',
+          pos: 'top',
+          nextLabel: 'Got it ✓',
+        },
+      ];
+
+      const st = steps[this._tutorialStep];
+      if (!st) {
+        this._endTutorial(true);
+        return;
+      }
+
+      const targetEl = this.container.querySelector(st.target);
+      if (targetEl) targetEl.classList.add('tut-spotlight');
+
+      bar.dataset.pos = st.pos;
+      bar.hidden = false;
+      bar.innerHTML = `
+        <div class="tut-coach-head">
+          <span class="tut-step-badge">${st.badge}</span>
+          <button class="tut-skip-btn" id="tutSkipBtn" type="button">Skip</button>
+        </div>
+        <h4>${st.title}</h4>
+        <p>${st.body}</p>
+        <div class="tut-coach-actions">
+          <button class="tut-btn is-next" id="tutNextBtn" type="button">${st.nextLabel}</button>
+        </div>
+      `;
+
+      bar.querySelector('#tutSkipBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        SFX.playClick();
+        this._endTutorial(true);
+      });
+      bar.querySelector('#tutNextBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        SFX.playClick();
+        if (this._tutorialStep >= 3) this._endTutorial(true);
+        else {
+          this._tutorialStep += 1;
+          this._renderTutorialStep();
+        }
+      });
+    }
+
+    _advanceTutorial(trigger) {
+      if (this._tutorialStep === null) return;
+      if (this._tutorialStep === 0 && trigger === 'deploy') {
+        this._tutorialStep = 1;
+        this._renderTutorialStep();
+      } else if (this._tutorialStep === 1 && (trigger === 'second-play' || trigger === 'equip')) {
+        this._tutorialStep = 2;
+        this._renderTutorialStep();
+      } else if (this._tutorialStep === 2 && (trigger === 'pitch' || trigger === 'pin')) {
+        this._tutorialStep = 3;
+        this._renderTutorialStep();
+      }
+    }
+
+    _endTutorial(markSeen = true) {
+      this._tutorialStep = null;
+      if (this.container) {
+        this.container.querySelectorAll('.tut-spotlight').forEach(el => el.classList.remove('tut-spotlight'));
+        const bar = this.container.querySelector('#tutCoachBar');
+        if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+      }
+      if (markSeen) {
+        this.app.state.tutorialSeen = true;
+        this.app.saveState();
+      }
+    }
+
     prepareEncounter() {
       this.abort();
       const meta = this._getCurrentMeta();
@@ -733,6 +1237,8 @@
       this.handKeys = [];
       this.discardPile = [];
       this.pinnedHandKey = null;
+      this.selectedHandKey = null;
+      this._emptyClashWarnedTurn = -1;
       this.pitchUsedTurn = false;
       this.energy = 3;
       this.maxEnergy = 3;
@@ -750,6 +1256,7 @@
       this.telemetry = this._freshTelemetry();
       this.turnOrderMap = {};
       this.activeTurnKey = null;
+      this.hoverArrow = null;
 
       const banner = this.container.querySelector('#battleResultBanner');
       if (banner) banner.hidden = true;
@@ -780,12 +1287,21 @@
             <span class="ready-arch-chip is-foe"><span>${foeArch.icon}</span> ${meta.deckLabel}</span>
           </div>
           <p class="ready-subcopy">10v10 Duel · First to 3★ KOs</p>
-          <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
+          <div class="ready-btn-row">
+            <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
+            <button class="btn btn-ghost btn-sm" id="readyTutorialBtn" type="button">📖 Tutorial</button>
+          </div>
         </div>
       `;
       mat.appendChild(overlay);
       overlay.querySelector('#startBattleBtn').addEventListener('click', () => {
         SFX.playClick();
+        this.startBattle();
+      });
+      overlay.querySelector('#readyTutorialBtn').addEventListener('click', () => {
+        SFX.playClick();
+        this.app.state.tutorialSeen = false;
+        this.app.saveState();
         this.startBattle();
       });
     }
@@ -899,25 +1415,29 @@
       const fan = this.container.querySelector('#handFan');
       if (!drawEl || !fan) return;
       const handEls = Array.from(fan.querySelectorAll('.variant-hand'));
-      for (let k = 0; k < count; k++) {
-        const el = handEls[startHandIdx + k];
-        if (el) el.style.visibility = 'hidden';
-      }
-      for (let k = 0; k < count; k++) {
-        const el = handEls[startHandIdx + k];
-        if (!el) continue;
-        this._pulseEl(drawEl, 'anim-pile-pulse', 200);
-        const cloneWrap = el.cloneNode(true);
-        cloneWrap.style.visibility = '';
-        cloneWrap.style.transform = '';
-        await this._animateCardFlipFlight(drawEl, el, cloneWrap.outerHTML, {
-          durationMs: 240, arcY: -44, startScale: 0.58, endScale: 1.0, spinDeg: -8 + k * 4, flipFromBack: true,
-        }, sid);
-        if (sid !== this.sessionId) return;
-        el.style.visibility = '';
-        this._pulseEl(el, 'anim-hand-draw-in', 220);
-        SFX.playCardFlip();
-        if (k < count - 1) await this._sleep(40, sid);
+      try {
+        for (let k = 0; k < count; k++) {
+          const el = handEls[startHandIdx + k];
+          if (el) el.style.visibility = 'hidden';
+        }
+        for (let k = 0; k < count; k++) {
+          const el = handEls[startHandIdx + k];
+          if (!el) continue;
+          this._pulseEl(drawEl, 'anim-pile-pulse', 200);
+          const cloneWrap = el.cloneNode(true);
+          cloneWrap.style.visibility = '';
+          cloneWrap.style.transform = '';
+          await this._animateCardFlipFlight(drawEl, el, cloneWrap.outerHTML, {
+            durationMs: 240, arcY: -44, startScale: 0.58, endScale: 1.0, spinDeg: -8 + k * 4, flipFromBack: true,
+          }, sid);
+          if (sid !== this.sessionId) return;
+          el.style.visibility = '';
+          this._pulseEl(el, 'anim-hand-draw-in', 220);
+          SFX.playCardFlip();
+          if (k < count - 1) await this._sleep(40, sid);
+        }
+      } finally {
+        handEls.forEach(el => { if (el) el.style.visibility = ''; });
       }
     }
 
@@ -938,6 +1458,7 @@
         this.enemyHand = [];
       }
       const drawRes = this._drawCardsFor('enemy', 4);
+      this._ensurePlayableFighterInHand('enemy');
       this._renderBoardAndHand();
       if (drawRes.reshuffled) {
         await this._animateReshuffle('enemy', sid);
@@ -1029,7 +1550,12 @@
           if (eqReshuffled) await this._animateReshuffle('enemy', sid);
           if (drawn > 0) await this._animateEnemyDraw(drawn, sid);
           const zaps = CE.triggerStormConduits(this.enemySlots, this.playerSlots);
-          if (zaps.length) await this._animateStormZaps(zaps, 'enemy', sid);
+          if (zaps.length) {
+            await this._animateStormZaps(zaps, 'enemy', sid);
+            if (sid !== this.sessionId) return;
+            await this._resolvePendingKOs(sid);
+            if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
+          }
           if (sid !== this.sessionId) return;
           await this._sleep(220, sid);
           continue;
@@ -1087,7 +1613,11 @@
 
           if (!isComboCast && ent.hasSlot('trg_mirror')) {
             const mEv = CE.triggerMirrorEcho(ent, this.playerSlots, 'enemy');
-            if (mEv) await this._animateMirrorEcho(mEv, 'enemy', deployIdx, sid);
+            if (mEv) {
+              const mEl = this._getSlotCardEl('enemy', deployIdx);
+              if (mEl) CR.updateBattleCardHUD(mEl, ent);
+              await this._animateMirrorEcho(mEv, 'enemy', deployIdx, sid);
+            }
           }
 
           // Storm Conduit zaps from enemy board
@@ -1119,62 +1649,93 @@
     async _beginPlayerTurn(sid) {
       if (sid !== this.sessionId) return;
       this.phase = 'player';
-      this.actionBusy = false;
+      this.actionBusy = true;
+      this.selectedHandKey = null;
       this.pitchUsedTurn = false;
       this.stormCount = 0;
       this.turnOrderMap = {};
       this.activeTurnKey = null;
       this.playerSlots.forEach(u => u && u.clearTempBuffs());
+      this._syncModeHUD();
 
-      this._showPhaseBanner(`TURN ${this.roundNum}`, 'Your Turn', 'turn', 580, sid);
+      let fate = { die: 6, bonus: 0, total: 3 };
+      let prevHandLen = 0;
+      let drawRes = { drawn: 0, reshuffled: false };
+      let completed = false;
+      try {
+        this._showPhaseBanner(`TURN ${this.roundNum}`, 'Your Turn', 'turn', 580, sid);
 
-      const fate = CE.rollFateEnergyDie();
-      this.fateDie = fate.die;
-      const bonus = this.bonusEnergyNextTurn;
-      this.bonusEnergyNextTurn = 0;
-      this.maxEnergy = fate.total + bonus;
-      this.energy = this.maxEnergy;
+        fate = CE.rollFateEnergyDie();
+        this.fateDie = fate.die;
+        const bonus = this.bonusEnergyNextTurn;
+        this.bonusEnergyNextTurn = 0;
+        this.maxEnergy = fate.total + bonus;
+        this.energy = this.maxEnergy;
 
-      // Clear pin marker if card no longer exists
-      if (this.pinnedHandKey && !this.handKeys.includes(this.pinnedHandKey)) this.pinnedHandKey = null;
+        // Clear pin marker if card no longer exists
+        if (this.pinnedHandKey && !this.handKeys.includes(this.pinnedHandKey)) this.pinnedHandKey = null;
 
-      const prevHandLen = this.hand.length;
-      const wantDraw = Math.max(1, 4 - this.hand.length);
-      const drawRes = this._drawCardsFor('player', wantDraw);
+        prevHandLen = this.hand.length;
+        const wantDraw = Math.max(1, 4 - this.hand.length);
+        drawRes = this._drawCardsFor('player', wantDraw);
+        const rescue = this._ensurePlayableFighterInHand('player');
+        if (rescue && rescue.added) drawRes.drawn += rescue.added;
 
-      this._renderBoardAndHand();
-      if (drawRes.reshuffled) {
-        await this._animateReshuffle('player', sid);
+        this._renderBoardAndHand();
+        if (drawRes.reshuffled) {
+          await this._animateReshuffle('player', sid);
+          if (sid !== this.sessionId) return;
+        }
+
+        await this._showDice({
+          mode: '1d6', d1: fate.die,
+          formula: bonus > 0 ? `FATE d6 (+${bonus})` : 'FATE d6',
+          totalText: `⚡${this.energy}`,
+          tone: fate.bonus > 0 || bonus > 0 ? 'crit' : 'init', sid,
+        });
         if (sid !== this.sessionId) return;
+
+        const eOrb = this.container.querySelector('#energyOrb');
+        if (eOrb) {
+          this._pulseEl(eOrb, 'anim-energy-gain', 380);
+          this._spawnOrbFloat(bonus > 0 ? `+⚡${this.energy} (TEMPEST!)` : `+⚡${this.energy}`, fate.bonus > 0 || bonus > 0 ? 'crit' : 'gain');
+          if (fate.bonus > 0 || bonus > 0) this._spawnVfxBurst(eOrb, '#D9AE42', 12);
+        }
+
+        await this._animateCardDraw(prevHandLen, drawRes.drawn, sid);
+        if (sid !== this.sessionId) return;
+        completed = true;
+      } finally {
+        if (sid === this.sessionId) {
+          this.actionBusy = false;
+          this._syncModeHUD();
+        }
       }
+      if (!completed || sid !== this.sessionId) return;
 
-      await this._showDice({
-        mode: '1d6', d1: fate.die,
-        formula: bonus > 0 ? `FATE d6 (+${bonus})` : 'FATE d6',
-        totalText: `⚡${this.energy}`,
-        tone: fate.bonus > 0 || bonus > 0 ? 'crit' : 'init', sid,
-      });
-      if (sid !== this.sessionId) return;
-
-      const eOrb = this.container.querySelector('#energyOrb');
-      if (eOrb) {
-        this._pulseEl(eOrb, 'anim-energy-gain', 380);
-        this._spawnOrbFloat(bonus > 0 ? `+⚡${this.energy} (TEMPEST!)` : `+⚡${this.energy}`, fate.bonus > 0 || bonus > 0 ? 'crit' : 'gain');
-        if (fate.bonus > 0 || bonus > 0) this._spawnVfxBurst(eOrb, '#D9AE42', 12);
-      }
-
-      await this._animateCardDraw(prevHandLen, drawRes.drawn, sid);
-      if (sid !== this.sessionId) return;
-
+      const boardFullNow = this.playerSlots.every(u => u && u.hp > 0);
+      const turnSub = boardFullNow
+        ? 'Board full — play fighters to Combo Cast, or Clash!'
+        : fate.bonus > 0
+          ? 'Rolled 5–6 (+1⚡ bonus)! Tap or drag cards.'
+          : prevHandLen > 0
+            ? `Kept 📌 card + drew ${drawRes.drawn}.`
+            : 'Base 3⚡ (5–6 gives +1⚡) · Tap or drag cards.';
       this._setCallout(
         `TURN ${this.roundNum}`,
         `Fate d6=${fate.die} → ⚡${this.energy} Energy`,
-        prevHandLen > 0 ? `Kept 📌 card + drew ${drawRes.drawn}` : 'Play cards, Pitch to DISC, or Clash.',
+        turnSub,
         fate.bonus > 0 ? 'crit' : ''
       );
       this._log(`— Turn ${this.roundNum}: Fate d6=${fate.die} → ⚡${this.energy}, Hand=${this.hand.length} —`, 'info');
       this._recordTelemetry();
-      if (this.autoPlay) this._runAutoPlayerTurn();
+      this._updateTurnGuidance();
+
+      if (this.autoPlay) {
+        this._runAutoPlayerTurn();
+      } else if (this.roundNum === 1 && !this.app.state.tutorialSeen) {
+        this._startTutorial(false);
+      }
     }
 
     async _runAutoPlayerTurn() {
@@ -1272,9 +1833,12 @@
 
         this._log(`♻ Pitched ${card.name} → +1⚡ Energy & Drew +${dr.drawn}!`, 'info');
         this._setCallout('PITCHED!', `${card.name} → +1⚡ & +${dr.drawn} Draw`, 'Continue or Clash.', 'init');
+        if (this._tutorialStep === 2) this._advanceTutorial('pitch');
       } finally {
+        this.selectedHandKey = null;
         this.actionBusy = false;
         this._syncModeHUD();
+        this._updateTurnGuidance();
       }
     }
 
@@ -1282,6 +1846,7 @@
       if (this.phase !== 'player' || this.actionBusy) return;
       const card = this.hand[handIdx];
       if (!card) return;
+      if (card.cardType === 'item') return this._equipItemToSlot(handIdx, slotIdx, opts);
       const cost = CE.getEffectiveCost(card, this.playerSlots);
       if (cost > this.energy) {
         const eOrb = this.container.querySelector('#energyOrb');
@@ -1409,7 +1974,11 @@
         // Player Mirror Echo on deploy
         if (!isComboCast && incomingEnt.hasSlot('trg_mirror')) {
           const mEv = CE.triggerMirrorEcho(incomingEnt, this.enemySlots, 'player');
-          if (mEv) await this._animateMirrorEcho(mEv, 'player', deployIdx, sid);
+          if (mEv) {
+            const mEl = this._getSlotCardEl('player', deployIdx);
+            if (mEl) CR.updateBattleCardHUD(mEl, incomingEnt);
+            await this._animateMirrorEcho(mEv, 'player', deployIdx, sid);
+          }
           if (sid !== this.sessionId) return;
         }
 
@@ -1459,11 +2028,15 @@
           this.stormCount >= 3 ? 'crit' : 'ability'
         );
 
-        this._checkMatchEnd(sid);
+        if (this._checkMatchEnd(sid)) return;
+        if (this._tutorialStep === 0) this._advanceTutorial('deploy');
+        else if (this._tutorialStep === 1) this._advanceTutorial('second-play');
       } finally {
         if (stageEl) { stageEl.remove(); stageEl = null; }
+        this.selectedHandKey = null;
         this.actionBusy = false;
         this._syncModeHUD();
+        this._updateTurnGuidance();
       }
     }
 
@@ -1599,10 +2172,13 @@
           upRes ? upRes.detail : '',
           'crit'
         );
-        this._checkMatchEnd(sid);
+        if (this._checkMatchEnd(sid)) return;
+        if (this._tutorialStep === 1) this._advanceTutorial('equip');
       } finally {
+        this.selectedHandKey = null;
         this.actionBusy = false;
         this._syncModeHUD();
+        this._updateTurnGuidance();
       }
     }
 
@@ -1886,8 +2462,30 @@
         b.classList.toggle('is-acting', this.activeTurnKey === key);
       };
 
-      const bindBoardPreview = (cardEl, ent, side) => {
-        cardEl._previewData = { card: this._resolveCardForEntity(ent), entity: ent, side };
+      const syncLaneTag = (slotEl, i, occupied) => {
+        let lt = slotEl.querySelector(':scope > .slot-lane-tag');
+        if (!occupied) { if (lt) lt.remove(); return; }
+        if (!lt) {
+          lt = document.createElement('span');
+          lt.className = 'slot-lane-tag';
+          slotEl.appendChild(lt);
+        }
+        lt.textContent = `S${i + 1}`;
+      };
+
+      const bindIntentHover = (pill, slotIdx) => {
+        pill.dataset.intentSlot = String(slotIdx);
+        if (pill.dataset.hoverBound === '1') return;
+        pill.dataset.hoverBound = '1';
+        pill.addEventListener('pointerenter', () => {
+          const i = parseInt(pill.dataset.intentSlot || '-1', 10);
+          if (i >= 0) this._setHoverTargetArrow('enemy', i);
+        });
+        pill.addEventListener('pointerleave', () => this._clearHoverTargetArrow());
+      };
+
+      const bindBoardPreview = (cardEl, ent, side, slotIdx) => {
+        cardEl._previewData = { card: this._resolveCardForEntity(ent), entity: ent, side, slotIdx };
         if (cardEl.dataset.previewBound === '1') return;
         cardEl.dataset.previewBound = '1';
         const show = () => {
@@ -1898,11 +2496,18 @@
             this._syncSidePanelTab();
           }
           this._renderCardPreview(d.card, d.entity, d.side);
+          this._setHoverTargetArrow(d.side, d.slotIdx);
         };
         cardEl.addEventListener('pointerenter', show);
+        cardEl.addEventListener('pointerleave', () => this._clearHoverTargetArrow());
         cardEl.addEventListener('click', (e) => {
           if (e.target && e.target.closest('button')) return;
           show();
+          const d = cardEl._previewData;
+          if (window.innerWidth < 1024 && !this.selectedHandKey && d && d.card) {
+            SFX.playClick();
+            this.app.openInspectModal(d.card);
+          }
         });
       };
 
@@ -1917,7 +2522,7 @@
           const sameEnt = existingCard && existingCard.dataset.entityUid === ent.uid;
           if (sameEnt) {
             CR.updateBattleCardHUD(existingCard, ent);
-            bindBoardPreview(existingCard, ent, 'enemy');
+            bindBoardPreview(existingCard, ent, 'enemy', i);
             let pill = slot.querySelector('.intent-pill');
             if (intent) {
               if (!pill) {
@@ -1927,28 +2532,37 @@
               }
               const prevText = pill.textContent;
               pill.className = `intent-pill ${intent.isSuper ? 'is-super' : ''}`;
+              pill.title = intent.tooltip || intent.label;
+              bindIntentHover(pill, i);
               if (prevText !== intent.label) {
                 pill.textContent = intent.label;
                 if (prevText) this._pulseEl(pill, 'anim-intent-shift', 260);
               }
             } else if (pill) pill.remove();
             syncOrderBadge(slot, 'enemy', i);
+            syncLaneTag(slot, i, true);
           } else {
             slot.innerHTML = '';
             if (intent) {
               const pill = document.createElement('div');
               pill.className = `intent-pill ${intent.isSuper ? 'is-super' : ''}`;
               pill.textContent = intent.label;
+              pill.title = intent.tooltip || intent.label;
+              bindIntentHover(pill, i);
               slot.appendChild(pill);
             }
             const cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
-            bindBoardPreview(cEl, ent, 'enemy');
+            bindBoardPreview(cEl, ent, 'enemy', i);
             slot.appendChild(cEl);
             syncOrderBadge(slot, 'enemy', i);
+            syncLaneTag(slot, i, true);
           }
-        } else if (!slot.querySelector('.empty-board-slot')) {
-          slot.innerHTML = `<div class="empty-board-slot is-enemy"><span>S${i + 1}</span></div>`;
+        } else {
+          syncLaneTag(slot, i, false);
+          if (!slot.querySelector('.empty-board-slot')) {
+            slot.innerHTML = `<div class="empty-board-slot is-enemy"><span>S${i + 1}</span></div>`;
+          }
         }
       }
 
@@ -1961,18 +2575,23 @@
         if (ent && ent.hp > 0) {
           if (existingCard && existingCard.dataset.entityUid === ent.uid) {
             CR.updateBattleCardHUD(existingCard, ent);
-            bindBoardPreview(existingCard, ent, 'player');
+            bindBoardPreview(existingCard, ent, 'player', i);
             syncOrderBadge(slot, 'player', i);
+            syncLaneTag(slot, i, true);
           } else {
             slot.innerHTML = '';
             const cEl = CR.createEntityCardElement(ent, 'slot');
             CR.updateBattleCardHUD(cEl, ent);
-            bindBoardPreview(cEl, ent, 'player');
+            bindBoardPreview(cEl, ent, 'player', i);
             slot.appendChild(cEl);
             syncOrderBadge(slot, 'player', i);
+            syncLaneTag(slot, i, true);
           }
-        } else if (!slot.querySelector('.empty-board-slot')) {
-          slot.innerHTML = `<div class="empty-board-slot"><span>S${i + 1}</span></div>`;
+        } else {
+          syncLaneTag(slot, i, false);
+          if (!slot.querySelector('.empty-board-slot')) {
+            slot.innerHTML = `<div class="empty-board-slot"><span>S${i + 1}</span></div>`;
+          }
         }
       }
 
@@ -1986,9 +2605,16 @@
       const discBadge = this.container.querySelector('#discardPileBadge');
       if (discBadge) discBadge.dataset.depth = depthOf(this.discardPile.length);
 
+      this._cleanupActiveDrag();
+      if (this.phase !== 'player' || (this.selectedHandKey && !this.handKeys.includes(this.selectedHandKey))) {
+        this.selectedHandKey = null;
+      }
+
       const boardFull = this.playerSlots.every(u => u && u.hp > 0);
+      const isMobHand = typeof window !== 'undefined' && window.innerWidth <= 640;
       const fan = this.container.querySelector('#handFan');
       if (fan) {
+        const prevScrollLeft = fan.scrollLeft;
         const prevHandMap = new Map();
         fan.querySelectorAll('.variant-hand').forEach(el => {
           const k = el.dataset.handKey;
@@ -2006,9 +2632,13 @@
           const eCost = CE.getEffectiveCost(card, this.playerSlots);
           const hasAllyTarget = !isItem || this.playerSlots.some(u => u && u.hp > 0 && (u.attachedItems || []).length < 3);
           const playable = this.phase === 'player' && eCost <= this.energy && hasAllyTarget;
+          const blockedReason = !playable && this.phase === 'player'
+            ? (eCost > this.energy ? 'energy' : !hasAllyTarget ? 'no-ally' : '')
+            : '';
           const canPitch = this.phase === 'player' && !this.pitchUsedTurn;
           const handKey = this.handKeys[idx] || `hc_tmp_${idx}`;
           const isPinned = this.pinnedHandKey === handKey;
+          const isSelected = this.selectedHandKey === handKey;
           const eqId = !isItem && this.app.state.equippedItems && this.app.state.equippedItems[card.id];
           const eqItem = eqId ? CD.CARD_BY_ID[eqId] : null;
 
@@ -2019,12 +2649,16 @@
             effectiveCost: eCost,
             discounted: eCost < bCost,
             playable,
+            boardFull,
+            blockedReason,
             pinned: isPinned,
+            selected: isSelected,
             equippedItem: eqItem,
             tilt: false,
             onPinToggle: this.phase === 'player' ? () => {
               SFX.playClick();
               this.pinnedHandKey = (this.pinnedHandKey === handKey) ? null : handKey;
+              if (this._tutorialStep === 2) this._advanceTutorial('pin');
               this._renderBoardAndHand();
               this._setCallout(
                 this.pinnedHandKey ? 'PINNED 📌' : 'UNPINNED',
@@ -2037,8 +2671,8 @@
           if (playable || canPitch) cardEl.classList.add('is-playable');
           if (!isItem && boardFull && playable) cardEl.classList.add('is-combo-cast-ready');
 
-          const angle = (idx - mid) * 3.0;
-          const lift = Math.abs(idx - mid) * 3;
+          const angle = isMobHand ? 0 : (idx - mid) * 3.0;
+          const lift = isMobHand ? 0 : Math.abs(idx - mid) * 3;
           cardEl.dataset.handKey = handKey;
           cardEl.dataset.fanAngle = angle.toFixed(1);
           cardEl.dataset.fanLift = String(lift);
@@ -2069,6 +2703,7 @@
               if (eIdx >= 0) {
                 const slotEmpty = this.container.querySelector(`#playerSlot${eIdx} .empty-board-slot`);
                 if (slotEmpty) slotEmpty.classList.add('is-drop-preview');
+                this._showDeployMatchups(card);
               } else {
                 const mat = this.container.querySelector('#playmat');
                 if (mat) mat.classList.add('is-combo-preview');
@@ -2076,29 +2711,41 @@
             });
             cardEl.addEventListener('pointerleave', () => {
               this.container.querySelectorAll('.is-drop-preview, .is-equip-target').forEach(el => el.classList.remove('is-drop-preview', 'is-equip-target'));
+              this._clearDeployMatchups();
               const mat = this.container.querySelector('#playmat');
               if (mat) mat.classList.remove('is-combo-preview');
             });
-            this._attachHandDrag(cardEl, idx, card, playable);
+            this._attachHandDrag(cardEl, idx, card, playable, handKey);
+          } else {
+            // Even completely unplayable cards respond to tap with an explicit reason!
+            cardEl.addEventListener('click', (e) => {
+              if (e.target.closest('.hand-pin-btn')) return;
+              if (this.phase !== 'player' || this.actionBusy) return;
+              this._selectHandCard(handKey, true);
+            });
           }
 
           fan.appendChild(cardEl);
           newEls.push({ el: cardEl, key: handKey, angle, lift });
         });
 
-        newEls.forEach(({ el, key, angle, lift }) => {
-          const prev = prevHandMap.get(key);
-          if (!prev) return;
-          const cur = el.getBoundingClientRect();
-          const dx = prev.left - cur.left;
-          const dy = prev.top - cur.top;
-          if (Math.hypot(dx, dy) > 1.5 || Math.abs(angle - prev.angle) > 0.3) {
-            el.animate([
-              { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${prev.angle.toFixed(1)}deg) translateY(${prev.lift}px)` },
-              { transform: `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)` },
-            ], { duration: 220, easing: 'cubic-bezier(.22,1,.36,1)' });
-          }
-        });
+        fan.scrollLeft = prevScrollLeft;
+
+        if (!isMobHand) {
+          newEls.forEach(({ el, key, angle, lift }) => {
+            const prev = prevHandMap.get(key);
+            if (!prev) return;
+            const cur = el.getBoundingClientRect();
+            const dx = prev.left - cur.left;
+            const dy = prev.top - cur.top;
+            if (Math.hypot(dx, dy) > 1.5 || Math.abs(angle - prev.angle) > 0.3) {
+              el.animate([
+                { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${prev.angle.toFixed(1)}deg) translateY(${prev.lift}px)` },
+                { transform: `rotate(${angle.toFixed(1)}deg) translateY(${lift}px)` },
+              ], { duration: 220, easing: 'cubic-bezier(.22,1,.36,1)' });
+            }
+          });
+        }
       }
 
       // Live refresh or smart default preview for desktop Card Details side-panel
@@ -2125,10 +2772,12 @@
         }
       }
 
+      this._renderHandActionBar();
       this._syncModeHUD();
+      this._updateTurnGuidance();
     }
 
-    _attachHandDrag(cardEl, idx, card, playable) {
+    _attachHandDrag(cardEl, idx, card, playable, handKey = '') {
       const isItem = card.cardType === 'item';
       let active = false, dragging = false, startX = 0, startY = 0, lastX = 0, pointerId = null;
       let ghost = null, halo = null, gw = 98, gh = 123, matR = null;
@@ -2138,6 +2787,7 @@
         this.container.querySelectorAll('.is-drag-over, .is-drop-preview, .is-pitch-ready, .is-pitch-hot, .is-equip-target, .is-equip-over').forEach(el => {
           el.classList.remove('is-drag-over', 'is-drop-preview', 'is-pitch-ready', 'is-pitch-hot', 'is-equip-target', 'is-equip-over');
         });
+        this._clearDeployMatchups();
         const mat = this.container.querySelector('#playmat');
         if (mat) mat.classList.remove('is-combo-preview');
         if (halo) { halo.remove(); halo = null; }
@@ -2189,6 +2839,7 @@
                   if (es) es.classList.add('is-drop-preview');
                 }
               }
+              this._showDeployMatchups(card);
             }
             const playSlot = (card.kit || []).map(id => CE.KIT_SLOTS[id]).find(s => s && s.kind === 'PLAY');
             halo = document.createElement('div');
@@ -2199,9 +2850,52 @@
         }
       };
 
+      const cleanupListeners = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        const fanEl = this.container && this.container.querySelector('#handFan');
+        if (fanEl) fanEl.removeEventListener('scroll', onFanScroll);
+        if (this._activeDragCleanup === forceAbortDrag) this._activeDragCleanup = null;
+      };
+
+      const forceAbortDrag = () => {
+        if (!active) return;
+        active = false;
+        cleanupListeners();
+        clearPreviews();
+        if (ghost) { ghost.remove(); ghost = null; }
+        cardEl.style.visibility = '';
+        dragging = false;
+      };
+
+      const onFanScroll = () => {
+        if (!active || dragging) return;
+        forceAbortDrag();
+      };
+
       const onMove = (e) => {
         if (!active || e.pointerId !== pointerId) return;
-        if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) startDrag(e);
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragging) {
+          if (e.pointerType === 'touch') {
+            if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy) * 0.85) {
+              // User is horizontally scrolling the hand fan — yield cleanly!
+              forceAbortDrag();
+              return;
+            }
+            if (dy < -18 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+              startDrag(e);
+            } else {
+              return;
+            }
+          } else if (Math.hypot(dx, dy) > 10) {
+            startDrag(e);
+          } else {
+            return;
+          }
+        }
         if (!dragging || !ghost || !matR) return;
         const vx = e.clientX - lastX;
         lastX = e.clientX;
@@ -2267,13 +2961,23 @@
       const finish = async (e, canceled = false) => {
         if (!active || (pointerId !== null && e.pointerId !== pointerId)) return;
         active = false;
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onCancel);
+        cleanupListeners();
 
         if (!dragging) {
           clearPreviews();
-          if (!canceled && this.phase === 'player' && !this.actionBusy && playable) {
+          if (!canceled && this.phase === 'player' && !this.actionBusy) {
+            const hk = handKey || cardEl.dataset.handKey;
+            const useTwoTap = e.pointerType === 'touch' || window.innerWidth < 1024;
+            if (!playable) {
+              this._selectHandCard(hk, true);
+              return;
+            }
+            if (useTwoTap && this.selectedHandKey !== hk) {
+              this._selectHandCard(hk, false);
+              return;
+            }
+            this.selectedHandKey = null;
+            this._renderHandActionBar();
             if (isItem) {
               this._equipItemToSlot(idx, -1);
             } else {
@@ -2360,17 +3064,25 @@
         if (this.phase !== 'player' || this.actionBusy) return;
         if (e.target.closest('.hand-pin-btn')) return;
         if (e.button !== undefined && e.button !== 0) return;
+        this._cleanupActiveDrag();
         active = true; dragging = false; pointerId = e.pointerId;
         startX = e.clientX; startY = e.clientY; lastX = e.clientX;
+        this._activeDragCleanup = forceAbortDrag;
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
         window.addEventListener('pointercancel', onCancel);
+        const fanEl = this.container && this.container.querySelector('#handFan');
+        if (fanEl) fanEl.addEventListener('scroll', onFanScroll, { passive: true });
       });
     }
 
     // ---------- Clash Phase (Multi-Hit, 4-Slot Triggers, Round-End Burn & Hand Flush) ----------
     async resolveClashPhase() {
       if (this.actionBusy || this.phase !== 'player') return;
+      this._cleanupActiveDrag();
+      this._clearHoverTargetArrow();
+      this.selectedHandKey = null;
+      this._renderHandActionBar();
       const sid = this.sessionId;
       this.phase = 'clash';
       this._syncModeHUD();
@@ -2471,7 +3183,7 @@
 
           await this._showDice({
             mode: '2d6', d1: res.roll.d1, d2: res.roll.d2,
-            formula: res.loadedBonus > 0 ? `2d6+2 ${res.evalRoll.label}` : `2d6 ${res.evalRoll.label}`,
+            formula: `${res.loadedBonus > 0 ? '2d6+2' : '2d6'} ${res.evalRoll.label} ×${res.evalRoll.mult}`,
             totalText: String(res.effectiveTotal),
             tone: res.evalRoll.tone, sid,
           });
@@ -2481,8 +3193,8 @@
           this._setCallout(
             `${act.side === 'player' ? 'ALLY' : 'FOE'} • 2d6`,
             `${attacker.name} → ${defender.name}: ${res.totalDamage} DMG${hitsLbl}`,
-            `${res.atkSlot.name} · 2d6=${res.effectiveTotal} ${res.evalRoll.label}${res.weakMult > 1 ? ' · WEAK ×1.5' : ''}${res.vulnMult > 1 ? ' · VULN ×1.4' : ''}`,
-            res.evalRoll.tone === 'crit' ? 'crit' : res.weakMult > 1 || res.vulnMult > 1 ? 'super' : ''
+            `${res.atkSlot.name} · 2d6=${res.effectiveTotal} ${res.evalRoll.label} (×${res.evalRoll.mult})${res.weakMult > 1 ? ' · WEAK ×1.5' : ''}${res.vulnMult > 1 ? ' · VULN ×1.4' : ''}${res.execMult > 1 ? ` · EXEC ×${res.execMult}` : ''}`,
+            res.evalRoll.tone === 'crit' ? 'crit' : res.weakMult > 1 || res.vulnMult > 1 || res.execMult > 1 ? 'super' : ''
           );
           this._log(`[R${this.roundNum}] ${attacker.name} → ${defender.name} (${res.atkSlot.name}${hitsLbl}, 2d6=${res.effectiveTotal}) ${res.totalDamage} dmg`, res.evalRoll.isCrit ? 'win' : 'attack');
 
@@ -2512,10 +3224,15 @@
           if (res.poisonAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.poisonAdded} ☠`, 'poison');
           if (res.burnAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.burnAdded} 🔥`, 'crit');
 
-          if (res.healTotal > 0 && atkEl && defEl) {
+          if ((res.healTotal > 0 || res.shieldFromOverhealTotal > 0) && atkEl && defEl) {
             this._launchProjectile(defEl, atkEl, { color: '#2E7A56', coreColor: '#D4F5DF', radius: 6, durationMs: 190 }, sid);
             this._pulseEl(atkEl, 'anim-heal-pulse', 320);
-            this._spawnFloatNumber(atkEl, res.shieldFromOverhealTotal > 0 ? `+${res.healTotal}HP +${res.shieldFromOverhealTotal}⛨` : `+${res.healTotal} HP`, 'heal');
+            const drainTxt = res.healTotal > 0 && res.shieldFromOverhealTotal > 0
+              ? `+${res.healTotal}HP +${res.shieldFromOverhealTotal}⛨`
+              : res.shieldFromOverhealTotal > 0
+                ? `+${res.shieldFromOverhealTotal} ⛨`
+                : `+${res.healTotal} HP`;
+            this._spawnFloatNumber(atkEl, drainTxt, res.healTotal > 0 ? 'heal' : 'shield');
           }
           if (res.reflectedTotal > 0 && atkEl && defEl) {
             await this._launchProjectile(defEl, atkEl, { color: '#2B5B9E', coreColor: '#E6F0FF', radius: 7, durationMs: 185 }, sid);
@@ -2528,8 +3245,24 @@
             if (hEl) {
               CR.updateBattleCardHUD(hEl, friendly[res.allyHealInfo.slotIdx]);
               this._pulseEl(hEl, 'anim-heal-pulse', 300);
-              this._spawnFloatNumber(hEl, `+${res.allyHealInfo.healed} HP`, 'heal');
+              const ah = res.allyHealInfo;
+              const allyTxt = ah.healed > 0 && ah.shielded > 0
+                ? `+${ah.healed}HP +${ah.shielded}⛨`
+                : ah.shielded > 0
+                  ? `+${ah.shielded} ⛨`
+                  : `+${ah.healed} HP`;
+              this._spawnFloatNumber(hEl, allyTxt, ah.healed > 0 ? 'heal' : 'shield');
             }
+          }
+          if (res.poisonSplashHits && res.poisonSplashHits.length) {
+            res.poisonSplashHits.forEach(ps => {
+              const sEl = this._getSlotCardEl(foeSide, ps.slotIdx);
+              if (sEl) {
+                CR.updateBattleCardHUD(sEl, foes[ps.slotIdx]);
+                this._spawnVfxBurst(sEl, '#2E7A56', 10);
+                this._spawnFloatNumber(sEl, `+${ps.add} ☠`, 'poison');
+              }
+            });
           }
           if (res.splashHits && res.splashHits.length) {
             res.splashHits.forEach(sh => {
@@ -2540,6 +3273,13 @@
                 this._spawnFloatNumber(sEl, `SPLASH −${sh.dmg}`, 'crit');
               }
             });
+          }
+          if (res.supernovaHit && defEl) {
+            this._spawnRingVfx(defEl, '#C43E2F', 84);
+            this._spawnVfxBurst(defEl, '#FF7B29', 20);
+            this._pulseEl(defEl, 'anim-hit-shake', 280);
+            this._spawnFloatNumber(defEl, `SUPERNOVA −${res.supernovaHit.dmg}!`, 'crit');
+            CR.updateBattleCardHUD(defEl, defender);
           }
           if (res.fortressCannonHit && atkEl) {
             const cEl = this._getSlotCardEl(foeSide, res.fortressCannonHit.targetSlotIdx);
@@ -2709,7 +3449,10 @@
           <button class="btn btn-gold" id="resPacksBtn">Open Packs</button>
         </div>
       `;
-      banner.querySelector('#resRematchBtn').addEventListener('click', () => {
+      const rematchBtn = banner.querySelector('#resRematchBtn');
+      rematchBtn.addEventListener('click', () => {
+        if (rematchBtn.disabled) return;
+        rematchBtn.disabled = true;
         SFX.playClick();
         this.prepareEncounter();
         this.startBattle();
@@ -3009,11 +3752,72 @@
 
     _spawnFloatNumber(targetEl, text, tone = 'dmg') {
       if (!targetEl) return;
+      const now = performance.now();
+      const stack = (targetEl._floatTs && now - targetEl._floatTs < 340) ? ((targetEl._floatStack || 0) + 1) % 4 : 0;
+      targetEl._floatTs = now;
+      targetEl._floatStack = stack;
       const num = document.createElement('div');
       num.className = `float-callout is-${tone}`;
       num.textContent = text;
+      num.style.top = `calc(26% + ${stack * 20 - 10}px)`;
+      num.style.animationDelay = `${stack * 90}ms`;
       targetEl.appendChild(num);
-      setTimeout(() => num.remove(), Math.max(260, 780 / this.speedMult));
+      setTimeout(() => num.remove(), Math.max(260, 780 / this.speedMult) + stack * 90);
+    }
+
+    _setHoverTargetArrow(fromSide, fromIdx) {
+      if (!this.container || (this.phase !== 'player' && this.phase !== 'ready')) return;
+      this.container.querySelectorAll('.board-slot.is-hover-target').forEach(el => el.classList.remove('is-hover-target'));
+      const attackerSlots = fromSide === 'enemy' ? this.enemySlots : this.playerSlots;
+      const foes = fromSide === 'enemy' ? this.playerSlots : this.enemySlots;
+      const foeSide = fromSide === 'enemy' ? 'player' : 'enemy';
+      const attacker = attackerSlots[fromIdx];
+      if (!attacker || attacker.hp <= 0) { this._clearHoverTargetArrow(); return; }
+      const tIdx = CE.pickTargetSlot(fromIdx, foes);
+      if (tIdx < 0) { this._clearHoverTargetArrow(); return; }
+      const fromEl = this._getSlotCardEl(fromSide, fromIdx);
+      const toEl = this._getSlotCardEl(foeSide, tIdx);
+      if (!fromEl || !toEl) { this._clearHoverTargetArrow(); return; }
+      const [ax, ay] = this._elCenterInMat(fromEl);
+      const [bx, by] = this._elCenterInMat(toEl);
+      const target = foes[tIdx];
+      const isWeak = CE.isSuperEffective(attacker.affinity, target.affinity);
+      const isVuln = target.vulnerable > 0;
+      const color = fromSide === 'enemy' ? '#C43E2F' : (isWeak ? '#D9AE42' : '#2E7A56');
+      const label = isWeak ? 'WEAK ×1.5' : isVuln ? 'VULN ×1.4' : '';
+      this.hoverArrow = { ax, ay, bx, by, color, label };
+      const targetSlotEl = this.container.querySelector(`#${foeSide}Slot${tIdx}`);
+      if (targetSlotEl) targetSlotEl.classList.add('is-hover-target');
+      this._resizeCanvas();
+      if (!this.vfxRaf) this._tickVfx();
+    }
+
+    _clearHoverTargetArrow() {
+      this.hoverArrow = null;
+      if (!this.container) return;
+      this.container.querySelectorAll('.board-slot.is-hover-target').forEach(el => el.classList.remove('is-hover-target'));
+      if (!this.vfxRaf) this._tickVfx();
+    }
+
+    _showDeployMatchups(card) {
+      if (!this.container || !card || card.cardType === 'item') return;
+      for (let i = 0; i < 3; i++) {
+        const emptyEl = this.container.querySelector(`#playerSlot${i} .empty-board-slot`);
+        if (!emptyEl) continue;
+        const opp = this.enemySlots[i];
+        if (opp && opp.hp > 0 && CE.isSuperEffective(card.affinity, opp.affinity)) {
+          emptyEl.dataset.matchup = 'strong';
+        } else if (opp && opp.hp > 0 && CE.isSuperEffective(opp.affinity, card.affinity)) {
+          emptyEl.dataset.matchup = 'weak';
+        } else {
+          delete emptyEl.dataset.matchup;
+        }
+      }
+    }
+
+    _clearDeployMatchups() {
+      if (!this.container) return;
+      this.container.querySelectorAll('.empty-board-slot[data-matchup]').forEach(el => delete el.dataset.matchup);
     }
 
     _spawnVfxBurst(targetEl, color = '#C43E2F', count = 12) {
@@ -3058,8 +3862,9 @@
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (this.activeArrow) {
-        const a = this.activeArrow;
+      const arrowToDraw = this.activeArrow || this.hoverArrow;
+      if (arrowToDraw) {
+        const a = arrowToDraw;
         const mx = (a.ax + a.bx) / 2 + (a.by - a.ay) * 0.12;
         const my = (a.ay + a.by) / 2 - (a.bx - a.ax) * 0.12;
         ctx.save();
@@ -3079,6 +3884,25 @@
         ctx.lineTo(a.bx - 14 * Math.cos(ang - 0.5), a.by - 14 * Math.sin(ang - 0.5));
         ctx.lineTo(a.bx - 14 * Math.cos(ang + 0.5), a.by - 14 * Math.sin(ang + 0.5));
         ctx.closePath(); ctx.fill();
+        if (a.label) {
+          const lx = 0.25 * a.ax + 0.5 * mx + 0.25 * a.bx;
+          const ly = 0.25 * a.ay + 0.5 * my + 0.25 * a.by;
+          ctx.font = '800 10px "JetBrains Mono", monospace';
+          const tw = ctx.measureText(a.label).width;
+          const pw = tw + 12, ph = 18;
+          ctx.fillStyle = '#1C1B18';
+          ctx.strokeStyle = a.color || '#D9AE42';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') ctx.roundRect(lx - pw / 2, ly - ph / 2, pw, ph, 9);
+          else ctx.rect(lx - pw / 2, ly - ph / 2, pw, ph);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FBF4DE';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(a.label, lx, ly + 0.5);
+        }
         ctx.restore();
       }
 

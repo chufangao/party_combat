@@ -62,10 +62,10 @@
 
           <div class="hero-pack-rig" id="heroPackRig">
             <div class="pack-light-burst"></div>
-            <div class="hero-pack-foil ${!canOpenFree ? 'is-locked-pack' : ''}">
-              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Swipe right across seal to tear open' : 'Out of free packs'}">
+            <div class="hero-pack-foil ${!canOpenFree && !canBuyDust ? 'is-locked-pack' : ''}">
+              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Swipe right across seal to tear open' : canBuyDust ? 'Swipe right to buy & open (100 Dust)' : 'Out of packs and Dust'}">
                 <span class="tear-strip-fill" id="tearStripFill"></span>
-                <span class="tear-strip-label">${canOpenFree ? 'SWIPE → TO TEAR' : 'NEED PACK'}</span>
+                <span class="tear-strip-label">${canOpenFree ? 'SWIPE → TO TEAR' : canBuyDust ? 'SWIPE → 100 DUST' : 'NEED PACK'}</span>
                 <span class="tear-notch">✂</span>
               </div>
               <div class="hero-pack-art">${Art.renderPackArtSVG(cur)}</div>
@@ -128,11 +128,11 @@
 
       const ripAndOpen = (paymentMode) => {
         if (this.isTearing) return;
+        if (!this._commitPackPull(paymentMode)) return;
         this.isTearing = true;
         if (fill) fill.style.width = '100%';
         rig.classList.add('is-ripped');
         SFX.playTear();
-        this._commitPackPull(paymentMode);
         this._revealEntering = true;
         setTimeout(() => {
           this.isTearing = false;
@@ -180,8 +180,13 @@
 
     _commitPackPull(paymentMode) {
       const s = this.app.state;
-      if (paymentMode === 'free') s.packs -= 1;
-      else s.stardust -= 100;
+      if (paymentMode === 'free') {
+        if ((s.packs || 0) < 1) return false;
+        s.packs -= 1;
+      } else {
+        if ((s.stardust || 0) < 100) return false;
+        s.stardust -= 100;
+      }
       s.packPoints += 15;
       s.totalPacksOpened = (s.totalPacksOpened || 0) + 1;
 
@@ -211,6 +216,7 @@
       this.revealIndex = 0;
       this.app.saveState();
       this.app.updateHeaderHUD();
+      return true;
     }
 
     _buildRevealInfoHtml(card) {
@@ -487,9 +493,8 @@
 
       el.querySelector('#openNextBtn').addEventListener('click', () => {
         const mode = s.packs >= 1 ? 'free' : 'dust';
-        if (mode === 'dust' && s.stardust < 100) return;
+        if (!this._commitPackPull(mode)) return;
         SFX.playTear();
-        this._commitPackPull(mode);
         this.stage = 'reveal';
         this.render(this.container);
       });

@@ -467,7 +467,7 @@
       out.atk += Math.round(up.atk || 0);
       out.def += Math.round(up.def || 0);
       out.spd += Math.round(up.spd || 0);
-      if (up.grantSlotId && (card.kit || []).length >= 4) {
+      if (up.grantSlotId && ((card.kit || []).length >= 4 || (card.kit || []).includes(up.grantSlotId))) {
         out.atk += 8;
         out.hp += 12;
       }

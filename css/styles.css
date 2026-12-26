@@ -2636,12 +2636,13 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
-.sts-callout { flex: 1; min-width: 0; overflow: hidden; }
-.sts-callout .callout-top-row { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.sts-callout { flex: 1; min-width: 0; overflow: hidden; align-items: flex-start; text-align: left; }
+.sts-callout .callout-top-row { flex-wrap: nowrap; gap: 6px; min-width: 0; width: 100%; }
 .sts-callout .roll-type-tag { flex-shrink: 0; white-space: nowrap; }
-.sts-callout .callout-main { font-size: 14.5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sts-callout .callout-sub { font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sts-callout .callout-main { font-size: 14.5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.sts-callout .callout-sub { font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; width: 100%; }
 
 .energy-orb {
   display: inline-flex;
@@ -2874,11 +2875,26 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
 .dt-cost { font-family: var(--font-mono); font-size: 9.5px; color: var(--gold-deep); font-weight: 800; }
 .dt-x { opacity: 0.55; font-weight: 700; }
 
+@media (max-width: 960px) {
+  .hand-fan {
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .hand-fan::-webkit-scrollbar { display: none; }
+  .hand-fan > .variant-hand:first-child { margin-left: auto; }
+  .hand-fan > .variant-hand:last-child { margin-right: auto; }
+}
+
 @media (max-width: 780px) {
   .board-slot { width: 104px; min-height: 150px; }
   .variant-slot { width: 102px; }
   .empty-board-slot { width: 102px; height: 142px; }
-  .hand-fan { overflow-x: auto; }
   .variant-hand { width: 92px; }
 }
 
@@ -3141,18 +3157,26 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   .hand-fan {
     width: 100%;
     min-width: 0;
-    min-height: 112px;
-    gap: 4px;
-    padding: 8px 2px 2px;
+    min-height: 118px;
+    gap: 6px;
+    padding: 12px 6px 4px;
     overflow-x: auto;
-    justify-content: safe center;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    touch-action: pan-x;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
   .hand-fan::-webkit-scrollbar { display: none; }
   .variant-hand {
     width: 82px;
     aspect-ratio: 5 / 6.4;
+    scroll-snap-align: start;
+  }
+  .variant-hand.is-selected-hand {
+    transform: translateY(-8px) scale(1.04) !important;
   }
   .variant-hand .card-art-window { aspect-ratio: 240 / 120; }
   .variant-hand .hand-card-name { font-size: 7.8px; }
@@ -3724,9 +3748,9 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-/* Playable hand cards allow smooth upward drag-to-place on touch */
+/* Playable hand cards allow horizontal scrolling on touch; upward swipe starts drag */
 .variant-hand.is-playable {
-  touch-action: none;
+  touch-action: pan-x;
   cursor: grab;
 }
 .variant-hand.is-playable:active {
@@ -5613,12 +5637,490 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
     padding-left: 20px;
   }
   .hand-fan {
-    gap: 2px;
+    gap: 6px;
   }
   .battle-side-panel .bsp-preview-pane {
     display: none !important;
   }
   .battle-layout.has-log .battle-side-panel .bsp-log-pane {
     display: flex !important;
+  }
+}
+
+/* =================================================================
+   v17 — Mobile Hand Action Bar, Tap Targets, Tutorial & How-To
+   ================================================================= */
+.ready-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hand-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  margin: 0 2px;
+  background: rgba(251, 249, 244, 0.96);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(28, 27, 24, 0.14);
+  position: relative;
+  z-index: 26;
+  animation: habSlideIn 0.15s cubic-bezier(.22,1,.36,1) both;
+}
+.hand-action-bar[hidden] { display: none !important; }
+@keyframes habSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.hab-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.hab-info strong {
+  font-size: 11.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+.hab-info span {
+  font-size: 10px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.hab-info.is-blocked span {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+.hab-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.hab-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  min-height: 30px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.hab-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--ink); }
+.hab-btn.is-primary {
+  background: var(--vermilion);
+  color: #FBF9F4;
+}
+.hab-btn.is-gold {
+  background: #E8C460;
+  color: var(--ink);
+}
+.hab-btn.is-pitch {
+  background: #ECE6F6;
+  color: #4D2C70;
+}
+.hab-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Tap-to-place target highlight when a hand card is selected */
+.board-slot.is-tap-target .empty-board-slot {
+  border-color: #C79A24 !important;
+  background: rgba(217, 174, 66, 0.22) !important;
+  box-shadow: 0 0 0 2px rgba(217, 174, 66, 0.45);
+  cursor: pointer;
+  animation: tapTargetPulse 1.05s ease-in-out infinite;
+}
+.board-slot.is-tap-target .tcg-card-wrap .card-surface {
+  box-shadow: 0 0 0 2.5px #C79A24, 0 0 16px rgba(217, 174, 66, 0.55);
+  cursor: pointer;
+}
+@keyframes tapTargetPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.03); }
+}
+
+/* Gentle nudge when no cards remain to play */
+.clash-btn.is-ready-pulse {
+  animation: clashReadyPulse 1.25s ease-in-out infinite;
+}
+@keyframes clashReadyPulse {
+  0%, 100% { box-shadow: 0 3px 0 var(--ink), 0 0 0 0 rgba(196, 62, 47, 0.45); }
+  50%      { box-shadow: 0 3px 0 var(--ink), 0 0 0 7px rgba(196, 62, 47, 0); }
+}
+.variant-hand.anim-nudge-card {
+  animation: nudgeCardBounce 0.48s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes nudgeCardBounce {
+  0%, 100% { translate: 0 0; }
+  35%      { translate: 0 -14px; }
+  70%      { translate: 0 -5px; }
+}
+
+/* Non-blocking Interactive Tutorial Coach */
+.tut-spotlight {
+  position: relative !important;
+  z-index: 65 !important;
+  box-shadow: 0 0 0 3px #E0A82E, 0 0 0 7px rgba(224, 168, 46, 0.28), 0 10px 26px rgba(0,0,0,0.22) !important;
+  border-radius: 12px;
+}
+.tut-coach-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 10px;
+  z-index: 92;
+  width: min(94%, 410px);
+  background: #1C1B18;
+  color: #FBF9F4;
+  border: 2px solid #D9AE42;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
+  pointer-events: auto;
+}
+.tut-coach-bar[hidden] { display: none !important; }
+.tut-coach-bar[data-pos="bottom"] { top: auto; bottom: 152px; }
+.tut-coach-bar[data-pos="mid"] { top: 50%; transform: translate(-50%, -50%); }
+.tut-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.tut-step-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1C1B18;
+  background: #E8C460;
+  padding: 2px 7px;
+  border-radius: 99px;
+}
+.tut-coach-bar h4 {
+  font-size: 13.5px;
+  margin: 0 0 2px;
+  color: #FBF9F4;
+}
+.tut-coach-bar p {
+  font-size: 11.5px;
+  line-height: 1.32;
+  margin: 0;
+  color: #E3DBCC;
+}
+.tut-coach-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tut-btn {
+  border: 1px solid rgba(251, 249, 244, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: #E3DBCC;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.tut-btn.is-next {
+  background: #E8C460;
+  border-color: #E8C460;
+  color: #1C1B18;
+}
+.tut-skip-btn {
+  background: transparent;
+  border: none;
+  color: #B8AF9F;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+/* How to Play Drawer List */
+.howto-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.howto-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 8px 10px;
+  background: var(--bg-linen);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.howto-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #F5CE62;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.howto-item strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.howto-item p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+.howto-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .hand-action-bar {
+    padding: 4px 7px;
+    gap: 6px;
+  }
+  .hab-info strong { font-size: 10.5px; }
+  .hab-info span { font-size: 9.2px; }
+  .hab-btn { padding: 4px 7px; font-size: 10.2px; min-height: 28px; }
+  .tut-coach-bar[data-pos="bottom"] { bottom: 146px; }
+  .tut-coach-bar { width: calc(100% - 12px); padding: 8px 10px; }
+}
+
+/* =================================================================
+   v19 Gameplay Clarity Additions
+   ================================================================= */
+.slot-lane-tag {
+  position: absolute;
+  left: 6px;
+  z-index: 22;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+.player-slot > .slot-lane-tag { top: -9px; }
+.enemy-slot > .slot-lane-tag { top: 0; left: 2px; }
+
+.board-slot.is-hover-target .tcg-card-wrap .card-surface {
+  box-shadow: 0 0 0 3px #D9AE42, 0 0 18px rgba(217, 174, 66, 0.55);
+}
+
+.empty-board-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.empty-board-slot[data-matchup="strong"] {
+  border-color: var(--pine);
+  border-style: solid;
+  background: rgba(46, 122, 86, 0.14);
+  color: var(--pine);
+}
+.empty-board-slot[data-matchup="strong"]::after {
+  content: '×1.5 STRONG';
+  display: block;
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 800;
+  color: var(--pine);
+  letter-spacing: 0.02em;
+}
+.empty-board-slot[data-matchup="weak"] {
+  border-color: var(--vermilion);
+  border-style: dashed;
+  background: rgba(196, 62, 47, 0.10);
+  color: var(--vermilion);
+}
+.empty-board-slot[data-matchup="weak"]::after {
+  content: '⚠ WEAK';
+  display: block;
+  margin-top: 2px;
+  font-size: 8px;
+  font-weight: 800;
+  color: var(--vermilion);
+}
+
+.hand-kept-tag {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--cobalt);
+  color: #FBF9F4;
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  pointer-events: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.hand-cost-gem.is-short-energy {
+  background: #8A2820;
+  color: #FFE8E4;
+}
+.cost-save {
+  font-size: 6.5px;
+  margin-left: 1px;
+  color: #C6F6D5;
+  font-weight: 800;
+}
+
+.variant-hand.is-unplayable { cursor: pointer; }
+.hand-onplay {
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+}
+.hand-onplay span {
+  flex-shrink: 0;
+  font-size: 6.8px;
+}
+.hand-onplay strong {
+  min-width: 0;
+  flex: 1;
+}
+.hand-onplay.is-combo-cast {
+  background: #FBF0C9;
+  border-color: #C79A24;
+}
+.hand-onplay.is-combo-cast span { color: #8A5A00; }
+.hand-onplay.is-blocked-tip {
+  background: #FBE8E6;
+  border-color: rgba(196, 62, 47, 0.45);
+}
+.hand-onplay.is-blocked-tip strong,
+.hand-onplay.is-blocked-tip span { color: #96281B; }
+
+.bcp-target-note {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(46, 122, 86, 0.08);
+  border: 1px solid rgba(46, 122, 86, 0.25);
+  font-size: 11px;
+  color: var(--ink-soft);
+  line-height: 1.3;
+}
+.bcp-target-note b { color: var(--vermilion); }
+
+.howto-quick-key {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F6F0E3;
+  border: 1.5px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.howto-quick-key > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.howto-quick-key strong {
+  color: var(--ink);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+
+.binder-swipe-tip.is-warn {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .dk-long { display: none; }
+  .sts-playmat .dice-key-bar {
+    gap: 4px;
+    font-size: 8.4px;
+    padding: 2px 4px;
+    justify-content: center;
+  }
+  .hand-action-bar {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 132px;
+    margin: 0;
+    z-index: 60;
+  }
+  .hand-pin-btn {
+    width: 22px;
+    height: 22px;
+    top: -6px;
+    right: -4px;
+    font-size: 10.5px;
+  }
+  .slot-lane-tag {
+    font-size: 7.5px;
+    padding: 1px 4px;
+    left: 3px;
+  }
+  .player-slot > .slot-lane-tag { top: -7px; }
+  .enemy-slot > .slot-lane-tag { top: auto; bottom: -7px; left: 3px; }
+  .empty-board-slot[data-matchup="strong"]::after,
+  .empty-board-slot[data-matchup="weak"]::after {
+    font-size: 6.5px;
+    margin-top: 2px;
+  }
+  .hand-kept-tag {
+    font-size: 6px;
+    top: -6px;
+    padding: 0.5px 4px;
   }
 }

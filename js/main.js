@@ -34,6 +34,7 @@
       totalPacksOpened: 0,
       lastFreeClaim: 0,
       muted: false,
+      tutorialSeen: false,
     };
   }
 
@@ -63,17 +64,25 @@
         if (!raw) return defaultState();
         const st = { ...defaultState(), ...JSON.parse(raw) };
         st.collection = st.collection || {};
+        st.flair = st.flair || {};
         st.equippedItems = st.equippedItems || {};
+        st.clearedStages = Array.isArray(st.clearedStages) ? st.clearedStages : [];
+        st.tutorialSeen = Boolean(st.tutorialSeen);
         // Grant starter items to legacy saves so players can immediately equip & drag upgrades
         (CD.STARTER_ITEM_IDS || []).forEach(id => {
           if (!st.collection[id]) st.collection[id] = 1;
         });
-        // Seamlessly migrate legacy 3-card saves into a ready 10-card starter combo deck
-        if (!Array.isArray(st.deck) || st.deck.length < 6) {
+        // Sanitize deck: strip unknown IDs, enforce max 4 items & at least 6 valid fighters
+        const validIds = Array.isArray(st.deck) ? st.deck.filter(id => Boolean(CD.CARD_BY_ID[id])) : [];
+        const fighters = validIds.filter(id => CD.CARD_BY_ID[id].cardType !== 'item');
+        const items = validIds.filter(id => CD.CARD_BY_ID[id].cardType === 'item').slice(0, 4);
+        if (fighters.length < 6) {
           CD.STARTER_DECK_IDS.forEach(id => {
             if (!st.collection[id]) st.collection[id] = 1;
           });
           st.deck = CD.STARTER_DECK_IDS.slice();
+        } else {
+          st.deck = [...fighters, ...items].slice(0, 10);
         }
         return st;
       } catch {
@@ -155,7 +164,7 @@
       if (infoBtn) {
         infoBtn.addEventListener('click', () => {
           SFX.playClick();
-          this.openStudioDrawer('rates');
+          this.openStudioDrawer('howto');
         });
       }
 
@@ -321,7 +330,7 @@
           <div class="deck-builder-strip">
             <div class="deck-strip-head">
               <div class="party-meta">
-                <span class="pm-label">DECK ${s.deck.length}/10 · ${fighterCount}F/${itemCount}⚙</span>
+                <span class="pm-label">DECK ${s.deck.length}/10 · ${fighterCount} ⚔ / ${itemCount} ⚙</span>
                 <strong>${totalCP} CP</strong>
               </div>
               <div class="syn-row">${synergyHtml}</div>
@@ -337,7 +346,7 @@
             <div class="segmented seg-sm">
               <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.ALL_CARDS.length}</button>
               <button class="seg-btn ${this.binderScope === 'fighters' ? 'is-active' : ''}" data-scope="fighters" type="button">Fighters</button>
-              <button class="seg-btn ${this.binderScope === 'items' ? 'is-active' : ''}" data-scope="items" type="button">⚙ Items</button>
+              <button class="seg-btn ${this.binderScope === 'items' ? 'is-active' : ''}" data-scope="items" type="button">⚙ Gear</button>
               <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned</button>
             </div>
             <div class="chip-row">${rarChips}</div>
@@ -378,13 +387,24 @@
         }
         const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
         chip.style.borderColor = isItem ? '#C79A24' : arch.color;
-        chip.title = `Remove ${card.name} (${isItem ? 'Item Upgrade' : arch.label}) from deck`;
+        chip.title = `Remove ${card.name} (${isItem ? 'Gear Upgrade' : arch.label}) from deck`;
         chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card)}</span><span class="dt-arch">${isItem ? (card.icon || '⚙') : arch.icon}</span><span class="dt-name">${card.name}</span>${eqItem ? `<span class="dt-gear" title="Equipped: ${eqItem.name}">⚙</span>` : ''}<span class="dt-x">×</span>`;
         chip.addEventListener('click', () => {
           if (s.deck.length <= 6 || chip.dataset.removing) return;
           if (!isItem && fighterCount <= 6) {
             chip.classList.add('anim-pile-shake');
             setTimeout(() => chip.classList.remove('anim-pile-shake'), 300);
+            const tip = container.querySelector('.binder-swipe-tip');
+            if (tip) {
+              if (!tip.dataset.origHtml) tip.dataset.origHtml = tip.innerHTML;
+              tip.innerHTML = '<strong>Min 6 Fighters required</strong> — add another fighter first.';
+              tip.classList.add('is-warn');
+              clearTimeout(tip._warnTimer);
+              tip._warnTimer = setTimeout(() => {
+                tip.innerHTML = tip.dataset.origHtml;
+                tip.classList.remove('is-warn');
+              }, 1600);
+            }
             return;
           }
           chip.dataset.removing = '1';
@@ -703,9 +723,9 @@
           <div class="inspect-details">
             <div class="inspect-badges">
               <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
-              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item Upgrade' : arch.label}</span>
+              <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Gear Upgrade' : arch.label}</span>
               <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 13)} ${aff.label}</span>
-              <span class="cost-badge-inline" title="Base Energy Cost (Match Affinity: −1E)">⚡${baseCost}E</span>
+              <span class="cost-badge-inline" title="Base Energy Cost (Match Icon: −1⚡)">⚡${baseCost}</span>
               <span class="set-pill">${card.setNum}</span>
             </div>
             <h2 class="inspect-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h2>
@@ -854,7 +874,24 @@
       const flairBtn = body.querySelector('#ascendFlairBtn');
       if (flairBtn) {
         flairBtn.addEventListener('click', () => {
+          if ((s.collection[card.id] || 0) < 2) return;
+          const isFighter = card.cardType !== 'item';
+          const copiesInDeck = s.deck.filter(id => id === card.id).length;
+          const curFighterCount = s.deck.filter(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType !== 'item').length;
+          if (copiesInDeck >= 2 && isFighter && curFighterCount <= 6) {
+            const replacement = CD.CARD_CATALOG.find(c =>
+              c.id !== card.id && (s.collection[c.id] || 0) > s.deck.filter(id => id === c.id).length
+            );
+            if (!replacement) return;
+            const rIdx = s.deck.lastIndexOf(card.id);
+            if (rIdx >= 0) s.deck[rIdx] = replacement.id;
+          }
           s.collection[card.id] -= 1;
+          while (s.deck.filter(id => id === card.id).length > s.collection[card.id]) {
+            const exIdx = s.deck.lastIndexOf(card.id);
+            if (exIdx < 0) break;
+            s.deck.splice(exIdx, 1);
+          }
           s.flair[card.id] = (s.flair[card.id] || 0) + 1;
           this.saveState();
           SFX.playRarityChime(5);
@@ -882,12 +919,40 @@
       modal.hidden = false;
     }
 
-    // ---------- Unified Studio Info Drawer (? Button: Rates, Craft, Reset) ----------
-    openStudioDrawer(view = 'rates') {
+    // ---------- Unified Studio Info Drawer (? Button: How to Play, Rates, Craft, Reset) ----------
+    openStudioDrawer(view = 'howto') {
       const modal = document.getElementById('studioModal');
       const body = document.getElementById('studioModalBody');
       if (!modal || !body) return;
       const s = this.state;
+
+      const howtoHtml = `
+        <div class="howto-list">
+          <div class="howto-item">
+            <span class="howto-num">1</span>
+            <div><strong>Deploy Fighters (S1–S3)</strong><p>Tap a card (or drag it up) to place it in an open lane. When all 3 lanes are full, playing a fighter triggers a <b>Combo Cast</b>.</p></div>
+          </div>
+          <div class="howto-item">
+            <span class="howto-num">2</span>
+            <div><strong>Spend ⚡ Energy &amp; Gear</strong><p>Each turn rolls <b>Fate d6</b> (3⚡, or 4⚡ on 5–6). Matching a board card’s top-right icon costs <b>−1⚡</b>. Tap or drag ⚙ Gear onto allies to upgrade them.</p></div>
+          </div>
+          <div class="howto-item">
+            <span class="howto-num">3</span>
+            <div><strong>Stuck? Pitch or Pin</strong><p>Once per turn, Pitch any card to <b>DISC</b> for <b>+1⚡ &amp; Draw +1</b>. Tap <b>📌</b> on a card to keep it for next turn; the rest discard.</p></div>
+          </div>
+          <div class="howto-item">
+            <span class="howto-num">4</span>
+            <div><strong>Clash! First to 3★ Wins</strong><p>Hit <b>Clash! ⚔</b> to fight by SPD + d6. Each attack rolls <b>2d6</b> (11–12 = CRIT ×1.5). First side to 3 KO Stars wins!</p></div>
+          </div>
+        </div>
+        <div class="howto-quick-key">
+          <div><strong>2d6 Attacks</strong><span>2: ×0.5 · 3–5: ×0.8 · 6–8: ×1.0 · 9–10: ×1.25 · 11–12: ×1.5 CRIT</span></div>
+          <div><strong>Statuses</strong><span>⛨ Shield blocks hits · ☠ Poison 3×/turn (pierces ⛨) · 🔥 Burn 3×/end · 🔻 Vuln +40% DMG</span></div>
+        </div>
+        <div class="howto-actions">
+          <button class="btn btn-primary" id="replayTutorialBtn" type="button">▶ Replay Battle Tutorial</button>
+        </div>
+      `;
 
       const rangeMap = { 1: 'Slots 1–3', 2: '01–40 (40%)', 3: '41–68 (28%)', 4: '69–86 (18%)', 5: '87–96 (10%)', 6: '97–100 (4%)' };
       const ratesHtml = `
@@ -918,12 +983,15 @@
         }).join('')}</div>
       `;
 
+      const paneHtml = view === 'rates' ? ratesHtml : view === 'craft' ? craftHtml : howtoHtml;
+
       body.innerHTML = `
         <div class="drawer-tabs">
-          <button class="seg-btn ${view === 'rates' ? 'is-active' : ''}" data-dtab="rates" type="button">d100 Drop Rates</button>
-          <button class="seg-btn ${view === 'craft' ? 'is-active' : ''}" data-dtab="craft" type="button">Craft (${s.packPoints} pts)</button>
+          <button class="seg-btn ${view === 'howto' ? 'is-active' : ''}" data-dtab="howto" type="button">How to Play</button>
+          <button class="seg-btn ${view === 'rates' ? 'is-active' : ''}" data-dtab="rates" type="button">Odds</button>
+          <button class="seg-btn ${view === 'craft' ? 'is-active' : ''}" data-dtab="craft" type="button">Craft (${s.packPoints})</button>
         </div>
-        <div class="drawer-body">${view === 'rates' ? ratesHtml : craftHtml}</div>
+        <div class="drawer-body">${paneHtml}</div>
         <div class="drawer-foot">
           <span class="mono">Pocket Arena · 168 Cards</span>
           <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
@@ -936,6 +1004,20 @@
           this.openStudioDrawer(b.dataset.dtab);
         });
       });
+
+      const replayBtn = body.querySelector('#replayTutorialBtn');
+      if (replayBtn) {
+        replayBtn.addEventListener('click', () => {
+          SFX.playClick();
+          modal.hidden = true;
+          s.tutorialSeen = false;
+          this.saveState();
+          this.battle.mode = 'campaign';
+          this.battle.selectedStageId = CD.CAMPAIGN_STAGES[0].id;
+          this.switchTab('battle');
+          this.battle.startBattle();
+        });
+      }
 
       body.querySelectorAll('[data-craft-id]').forEach(btn => {
         btn.addEventListener('click', () => {

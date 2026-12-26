@@ -85,6 +85,8 @@
       playable = true,
       selected = false,
       equippedItem = null,
+      boardFull = false,
+      blockedReason = '',
     } = options;
 
     const isItem = card.cardType === 'item';
@@ -186,7 +188,7 @@
         innerBody = `
           <div class="card-header">
             <span class="hp-val">${card.icon || '⚙'}</span>
-            <span class="item-mini-tag">UPG</span>
+            <span class="item-mini-tag">GEAR</span>
           </div>
           <div class="card-art-window">${artSvg}</div>
           <div class="mini-cp-row"><span class="card-rarity-sigil">${rarity.symbol}</span></div>
@@ -194,25 +196,26 @@
       } else if (variant === 'hand') {
         innerBody = `
           <div class="card-header">
-            <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''}" title="${discounted ? 'Resonance Discount −1E!' : 'Upgrade Energy Cost'}">⚡${eCost}</span>
+            <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''} ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="${discounted ? `Match Icon −1⚡ (base ⚡${bCost})` : 'Gear Energy Cost'}">⚡${eCost}${discounted ? '<small class="cost-save">−1</small>' : ''}</span>
             <span class="item-banner-tag is-sm">GEAR</span>
             <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 11)}</span>
           </div>
           <div class="card-art-window">${artSvg}</div>
           <div class="hand-card-name">${card.icon || '⚙'} ${card.name}</div>
           <div class="hand-item-effect">${card.shortEffect || 'Upgrade Ally'}</div>
-          <div class="hand-onplay tone-gold" title="Drag onto any living ally card to upgrade!">
-            <span>⚙</span> <strong>DRAG→ALLY</strong>
-          </div>
+          ${blockedReason === 'no-ally'
+            ? `<div class="hand-onplay is-blocked-tip" title="Deploy a Fighter to S1–S3 first to equip Gear."><span>⚙</span> <strong>NEED ALLY</strong></div>`
+            : `<div class="hand-onplay tone-gold" title="Tap or drag onto any ally to equip."><span>⚙</span> <strong>EQUIP ALLY</strong></div>`
+          }
         `;
       } else {
         innerBody = `
           <div class="card-header">
             <div class="card-title-group">
-              <span class="cost-badge-inline is-item-cost" title="Upgrade Energy Cost">⚡${bCost}</span>
+              <span class="cost-badge-inline is-item-cost" title="Gear Energy Cost">⚡${bCost}</span>
               <span class="card-name">${card.icon || '⚙'} ${card.name}</span>
             </div>
-            <span class="item-banner-tag">ITEM</span>
+            <span class="item-banner-tag">GEAR</span>
           </div>
           <div class="card-art-window">${artSvg}<div class="art-win-foil"></div></div>
           <div class="item-boost-chips">${boostChips.join('')}</div>
@@ -232,7 +235,7 @@
             `}
           </div>
           <div class="card-footer">
-            <span class="card-arch-tag" style="color:${arch.color}">⚙ UPGRADE</span>
+            <span class="card-arch-tag" style="color:${arch.color}">⚙ GEAR</span>
             <span class="card-rarity-sigil" title="${rarity.label}">${rarity.symbol}</span>
             <span class="item-cp-tag">+${cp} CP</span>
           </div>
@@ -250,7 +253,7 @@
     } else if (variant === 'hand') {
       innerBody = `
         <div class="card-header">
-          <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''}" title="${discounted ? 'Resonance Discount −1E!' : 'Energy Cost'}">⚡${eCost}</span>
+          <span class="hand-cost-gem ${discounted ? 'is-discounted' : ''} ${!playable && blockedReason === 'energy' ? 'is-short-energy' : ''}" title="${discounted ? `Match Icon −1⚡ (base ⚡${bCost})` : 'Energy Cost'}">⚡${eCost}${discounted ? '<small class="cost-save">−1</small>' : ''}</span>
           ${renderKitPips(kitObjs.length)}
           <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 12)}</span>
         </div>
@@ -260,16 +263,17 @@
           <span><b>${stats.atk}</b> ATK</span>
           <span><b>${stats.hp}</b> HP</span>
         </div>
-        <div class="hand-onplay tone-${playSlot.tone}" title="${playSlot.full}">
-          <span>${playSlot.icon}</span> <strong>${playSlot.name}</strong>
-        </div>
+        ${boardFull && playable
+          ? `<div class="hand-onplay is-combo-cast tone-${playSlot.tone}" title="Combo Cast (${playSlot.name}): ${playSlot.full}"><span>✦</span> <strong>CAST: ${playSlot.short}</strong></div>`
+          : `<div class="hand-onplay tone-${playSlot.tone}" title="On Play (${playSlot.name}): ${playSlot.full}"><span>${playSlot.icon}</span> <strong>${playSlot.short}</strong></div>`
+        }
       `;
     } else if (variant === 'slot') {
       const pct = Math.max(0, Math.min(100, (stats.hp / Math.max(1, stats.maxHp)) * 100));
       const kitStripHtml = kitObjs.map(sl => `
         <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
           <span class="sk-ico">${sl.icon}</span>
-          <span class="sk-lbl">${sl.name.split(' ')[0]}</span>
+          <span class="sk-lbl">${sl.chip || sl.name.split(' ')[0]}</span>
         </span>
       `).join('');
       const gearHtml = (entity && Array.isArray(entity.attachedItems) && entity.attachedItems.length)
@@ -289,10 +293,10 @@
           ${flairHtml}
           <div class="slot-gear-bar" data-role="gear-bar" ${gearHtml ? '' : 'hidden'}>${gearHtml}</div>
           <div class="art-status-stack">
-            <span class="shield-chip" data-role="shield-chip" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
-            <span class="poison-chip" data-role="poison-chip" ${stats.poison > 0 ? '' : 'hidden'}>☠${stats.poison}</span>
-            <span class="burn-chip" data-role="burn-chip" ${stats.burn > 0 ? '' : 'hidden'}>🔥${stats.burn}</span>
-            <span class="vuln-chip" data-role="vuln-chip" ${stats.vulnerable > 0 ? '' : 'hidden'}>VULN</span>
+            <span class="shield-chip" data-role="shield-chip" title="Shield: blocks incoming damage (decays 30% at round end unless Barricade)" ${stats.shield > 0 ? '' : 'hidden'}>⛨${stats.shield}</span>
+            <span class="poison-chip" data-role="poison-chip" title="Poison: deals ${stats.poison * 3} HP at turn start (pierces Shield)" ${stats.poison > 0 ? '' : 'hidden'}>☠${stats.poison}</span>
+            <span class="burn-chip" data-role="burn-chip" title="Burn: deals ${stats.burn * 3} DMG at round end, then −2 Burn" ${stats.burn > 0 ? '' : 'hidden'}>🔥${stats.burn}</span>
+            <span class="vuln-chip" data-role="vuln-chip" title="Vulnerable: takes +40% DMG (${stats.vulnerable}t left)" ${stats.vulnerable > 0 ? '' : 'hidden'}>VULN ${stats.vulnerable}</span>
           </div>
         </div>
         <div class="card-live-bars">
@@ -373,6 +377,9 @@
     const pinBtnHtml = (variant === 'hand' && typeof onPinToggle === 'function')
       ? `<button class="hand-pin-btn ${pinned ? 'is-active' : ''}" type="button" title="${pinned ? 'Unpin (will flush at end of turn)' : 'Pin 1 card to keep for next turn'}" aria-label="Pin card">📌</button>`
       : '';
+    const keptTagHtml = (variant === 'hand' && pinned)
+      ? '<span class="hand-kept-tag" title="Kept for next turn">KEPT</span>'
+      : '';
 
     wrap.innerHTML = `
       <div class="tcg-card-inner">${faceFront}${faceBack}</div>
@@ -380,6 +387,7 @@
       ${inDeck ? '<span class="card-badge badge-deck">DECK</span>' : ''}
       ${(count !== null && count > 1 && variant === 'grid') ? `<span class="card-badge badge-count">×${count}</span>` : ''}
       ${pinBtnHtml}
+      ${keptTagHtml}
       ${onInspect ? '<button class="card-inspect-btn" type="button" aria-label="Inspect card">i</button>' : ''}
     `;
 
@@ -394,8 +402,8 @@
       const pbtn = wrap.querySelector('.hand-pin-btn');
       if (pbtn) {
         const stop = (e) => { e.stopPropagation(); };
-        pbtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-        pbtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+        pbtn.addEventListener('pointerdown', stop);
+        pbtn.addEventListener('mousedown', stop);
         pbtn.addEventListener('pointerup', stop);
         pbtn.addEventListener('click', (e) => {
           e.preventDefault();
@@ -454,20 +462,30 @@
     const poisonChip = cardEl.querySelector('[data-role="poison-chip"]');
     if (poisonChip) {
       poisonChip.hidden = psn <= 0;
-      if (psn > 0) setStatText(poisonChip, `☠${psn}`);
+      if (psn > 0) {
+        setStatText(poisonChip, `☠${psn}`);
+        poisonChip.title = `Poison: deals ${psn * 3} HP at turn start (pierces Shield)`;
+      }
     }
 
     const brn = Math.round(entity.burn || 0);
     const burnChip = cardEl.querySelector('[data-role="burn-chip"]');
     if (burnChip) {
       burnChip.hidden = brn <= 0;
-      if (brn > 0) setStatText(burnChip, `🔥${brn}`);
+      if (brn > 0) {
+        setStatText(burnChip, `🔥${brn}`);
+        burnChip.title = `Burn: deals ${brn * 3} DMG at round end, then −2 Burn`;
+      }
     }
 
+    const vuln = Math.round(entity.vulnerable || 0);
     const vulnChip = cardEl.querySelector('[data-role="vuln-chip"]');
     if (vulnChip) {
-      vulnChip.hidden = !(entity.vulnerable > 0);
-      if (entity.vulnerable > 0) vulnChip.textContent = `VULN`;
+      vulnChip.hidden = !(vuln > 0);
+      if (vuln > 0) {
+        vulnChip.textContent = `VULN ${vuln}`;
+        vulnChip.title = `Vulnerable: takes +40% DMG (${vuln}t left)`;
+      }
     }
 
     setStatText(cardEl.querySelector('[data-role="atk-val"]'), String(Math.round(entity.effectiveAtk)));
@@ -498,7 +516,7 @@
           .map(sl => `
             <span class="slot-kit-chip kind-${sl.kind.toLowerCase()} tone-${sl.tone}" data-slot-id="${sl.id}" title="${sl.kind}: ${sl.name} — ${sl.full}">
               <span class="sk-ico">${sl.icon}</span>
-              <span class="sk-lbl">${sl.name.split(' ')[0]}</span>
+              <span class="sk-lbl">${sl.chip || sl.name.split(' ')[0]}</span>
             </span>
           `).join('');
       }

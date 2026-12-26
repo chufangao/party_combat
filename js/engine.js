@@ -1256,6 +1256,203 @@
     return candidates[0];
   }
 
+  // ---------- Smart Synergy-Sequencing Player Auto Mode AI ----------
+  function decideAutoTurn({
+    hand = [], energy = 0, friendlySlots = [], enemySlots = [],
+    stormCount = 0, prizes = 0,
+  }) {
+    if (energy <= 0) return { action: 'end' };
+
+    const openSlots = [];
+    const livingAllies = [];
+    const equippableAllies = [];
+    for (let i = 0; i < 3; i++) {
+      const u = friendlySlots[i];
+      if (!u || u.hp <= 0) openSlots.push(i);
+      else {
+        livingAllies.push({ unit: u, slotIdx: i });
+        if ((u.attachedItems || []).length < 3) equippableAllies.push({ unit: u, slotIdx: i });
+      }
+    }
+    const livingFoes = [];
+    for (let i = 0; i < 3; i++) {
+      const f = enemySlots[i];
+      if (f && f.hp > 0) livingFoes.push({ unit: f, slotIdx: i });
+    }
+
+    // Inspect remaining unused moves across our board so setup moves fire BEFORE payoff moves
+    const remainingSlots = new Set();
+    let unusedAttackCount = 0;
+    livingAllies.forEach(({ unit }) => {
+      const used = unit.usedMoveIds || [];
+      (unit.kit || []).forEach(id => {
+        if (!used.includes(id) && KIT_SLOTS[id]) {
+          remainingSlots.add(id);
+          if (isAttackMove(KIT_SLOTS[id])) unusedAttackCount++;
+        }
+      });
+    });
+
+    const candidates = [];
+
+    // 1. Deploy Fighter to optimal lane (prioritize board presence + affinity advantage)
+    if (openSlots.length > 0) {
+      hand.forEach((card, handIdx) => {
+        if (!card || card.cardType === 'item') return;
+        const cost = getBaseCost(card);
+        if (cost > energy) return;
+        let bestSlot = openSlots[0];
+        let bestLs = -999;
+        openSlots.forEach(sIdx => {
+          const opp = enemySlots[sIdx];
+          let ls = sIdx === 1 ? 2 : 0;
+          if (opp && opp.hp > 0) {
+            if (isSuperEffective(card.affinity, opp.affinity)) ls += 24;
+            if (isSuperEffective(opp.affinity, card.affinity)) ls -= 14;
+          }
+          if (ls > bestLs) { bestLs = ls; bestSlot = sIdx; }
+        });
+        const boardUrgency = livingAllies.length === 0 ? 130 : livingAllies.length === 1 ? 52 : 24;
+        // Extra bonus if we still have ⚡ left after deploying to immediately use one of its moves!
+        const canActAfter = (energy - cost) >= 1 ? 14 : 0;
+        const score = boardUrgency + card.rarityTier * 8 + Math.max(-8, bestLs) + canActAfter;
+        candidates.push({ action: 'play', handIdx, slotIdx: bestSlot, cost, score });
+      });
+    }
+
+    // 2. Equip Gear onto best living ally (especially before that ally attacks or when granting a new move)
+    if (equippableAllies.length > 0) {
+      hand.forEach((card, handIdx) => {
+        if (!card || card.cardType !== 'item') return;
+        const cost = getBaseCost(card);
+        if (cost > energy) return;
+        const up = card.upgrade || {};
+        let bestAlly = equippableAllies[0].slotIdx;
+        let bestSc = -999;
+        equippableAllies.forEach(({ unit, slotIdx }) => {
+          const used = unit.usedMoveIds || [];
+          const hasUnusedAtk = (unit.kit || []).some(id => !used.includes(id) && isAttackMove(KIT_SLOTS[id]));
+          let s = unit.effectiveAtk * 0.35 + unit.rarityTier * 5;
+          if (up.grantSlotId && unit.kit.length < 4 && !unit.hasSlot(up.grantSlotId)) {
+            s += (energy - cost >= 1) ? 42 : 26;
+          }
+          if (up.atk && hasUnusedAtk && energy - cost >= 1) s += 24;
+          if (unit.archetype === card.archetype) s += 14;
+          if (up.heal && unit.hp < unit.maxHp * 0.7) s += 28;
+          if (up.shield && unit.hp < unit.maxHp * 0.6) s += 18;
+          if (s > bestSc) { bestSc = s; bestAlly = slotIdx; }
+        });
+        candidates.push({ action: 'equip', handIdx, slotIdx: bestAlly, cost, score: 30 + bestSc * 0.55 });
+      });
+    }
+
+    // 3. Execute active Moves with setup -> payoff sequencing and focus-fire lethal scoring
+    if (livingAllies.length > 0) {
+      livingAllies.forEach(({ unit, slotIdx }) => {
+        const used = unit.usedMoveIds || [];
+        (unit.kit || []).forEach(slotId => {
+          if (used.includes(slotId)) return;
+          const sl = KIT_SLOTS[slotId];
+          if (!sl) return;
+          const cost = sl.cost || 1;
+          if (cost > energy) return;
+
+          if (sl.targetType === 'enemy') {
+            if (livingFoes.length === 0) return;
+            livingFoes.forEach(({ unit: foe, slotIdx: fIdx }) => {
+              let sc = 24;
+              const id = sl.id;
+              const missingRatio = 1 - (foe.hp / Math.max(1, foe.maxHp));
+              if (isAttackMove(sl)) {
+                const p = previewMoveOutcome(unit, foe, slotId, stormCount, friendlySlots);
+                sc = 30 + p.estDmg * 0.62 + missingRatio * 16;
+                if (p.estDmg >= foe.hp + foe.shield) {
+                  sc += (prizes >= 2) ? 170 : 88; // Prioritize KO Star / match-winning KO!
+                }
+                if (p.weakMult > 1) sc += 20;
+                if (p.vulnMult > 1) sc += 14;
+                // Hold payoff detonators briefly if an affordable setup move can double them first!
+                if (id === 'ult_plague_burst' && remainingSlots.has('play_catalyst') && energy >= cost + 1 && foe.poison >= 3) sc -= 28;
+                if ((id === 'atk_shield_slam' || id === 'ult_fortress_slam') && remainingSlots.has('play_entrench') && energy >= cost + 1 && unit.shield >= 14) sc -= 26;
+                if (id === 'ult_supernova' && (remainingSlots.has('play_ignite') || remainingSlots.has('trg_wildfire')) && energy >= cost + 1) sc -= 20;
+                // Apply Poison/Burn before Catalyst/Combust
+                if (sl.poisonAdd && (remainingSlots.has('play_catalyst') || remainingSlots.has('ult_plague_burst')) && energy >= 2) sc += 18;
+                if (sl.burnAdd && (remainingSlots.has('play_combust') || remainingSlots.has('ult_supernova')) && energy >= 2) sc += 16;
+              } else {
+                if (id === 'play_overcharge') sc = 96; // +2⚡ net +1⚡ + 16 Zap: always fire early!
+                else if (id === 'play_mark') {
+                  sc = foe.vulnerable > 0 ? 18 : (energy >= 2 && unusedAttackCount > 0 ? 74 : 40);
+                } else if (id === 'play_catalyst') {
+                  sc = foe.poison >= 6 ? 82 : foe.poison >= 3 ? 60 : 20;
+                } else if (id === 'play_fumes') {
+                  sc = 34 + livingFoes.length * 10 + (remainingSlots.has('play_catalyst') && energy >= 2 ? 18 : 0);
+                } else if (id === 'play_ignite') {
+                  sc = 40 + (remainingSlots.has('play_combust') && energy >= 2 ? 22 : 0);
+                } else if (id === 'trg_wildfire') {
+                  sc = 38 + livingFoes.length * 9 + (remainingSlots.has('play_combust') && energy >= 2 ? 20 : 0);
+                } else if (id === 'play_combust') {
+                  const totalBurn = livingFoes.reduce((s, x) => s + x.unit.burn, 0) + 3;
+                  sc = totalBurn >= 8 ? 80 : totalBurn >= 5 ? 56 : 26;
+                }
+              }
+              candidates.push({
+                action: 'move',
+                actorSlotIdx: slotIdx,
+                slotId,
+                targetType: 'enemy',
+                targetSlotIdx: fIdx,
+                cost,
+                score: sc,
+              });
+            });
+          } else {
+            // Ally-targeted move
+            livingAllies.forEach(({ unit: ally, slotIdx: aIdx }) => {
+              let sc = 20;
+              const id = sl.id;
+              const missing = ally.maxHp - ally.hp;
+              if (id === 'play_blood_ritual') {
+                sc = (ally.hp > 34 && livingFoes.length > 0) ? 92 : -15;
+              } else if (id === 'play_war_cry') {
+                sc = (livingFoes.length > 0 && energy >= 2 && unusedAttackCount > 0)
+                  ? (aIdx === slotIdx || (ally.kit || []).some(k => !(ally.usedMoveIds || []).includes(k) && isAttackMove(KIT_SLOTS[k])) ? 72 : 58)
+                  : 24;
+              } else if (id === 'trg_fury') {
+                const allyCanAtk = (ally.kit || []).some(k => !(ally.usedMoveIds || []).includes(k) && isAttackMove(KIT_SLOTS[k]));
+                sc = (allyCanAtk && energy >= 2 ? 64 : 42) + ally.rarityTier * 2;
+              } else if (id === 'play_spark_draw') {
+                sc = hand.length <= 2 ? 56 : hand.length <= 3 ? 38 : 22;
+              } else if (id === 'play_sanctuary' || id === 'trg_overheal') {
+                sc = missing >= 32 ? 70 : missing >= 16 ? 48 : 26;
+              } else if (id === 'play_fortify' || id === 'trg_barricade' || id === 'trg_counter') {
+                const feedsSlam = (ally.hasSlot('atk_shield_slam') || remainingSlots.has('ult_fortress_slam') || remainingSlots.has('play_entrench')) && energy >= 2;
+                sc = (ally.shield < 24 ? 42 : 26) + (feedsSlam ? 24 : 0) + (ally.hp < ally.maxHp * 0.5 ? 18 : 0);
+              } else if (id === 'play_entrench') {
+                const feedsSlam = (ally.hasSlot('atk_shield_slam') || remainingSlots.has('ult_fortress_slam')) && energy >= 2;
+                sc = ally.shield >= 24 ? (74 + (feedsSlam ? 16 : 0)) : ally.shield >= 12 ? 48 : 24;
+              }
+              if (sc > 0) {
+                candidates.push({
+                  action: 'move',
+                  actorSlotIdx: slotIdx,
+                  slotId,
+                  targetType: 'ally',
+                  targetSlotIdx: aIdx,
+                  cost,
+                  score: sc,
+                });
+              }
+            });
+          }
+        });
+      });
+    }
+
+    if (candidates.length === 0) return { action: 'end' };
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0];
+  }
+
   // ---------- Post-Battle Skill Grade ----------
   function computeSkillGrade({ victory, playerPrizes, enemyPrizes, peakPoison, peakShield, peakBurn, peakStorm, upgradesApplied = 0 }) {
     let score = 0;
@@ -1322,6 +1519,7 @@
     resolveAttack,
     triggerRoundEnd,
     decideEnemyTurn,
+    decideAutoTurn,
     computeSkillGrade,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

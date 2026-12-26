@@ -6,7 +6,7 @@
      immediately, falling back to cache offline.
    - Cache-first with background refresh for artwork & icon assets.
    ================================================================= */
-const CACHE_NAME = 'pocket-arena-v25';
+const CACHE_NAME = 'pocket-arena-v27';
 const ART_VER = 'v=15';
 
 const CORE_ASSETS = [

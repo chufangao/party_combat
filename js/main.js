@@ -979,7 +979,7 @@
           </div>
           <div class="howto-item">
             <span class="howto-num">3</span>
-            <div><strong>End Turn → First to 3★ Wins</strong><p>When out of ⚡, hit <b>End Turn →</b> so the opponent takes their turn. First side to 3 KO Stars wins!</p></div>
+            <div><strong>End Turn → First to 3★ Wins</strong><p>When out of ⚡, hit <b>End Turn →</b> (or toggle <b>🤖 Auto</b> after battle start to let AI play). First side to 3 KO Stars wins!</p></div>
           </div>
         </div>
         <div class="howto-quick-key">

@@ -1,14 +1,11 @@
 /* =================================================================
-   Pocket Arena — Simplified Drag-Only 10v10 Duel Controller (v22)
-   ONE Unified Mechanic:
-   1. Spend Energy (⚡) by CLICK-AND-DRAGGING cards from Hand onto S1–S3
-      (Fighters onto empty lanes, Gear onto living Allies).
-   2. Click any Ally on board to open its Move Tray, choose an Ability
-      (⚡1–⚡2), and CLICK-AND-DRAG that ability onto its target!
-   3. Hit End Turn → Opponent spends its ⚡ on plays & moves.
-      First to 3★ KOs wins.
-   Zero Auto Mode, zero tap-to-auto-play, zero free on-play blasts,
-   zero Pitch, zero Combo Cast, zero Pin, zero Resonance discounts.
+   Pocket Arena — Tactical 10v10 Duel Controller (v26)
+   - Unified Energy Loop: Spend ⚡ to drag cards onto S1–S3 and open
+     allies to drag abilities (⚡1–⚡2) onto targets.
+   - Explicit Manual Mode by default; optional 🤖 Auto Mode AI toggle
+     available after battle start using the exact same rules & moves.
+   - Bespoke rigid-body card choreography & procedural canvas VFX for
+     all 44 unique moves (zero art stretching/squeezing).
    ================================================================= */
 (function (global) {
   'use strict';
@@ -25,6 +22,61 @@
     { label: '4×', mult: 4 },
   ];
 
+  // Bespoke Choreography & Procedural VFX Profile for Every Move (44 / 44)
+  const MOVE_CHOREO = {
+    // ===== 14 Primary Attacks (atk_*) =====
+    atk_strike:      { motion: 'lunge',         slash: 'arc',           color: '#C43E2F', core: '#FFF5E0', particles: 'sparks' },
+    atk_twin:        { motion: 'cross-slash',   slash: 'cross',         color: '#C43E2F', core: '#FFE9B8', particles: 'sparks' },
+    atk_flurry:      { motion: 'flurry-dash',   slash: 'arc',           color: '#D64531', core: '#FFF0C2', particles: 'sparks' },
+    atk_execute:     { motion: 'guillotine',    slash: 'cross',         color: '#8F1D24', core: '#FFD54F', particles: 'crimson', shake: true },
+    atk_venom:       { motion: 'serpent-weave', slash: 'fang',          color: '#2E7A56', core: '#C8F7DC', particles: 'bubbles' },
+    atk_plague_bolt: { motion: 'cast-coil',     delivery: 'orb',        slash: 'ring',    color: '#248F59', core: '#D4FFE4', particles: 'bubbles' },
+    atk_shield_slam: { motion: 'stack-slam',    slash: 'shield-impact', color: '#2B5B9E', core: '#EBF4FF', particles: 'shards',  shake: true },
+    atk_ember:       { motion: 'claw-pounce',   slash: 'claw',          color: '#D9531E', core: '#FFE082', particles: 'flames' },
+    atk_hellfire:    { motion: 'wide-cleave',   slash: 'wave',          color: '#E04819', core: '#FFE082', particles: 'flames',  shake: true },
+    atk_arcane:      { motion: 'levitate-cast', delivery: 'lightning',  slash: 'ring',    color: '#7B429E', core: '#F3D9FF', particles: 'stars' },
+    atk_starfall:    { motion: 'sky-cast',      delivery: 'meteors',    slash: 'star',    color: '#8A4FBF', core: '#FFE999', particles: 'stars' },
+    atk_siphon:      { motion: 'claw-pounce',   slash: 'fang',          color: '#9E2438', core: '#FFD6DC', particles: 'crimson', drainOrbs: true },
+    atk_radiant:     { motion: 'halo-rise',     delivery: 'holy-lance', slash: 'star',    color: '#D9AE42', core: '#FFFDF0', particles: 'feathers' },
+    atk_draco:       { motion: 'spin-360',      slash: 'cross',         color: '#C43E2F', core: '#F5CE62', particles: 'flames',  shake: true },
+
+    // ===== 13 Active Skill Moves (play_*) =====
+    play_catalyst:     { motion: 'cast-coil',     delivery: 'orb',        fx: 'catalyst-rings', color: '#248F59', core: '#D4FFE4', particles: 'bubbles' },
+    play_fumes:        { motion: 'exhale-wave',   fx: 'fumes-cloud',      color: '#2E7A56', core: '#C8F7DC', particles: 'fumes' },
+    play_fortify:      { motion: 'slam-cast',     fx: 'shield-wall',      color: '#2B5B9E', core: '#EBF4FF', particles: 'shards' },
+    play_entrench:     { motion: 'brace-stance',  fx: 'double-bastion',   color: '#1F4B8E', core: '#F5CE62', particles: 'shards' },
+    play_spark_draw:   { motion: 'levitate-cast', fx: 'constellation',    color: '#7B429E', core: '#F5CE62', particles: 'stars' },
+    play_overcharge:   { motion: 'levitate-cast', delivery: 'lightning',  fx: 'energy-orbs',    color: '#8A4FBF', core: '#FFE47A', particles: 'stars' },
+    play_war_cry:      { motion: 'roar-hop',      fx: 'sonic-roar',       color: '#C43E2F', core: '#F5CE62', particles: 'sparks' },
+    play_mark:         { motion: 'aim-lean',      fx: 'sniper-reticle',   color: '#C43E2F', core: '#FFE47A', particles: 'sparks' },
+    play_sky_dive:     { motion: 'sky-dive',      slash: 'wave',          color: '#C43E2F', core: '#FFE9B8', particles: 'sparks',  shake: true },
+    play_ignite:       { motion: 'cast-coil',     delivery: 'fireball',   fx: 'fire-pillar',    color: '#E04819', core: '#FFE082', particles: 'flames' },
+    play_combust:      { motion: 'snap-cast',     fx: 'combust-all',      color: '#D9381E', core: '#FFE082', particles: 'flames',  shake: true },
+    play_sanctuary:    { motion: 'halo-rise',     fx: 'sunbeam',          color: '#D9AE42', core: '#FFFDF0', particles: 'feathers' },
+    play_blood_ritual: { motion: 'ritual-pulse',  fx: 'blood-surge',      color: '#9E1F2E', core: '#FF8A80', particles: 'crimson' },
+
+    // ===== 11 Active Tech Moves (trg_*) =====
+    trg_toxic_aura:  { motion: 'nova-pulse',    delivery: 'orb',             slash: 'fang',          color: '#248F59', core: '#C8F7DC', particles: 'bubbles' },
+    trg_barricade:   { motion: 'brace-stance',  fx: 'fortress-lock',         color: '#2B5B9E', core: '#F5CE62', particles: 'shards' },
+    trg_thorns:      { motion: 'spike-ram',     slash: 'shield-impact',      color: '#2B5B9E', core: '#E2EAF4', particles: 'shards' },
+    trg_counter:     { motion: 'parry-spin',    fx: 'parry-blades',          color: '#2B5B9E', core: '#F5CE62', particles: 'sparks' },
+    trg_storm_zap:   { motion: 'levitate-cast', delivery: 'chain-lightning', slash: 'ring',          color: '#6E429E', core: '#FFF0A8', particles: 'stars' },
+    trg_mirror:      { motion: 'mirror-flip',   delivery: 'prism-beam',      slash: 'star',          color: '#5C6BC0', core: '#FFFFFF', particles: 'shards' },
+    trg_loaded_dice: { motion: 'lucky-tilt',    slash: 'star',               color: '#C8952A', core: '#FFF8DC', particles: 'stars' },
+    trg_windstep:    { motion: 'zig-zag',       slash: 'wave',               color: '#1D8A7A', core: '#D4FFF7', particles: 'wind' },
+    trg_fury:        { motion: 'fury-surge',    fx: 'flame-aura',            color: '#D9441E', core: '#FFD54F', particles: 'flames' },
+    trg_wildfire:    { motion: 'wide-cleave',   fx: 'wildfire-sweep',        color: '#E04819', core: '#FFE082', particles: 'flames' },
+    trg_overheal:    { motion: 'halo-rise',     fx: 'mend-spiral',           color: '#2E7A56', core: '#F5CE62', particles: 'feathers' },
+
+    // ===== 6 Ultimate Moves (ult_* — ⚡2 Cinematic Payoffs) =====
+    ult_plague_burst:   { motion: 'channel-ult',  delivery: 'bio-nova',       slash: 'cross',         color: '#1E824C', core: '#C8FFD4', particles: 'bubbles', shake: true, ult: true },
+    ult_fortress_slam:  { motion: 'channel-ult',  delivery: 'railgun-beam',   slash: 'shield-impact', color: '#1F57A4', core: '#FFE885', particles: 'shards',  shake: true, ult: true },
+    ult_infinite_storm: { motion: 'channel-ult',  delivery: 'twin-lightning', slash: 'star',          color: '#6E3AA8', core: '#FFF0A6', particles: 'stars',   shake: true, ult: true },
+    ult_crit_blender:   { motion: 'tempest-spin', slash: 'cross',             color: '#C43E2F', core: '#FFE066', particles: 'sparks',  shake: true, ult: true },
+    ult_supernova:      { motion: 'channel-ult',  delivery: 'solar-sphere',   slash: 'wave',          color: '#E03C19', core: '#FFF3B0', particles: 'flames',  shake: true, ult: true },
+    ult_soul_harvest:   { motion: 'scythe-reap',  delivery: 'eclipse-scythe', slash: 'scythe',        color: '#8E1C2C', core: '#F5CE62', particles: 'crimson', drainOrbs: true, shake: true, ult: true },
+  };
+
   class BattleController {
     constructor(app) {
       this.app = app;
@@ -33,6 +85,8 @@
       this.selectedClassicId = CD.CLASSIC_MATCHUPS[0].id;
       this.speedIdx = 0;
       this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.logOpen = false;
       this.sideTab = 'preview'; // 'preview' | 'log'
       this._previewTarget = null;
@@ -81,6 +135,7 @@
       this.vfxSlashes = [];
       this.vfxProjectiles = [];
       this.vfxRings = [];
+      this.vfxBeams = [];
       this.vfxRaf = null;
       this.actionBusy = false;
       this.turnOrderMap = {};
@@ -121,6 +176,8 @@
       this.sessionId++;
       this.phase = 'idle';
       this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.selectedHandKey = null;
       this.openMoveAllySlot = null;
@@ -136,13 +193,17 @@
       this.vfxProjectiles = [];
       pendingProj.forEach(p => { if (p.onDone) p.onDone(); });
       this.vfxRings = [];
+      this.vfxBeams = [];
       this.vfxParticles = [];
       this.turnOrderMap = {};
       this.activeTurnKey = null;
       if (this.vfxRaf) { cancelAnimationFrame(this.vfxRaf); this.vfxRaf = null; }
       if (this.container) {
         const mat = this.container.querySelector('#playmat');
-        if (mat) delete mat.dataset.phase;
+        if (mat) {
+          delete mat.dataset.phase;
+          delete mat.dataset.controlMode;
+        }
         const tray = this.container.querySelector('#allyMoveTray');
         if (tray) { tray.hidden = true; tray.innerHTML = ''; }
         const tut = this.container.querySelector('#tutCoachBar');
@@ -225,7 +286,8 @@
             </div>
 
             <div class="battle-controls">
-              <span class="battle-mode-pill" id="battleModePill" data-state="ready">READY</span>
+              <span class="battle-mode-pill" id="battleModePill" data-state="ready">MANUAL · READY</span>
+              <button class="btn btn-ghost btn-sm auto-toggle-btn" id="autoToggleBtn" type="button" disabled title="Start the battle first, then toggle Auto Mode AI anytime">🤖 Auto: OFF</button>
               <button class="btn btn-ghost btn-sm" id="battleSpeedBtn">${SPEEDS[this.speedIdx].label}</button>
               <button class="btn btn-ghost btn-sm" id="battleLogToggle">${this.logOpen ? 'Hide Log' : 'Log'}</button>
               <button class="btn btn-ghost btn-sm" id="battleRestartBtn" type="button" title="Reset duel">↻</button>
@@ -326,6 +388,11 @@
         onRight: () => this._cycleMatch(-1),
       });
 
+      const autoBtn = container.querySelector('#autoToggleBtn');
+      if (autoBtn) {
+        autoBtn.addEventListener('click', () => this.toggleAutoMode());
+      }
+
       container.querySelector('#battleSpeedBtn').addEventListener('click', () => {
         SFX.playClick();
         this.speedIdx = (this.speedIdx + 1) % SPEEDS.length;
@@ -390,7 +457,7 @@
       });
 
       container.querySelector('#clashBtn').addEventListener('click', () => {
-        if (this.phase !== 'player' || this.actionBusy) return;
+        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
         const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
         const hasPlayableFighter = this.hand.some(c => c && c.cardType !== 'item' && CE.getBaseCost(c) <= this.energy);
         if (!hasBoardFighter && hasPlayableFighter && this._emptyClashWarnedTurn !== this.roundNum) {
@@ -743,29 +810,71 @@
       return CE.ARCHETYPES[bestKey] || CE.ARCHETYPES.tempo;
     }
 
+    toggleAutoMode() {
+      if (!this.battleStarted || this.phase === 'ready' || this.phase === 'idle' || this.phase === 'ended') {
+        return;
+      }
+      this.autoPlay = !this.autoPlay;
+      this._cleanupActiveDrag();
+      this._clearHoverTargetArrow();
+      if (this.autoPlay) {
+        SFX.playRarityChime(3);
+        if (this._tutorialStep !== null) this._endTutorial(true);
+        if (this.openMoveAllySlot !== null) this._closeMoveTray(false);
+        this._log('🤖 Auto Mode AI enabled — AI will spend ⚡ on cards & moves.', 'info');
+        this._setCallout('🤖 AUTO AI ON', 'Auto Mode AI Activated', 'Tap 🤖 Auto: ON anytime to return to Manual drag control.', 'ability');
+      } else {
+        SFX.playClick();
+        this.activeArrow = null;
+        this._log('✋ Switched to Manual Mode — click & drag cards and moves.', 'info');
+        this._setCallout('✋ MANUAL MODE', 'Manual Drag Control Restored', 'Drag cards to S1–S3, or click an Ally to drag a Move!', 'init');
+      }
+      this._renderBoardAndHand();
+      if (this.autoPlay && this.phase === 'player' && !this.actionBusy) {
+        this._maybeRunAutoTurn(this.sessionId);
+      }
+    }
+
     _syncModeHUD() {
       if (!this.container) return;
       const pill = this.container.querySelector('#battleModePill');
+      const autoBtn = this.container.querySelector('#autoToggleBtn');
       const mat = this.container.querySelector('#playmat');
       const clashBtn = this.container.querySelector('#clashBtn');
 
+      const canToggleAuto = Boolean(this.battleStarted && this.phase !== 'ready' && this.phase !== 'idle' && this.phase !== 'ended');
+      if (autoBtn) {
+        autoBtn.disabled = !canToggleAuto;
+        autoBtn.textContent = this.autoPlay ? '🤖 Auto: ON' : '🤖 Auto: OFF';
+        autoBtn.classList.toggle('btn-gold', this.autoPlay);
+        autoBtn.classList.toggle('btn-ghost', !this.autoPlay);
+        autoBtn.classList.toggle('is-auto-on', this.autoPlay);
+        autoBtn.setAttribute('aria-pressed', this.autoPlay ? 'true' : 'false');
+        autoBtn.title = !canToggleAuto
+          ? 'Start the battle first, then toggle Auto Mode AI anytime'
+          : (this.autoPlay ? 'Auto Mode AI is ON — click to switch back to Manual' : 'Manual Mode — click to turn ON Auto Mode AI');
+      }
+
       let state = 'ready';
-      let label = 'READY';
+      let label = 'MANUAL · READY';
       if (this.phase === 'ended') {
         state = 'ended';
         label = 'DUEL COMPLETE';
       } else if (this.phase === 'ready' || (!this.battleStarted && this.phase === 'idle')) {
         state = 'ready';
-        label = 'READY';
+        label = 'MANUAL · READY';
       } else if (!this.battleStarted) {
         state = 'enemy';
         label = 'STARTING…';
+      } else if (this.autoPlay) {
+        state = 'auto';
+        label = this.phase === 'enemy' ? '🤖 AUTO · FOE TURN' : `🤖 AUTO AI · ⚡${this.energy}`;
       } else if (this.phase === 'enemy') {
         state = 'enemy';
         label = 'FOE TURN';
       } else if (this.phase === 'player') {
         state = 'player';
-        label = `YOUR TURN · ⚡${this.energy}`;
+        label = `MANUAL · ⚡${this.energy}`;
       }
 
       if (pill) {
@@ -774,6 +883,7 @@
       }
       if (mat) {
         mat.dataset.phase = this.phase === 'idle' ? 'ready' : this.phase;
+        mat.dataset.controlMode = (this.autoPlay && canToggleAuto) ? 'auto' : 'manual';
       }
 
       if (clashBtn) {
@@ -789,6 +899,9 @@
         } else if (this.phase === 'enemy') {
           clashBtn.disabled = true;
           clashBtn.textContent = 'Foe Turn…';
+        } else if (this.autoPlay) {
+          clashBtn.disabled = true;
+          clashBtn.textContent = '🤖 Auto AI…';
         } else {
           clashBtn.disabled = this.actionBusy;
           clashBtn.textContent = 'End Turn →';
@@ -867,6 +980,10 @@
       if (this.phase !== 'player' || this.actionBusy) return;
       const ent = this.playerSlots[slotIdx];
       if (!ent || ent.hp <= 0) return;
+      if (this.autoPlay) {
+        this._renderCardPreview(this._resolveCardForEntity(ent), ent, 'player');
+        return;
+      }
       SFX.playClick();
       this.selectedHandKey = null;
 
@@ -1201,7 +1318,7 @@
       const onCancel = (e) => finish(e, true);
 
       chipEl.addEventListener('pointerdown', (e) => {
-        if (this.phase !== 'player' || this.actionBusy) return;
+        if (this.phase !== 'player' || this.actionBusy || this.autoPlay) return;
         if (e.button !== undefined && e.button !== 0) return;
         e.stopPropagation();
         this._cleanupActiveDrag();
@@ -1224,6 +1341,12 @@
       if (!strip) return;
       if (this.phase === 'ended') {
         strip.textContent = 'Match complete!';
+        return;
+      }
+      if (this.autoPlay && this.battleStarted) {
+        strip.textContent = this.phase === 'enemy'
+          ? '🤖 Auto AI · Opponent spending ⚡ on cards & moves…'
+          : '🤖 Auto AI active — playing cards & moves (tap 🤖 Auto: ON for Manual)';
         return;
       }
       if (this.phase === 'enemy') {
@@ -1260,7 +1383,7 @@
       this._syncTurnHint();
       if (!clashBtn) return;
 
-      const isPlayer = this.phase === 'player' && !this.actionBusy;
+      const isPlayer = this.phase === 'player' && !this.actionBusy && !this.autoPlay;
       const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
       const anyMoveReady = [0, 1, 2].some(i => this._allyHasAffordableMove(this.playerSlots[i]));
       const openLane = this.playerSlots.some(u => !u || u.hp <= 0);
@@ -1923,6 +2046,12 @@
       this._recordTelemetry();
       this._updateTurnGuidance();
 
+      if (this.autoPlay) {
+        if (!(await this._sleep(210, sid))) return;
+        this._maybeRunAutoTurn(sid);
+        return;
+      }
+
       if (this.roundNum === 1 && !this.app.state.tutorialSeen) {
         this._startTutorial(false);
       }
@@ -1998,10 +2127,11 @@
         this.playerSlots[slotIdx] = incomingEnt;
 
         SFX.playRarityChime(card.rarityTier >= 4 ? 3 : 2);
-        // Automatically open the newly deployed fighter's Move Tray if the player still has ⚡ to use an ability!
-        if (this._allyHasAffordableMove(incomingEnt)) {
+        // Automatically open the newly deployed fighter's Move Tray in Manual Mode if it has an affordable move!
+        if (!opts.isAuto && !this.autoPlay && this._allyHasAffordableMove(incomingEnt)) {
           this.openMoveAllySlot = slotIdx;
-          const firstAffordable = (incomingEnt.kit || []).find(id => CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy);
+          const firstAffordable = (incomingEnt.kit || []).find(id => CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id]))
+            || (incomingEnt.kit || []).find(id => CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy);
           this.activeMoveSlotId = firstAffordable || incomingEnt.kit[0] || null;
         }
         this._renderBoardAndHand();
@@ -2016,17 +2146,19 @@
         }
 
         this._recordTelemetry();
-        this._log(`✦ S${slotIdx + 1}: Deployed ${card.name} (−⚡${cost})`, 'win');
+        this._log(`✦ ${opts.isAuto ? '[AUTO] ' : ''}S${slotIdx + 1}: Deployed ${card.name} (−⚡${cost})`, 'win');
         this._setCallout(
-          'DEPLOYED!',
+          opts.isAuto ? '🤖 AUTO DEPLOY' : 'DEPLOYED!',
           `${card.name} → S${slotIdx + 1} (−⚡${cost})`,
-          this.energy > 0
-            ? 'Now drag one of its Moves onto a target, or drag more cards!'
-            : 'Out of ⚡ Energy — click End Turn →',
+          this.autoPlay
+            ? 'Auto AI planning next action…'
+            : (this.energy > 0
+              ? 'Now drag one of its Moves onto a target, or drag more cards!'
+              : 'Out of ⚡ Energy — click End Turn →'),
           'ability'
         );
 
-        if (this._tutorialStep === 0) this._advanceTutorial('deploy');
+        if (this._tutorialStep === 0 && !this.autoPlay) this._advanceTutorial('deploy');
       } finally {
         this.selectedHandKey = null;
         this.actionBusy = false;
@@ -2135,7 +2267,7 @@
           if (sid !== this.sessionId) return;
         }
 
-        if (upRes && upRes.grantedSlot && this._allyHasAffordableMove(targetEnt)) {
+        if (!opts.isAuto && !this.autoPlay && upRes && upRes.grantedSlot && this._allyHasAffordableMove(targetEnt)) {
           const gSlot = upRes.grantedSlot;
           const canUseGranted = (gSlot.cost || 1) <= this.energy && this._moveHasValidTarget(gSlot) && !(targetEnt.usedMoveIds || []).includes(gSlot.id);
           this.openMoveAllySlot = tIdx;
@@ -2219,10 +2351,9 @@
 
         if (actingCard) {
           CR.triggerSlotHighlight(actingCard, { slotId, name: `${slotObj.name} (⚡${cost})`, toast: ev.detail, tone: ev.tone });
-          this._spawnRingVfx(actingCard, (CE.ARCHETYPES[actor.archetype] || {}).color || '#2B5B9E', 58);
         }
         SFX.playRarityChime(3);
-        await this._animatePlaySlotVfx(ev, side, actorSlotIdx, actingCard, sid);
+        await this._animateSkillMoveChoreo(ev, slotObj, side, actorSlotIdx, targetSlotIdx, actingCard, sid);
         if (sid !== this.sessionId) return;
 
         if (side === 'player' && ev.energyGain > 0) {
@@ -2315,7 +2446,14 @@
 
       const archColor = (CE.ARCHETYPES[actor.archetype] || {}).color || '#C43E2F';
       await this._animateProceduralAttack(atkEl, defEl, {
-        isMagic: res.atkSlot.isMagic, isCrit: res.evalRoll.isCrit, color: archColor,
+        slotId,
+        slotObj: res.atkSlot,
+        side,
+        actorSlotIdx,
+        defenderSlotIdx: tIdx,
+        isMagic: res.atkSlot.isMagic,
+        isCrit: res.evalRoll.isCrit,
+        color: archColor,
         moveName: res.hitsDetail.length > 1 ? `${res.atkSlot.name} ×${res.hitsDetail.length}` : res.atkSlot.name,
         hits: res.hitsDetail.length,
       }, sid);
@@ -2331,7 +2469,9 @@
       if (res.burnAdded > 0 && defEl) this._spawnFloatNumber(defEl, `+${res.burnAdded} 🔥`, 'crit');
 
       if ((res.healTotal > 0 || res.shieldFromOverhealTotal > 0) && atkEl && defEl) {
-        this._launchProjectile(defEl, atkEl, { color: '#2E7A56', coreColor: '#D4F5DF', radius: 6, durationMs: 185 }, sid);
+        for (let k = 0; k < 3; k++) {
+          this._launchProjectile(defEl, atkEl, { color: k === 1 ? '#9E2438' : '#2E7A56', coreColor: '#D4F5DF', radius: 5.5 + k, durationMs: 170 + k * 35 }, sid);
+        }
         this._pulseEl(atkEl, 'anim-heal-pulse', 300);
         const drainTxt = res.healTotal > 0 && res.shieldFromOverhealTotal > 0
           ? `+${res.healTotal}HP +${res.shieldFromOverhealTotal}⛨`
@@ -2343,6 +2483,9 @@
       if (res.allyHealInfo) {
         const hEl = this._getSlotCardEl(side, res.allyHealInfo.slotIdx);
         if (hEl) {
+          if (atkEl && hEl !== atkEl) {
+            this._launchProjectile(atkEl, hEl, { color: '#D9AE42', coreColor: '#FFFDF0', radius: 7, durationMs: 175 }, sid);
+          }
           CR.updateBattleCardHUD(hEl, friendly[res.allyHealInfo.slotIdx]);
           this._pulseEl(hEl, 'anim-heal-pulse', 300);
           const ah = res.allyHealInfo;
@@ -2358,6 +2501,7 @@
         res.poisonSplashHits.forEach(ps => {
           const sEl = this._getSlotCardEl(foeSide, ps.slotIdx);
           if (sEl) {
+            if (defEl) this._launchProjectile(defEl, sEl, { color: '#248F59', coreColor: '#D4FFE4', radius: 6, durationMs: 150 }, sid);
             CR.updateBattleCardHUD(sEl, foes[ps.slotIdx]);
             this._spawnVfxBurst(sEl, '#2E7A56', 10);
             this._spawnFloatNumber(sEl, `+${ps.add} ☠`, 'poison');
@@ -2368,6 +2512,10 @@
         res.splashHits.forEach(sh => {
           const sEl = this._getSlotCardEl(foeSide, sh.slotIdx);
           if (sEl) {
+            if (defEl) {
+              if (slotId === 'trg_storm_zap') this._spawnBeamVfx(defEl, sEl, { style: 'lightning', color: '#8A4FBF', coreColor: '#FFF0A8', width: 4 });
+              else this._launchProjectile(defEl, sEl, { color: '#E04819', coreColor: '#FFE082', radius: 6.5, durationMs: 150 }, sid);
+            }
             CR.updateBattleCardHUD(sEl, foes[sh.slotIdx]);
             this._spawnVfxBurst(sEl, '#C43E2F', 10);
             this._spawnFloatNumber(sEl, `SPLASH −${sh.dmg}`, 'crit');
@@ -2375,8 +2523,9 @@
         });
       }
       if (res.supernovaHit && defEl) {
-        this._spawnRingVfx(defEl, '#C43E2F', 84);
-        this._spawnVfxBurst(defEl, '#FF7B29', 20);
+        this._spawnRingVfx(defEl, '#C43E2F', 92);
+        this._spawnRingVfx(defEl, '#FFD54F', 68);
+        this._spawnThemedParticles(defEl, 'flames', '#FF7B29', 22);
         this._pulseEl(defEl, 'anim-hit-shake', 280);
         this._spawnFloatNumber(defEl, `SUPERNOVA −${res.supernovaHit.dmg}!`, 'crit');
         CR.updateBattleCardHUD(defEl, defender);
@@ -2387,6 +2536,7 @@
           this.energy += res.instantEnergyGain;
           const eOrb = this.container.querySelector('#energyOrb');
           if (eOrb) {
+            if (atkEl) this._launchProjectile(atkEl, eOrb, { color: '#D9AE42', coreColor: '#FFFDF0', radius: 7, durationMs: 185 }, sid);
             this._pulseEl(eOrb, 'anim-energy-gain', 340);
             this._spawnOrbFloat(`+${res.instantEnergyGain}⚡`, 'crit');
           }
@@ -2421,6 +2571,7 @@
         res.koPoisonSpreads.forEach(sp => {
           const sEl = this._getSlotCardEl(foeSide, sp.slotIdx);
           if (sEl) {
+            if (defEl) this._launchProjectile(defEl, sEl, { color: '#1E824C', coreColor: '#C8FFD4', radius: 7, durationMs: 175 }, sid);
             CR.updateBattleCardHUD(sEl, foes[sp.slotIdx]);
             this._spawnFloatNumber(sEl, `SPREAD +${sp.add}☠`, 'poison');
           }
@@ -2433,7 +2584,7 @@
       this._renderBoardAndHand();
     }
 
-    async _executePlayerMove(allySlotIdx, slotId, targetSlotIdx) {
+    async _executePlayerMove(allySlotIdx, slotId, targetSlotIdx, opts = {}) {
       if (this.phase !== 'player' || this.actionBusy) return;
       const actor = this.playerSlots[allySlotIdx];
       const sl = CE.KIT_SLOTS[slotId];
@@ -2456,19 +2607,24 @@
         if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
         this._recordTelemetry();
 
-        // Advance selection to next affordable unused move WITH a valid target on board, or return to Hand
-        const nextMove = (actor.hp > 0)
-          ? (actor.kit || []).find(id => !(actor.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id]))
-          : null;
-        if (nextMove) {
-          this.openMoveAllySlot = allySlotIdx;
-          this.activeMoveSlotId = nextMove;
-        } else {
+        if (opts.isAuto || this.autoPlay) {
           this.openMoveAllySlot = null;
           this.activeMoveSlotId = null;
+        } else {
+          // Advance selection to next affordable unused move WITH a valid target on board, or return to Hand
+          const nextMove = (actor.hp > 0)
+            ? (actor.kit || []).find(id => !(actor.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id]))
+            : null;
+          if (nextMove) {
+            this.openMoveAllySlot = allySlotIdx;
+            this.activeMoveSlotId = nextMove;
+          } else {
+            this.openMoveAllySlot = null;
+            this.activeMoveSlotId = null;
+          }
         }
         this._renderBoardAndHand();
-        if (this._tutorialStep === 1) this._advanceTutorial('use-move');
+        if (this._tutorialStep === 1 && !this.autoPlay) this._advanceTutorial('use-move');
       } finally {
         if (sid === this.sessionId) {
           this.actionBusy = false;
@@ -2478,18 +2634,219 @@
       }
     }
 
-    async _animatePlaySlotVfx(ev, side, slotIdx, originEl, sid) {
+    // ---------- Smart Player Auto Mode AI Turn Runner ----------
+    _maybeRunAutoTurn(sid = this.sessionId) {
+      if (!this.autoPlay || this._autoLoopRunning || this.phase !== 'player' || sid !== this.sessionId) return;
+      this._runAutoPlayerTurn(sid);
+    }
+
+    async _runAutoPlayerTurn(sid) {
+      if (this._autoLoopRunning) return;
+      this._autoLoopRunning = true;
+      let shouldEndTurn = false;
+      try {
+        let safety = 0;
+        while (
+          this.autoPlay &&
+          sid === this.sessionId &&
+          this.phase === 'player' &&
+          safety < 12 &&
+          this.energy > 0
+        ) {
+          if (this.actionBusy) {
+            if (!(await this._sleep(90, sid))) return;
+            continue;
+          }
+          safety++;
+          if (this.openMoveAllySlot !== null) this._closeMoveTray(false);
+
+          const dec = CE.decideAutoTurn({
+            hand: this.hand,
+            energy: this.energy,
+            friendlySlots: this.playerSlots,
+            enemySlots: this.enemySlots,
+            stormCount: this.stormCount,
+            prizes: this.playerPrizes,
+          });
+          if (!dec || dec.action === 'end') break;
+
+          const stormBefore = this.stormCount;
+          if (dec.action === 'play') {
+            await this._playHandCardToSlot(dec.handIdx, dec.slotIdx, { isAuto: true });
+          } else if (dec.action === 'equip') {
+            await this._equipItemToSlot(dec.handIdx, dec.slotIdx, { isAuto: true });
+          } else if (dec.action === 'move') {
+            const sl = CE.KIT_SLOTS[dec.slotId];
+            const fromEl = this._getSlotCardEl('player', dec.actorSlotIdx);
+            const toSide = dec.targetType === 'ally' ? 'player' : 'enemy';
+            const toEl = this._getSlotCardEl(toSide, dec.targetSlotIdx);
+            if (fromEl && toEl && sl) {
+              const [ax, ay] = this._elCenterInMat(fromEl);
+              const [bx, by] = this._elCenterInMat(toEl);
+              this.activeArrow = {
+                ax, ay, bx, by,
+                color: dec.targetType === 'ally' ? '#2E7A56' : '#D9AE42',
+                label: `🤖 ⚡${sl.cost || 1} ${sl.name}`,
+              };
+              this._resizeCanvas();
+              if (!this.vfxRaf) this._tickVfx();
+              const pauseOk = await this._sleep(170, sid);
+              this.activeArrow = null;
+              if (!pauseOk || !this.autoPlay || sid !== this.sessionId || this.phase !== 'player') return;
+            }
+            await this._executePlayerMove(dec.actorSlotIdx, dec.slotId, dec.targetSlotIdx, { isAuto: true });
+          } else {
+            break;
+          }
+
+          if (!this.autoPlay || sid !== this.sessionId || this.phase !== 'player' || this._checkMatchEnd(sid)) return;
+          if (this.stormCount === stormBefore) break;
+          if (!(await this._sleep(190, sid))) return;
+        }
+
+        if (this.autoPlay && sid === this.sessionId && this.phase === 'player' && !this.actionBusy && !this._checkMatchEnd(sid)) {
+          if (!(await this._sleep(200, sid))) return;
+          if (this.autoPlay && sid === this.sessionId && this.phase === 'player' && !this.actionBusy) {
+            shouldEndTurn = true;
+          }
+        }
+      } finally {
+        this._autoLoopRunning = false;
+      }
+
+      if (shouldEndTurn && this.autoPlay && sid === this.sessionId && this.phase === 'player' && !this.actionBusy) {
+        this.endPlayerTurn();
+      }
+    }
+
+    // ---------- Bespoke Choreography & Procedural VFX for All 17 Targeted Skill Moves ----------
+    async _animateSkillMoveChoreo(ev, slotObj, side, slotIdx, targetSlotIdx, originEl, sid) {
       const foeSide = side === 'player' ? 'enemy' : 'player';
+      const id = (slotObj && slotObj.id) || (ev && ev.slotId) || 'play_war_cry';
+      const choreo = MOVE_CHOREO[id] || { motion: 'levitate-cast', color: '#2B5B9E', core: '#FFFFFF', particles: 'sparks' };
+      const mat = this.container && this.container.querySelector('#playmat');
+      const primaryTargetSide = (slotObj && slotObj.targetType === 'ally') ? side : foeSide;
+      const primaryTargetEl = targetSlotIdx >= 0 ? this._getSlotCardEl(primaryTargetSide, targetSlotIdx) : null;
+
+      // 1. Actor windup chip + bespoke rigid-body card motion (zero art stretching!)
+      let windupChip = null;
+      if (originEl) {
+        windupChip = this._spawnMoveChip(originEl, slotObj ? slotObj.name : ev.name, true, choreo.color);
+        await this._playCardCastMotion(originEl, primaryTargetEl, choreo.motion, side, sid);
+        if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+      }
+
+      // 2. Signature per-skill canvas VFX before/at impact
+      if (choreo.fx === 'sniper-reticle' && primaryTargetEl) {
+        this._spawnBeamVfx(originEl || primaryTargetEl, primaryTargetEl, { style: 'reticle', color: choreo.color, coreColor: choreo.core, life: 1.0 });
+        if (originEl && primaryTargetEl) {
+          await this._launchProjectile(originEl, primaryTargetEl, { color: choreo.color, coreColor: choreo.core, radius: 7, durationMs: 175 }, sid);
+        }
+      } else if (choreo.fx === 'fumes-cloud') {
+        for (let i = 0; i < 3; i++) {
+          const fEl = this._getSlotCardEl(foeSide, i);
+          if (fEl) {
+            if (originEl) this._launchProjectile(originEl, fEl, { color: '#2E7A56', coreColor: '#C8F7DC', radius: 11, durationMs: 220 + i * 35 }, sid);
+            this._spawnThemedParticles(fEl, 'fumes', '#2E7A56', 14);
+          }
+        }
+        await this._sleep(165, sid);
+      } else if (choreo.fx === 'catalyst-rings' && primaryTargetEl) {
+        if (originEl) await this._launchProjectile(originEl, primaryTargetEl, { color: '#248F59', coreColor: '#D4FFE4', radius: 10, durationMs: 195 }, sid);
+        this._spawnRingVfx(primaryTargetEl, '#248F59', 86);
+        this._spawnRingVfx(primaryTargetEl, '#A7F3D0', 58);
+        this._spawnThemedParticles(primaryTargetEl, 'bubbles', '#248F59', 18);
+      } else if (choreo.fx === 'shield-wall') {
+        const wallTarget = primaryTargetEl || originEl;
+        if (wallTarget) {
+          this._spawnBeamVfx(originEl || wallTarget, wallTarget, { style: 'wall', color: '#2B5B9E', coreColor: '#EBF4FF', width: 96, life: 1.0 });
+          this._spawnThemedParticles(wallTarget, 'shards', '#2B5B9E', 14);
+        }
+      } else if ((choreo.fx === 'double-bastion' || choreo.fx === 'fortress-lock') && (primaryTargetEl || originEl)) {
+        const bEl = primaryTargetEl || originEl;
+        this._spawnBeamVfx(bEl, bEl, { style: 'wall', color: choreo.color, coreColor: choreo.core, width: 82, life: 1.05 });
+        this._spawnRingVfx(bEl, choreo.color, 84);
+        this._spawnRingVfx(bEl, choreo.core, 54);
+        this._spawnThemedParticles(bEl, 'shards', choreo.color, 16);
+      } else if (choreo.fx === 'parry-blades' && (primaryTargetEl || originEl)) {
+        const pEl = primaryTargetEl || originEl;
+        const [px, py] = this._elCenterInMat(pEl);
+        this._spawnSlashVfx(px, py, 0.4, false, '#2B5B9E', 'cross');
+        this._spawnRingVfx(pEl, '#D9AE42', 68);
+        this._spawnThemedParticles(pEl, 'sparks', '#D9AE42', 14);
+      } else if (choreo.fx === 'constellation' && (primaryTargetEl || originEl)) {
+        const cEl = primaryTargetEl || originEl;
+        this._spawnBeamVfx(originEl || cEl, cEl, { style: 'constellation', color: '#7B429E', coreColor: '#F5CE62', life: 1.05 });
+        this._spawnThemedParticles(cEl, 'stars', '#9C6ADE', 16);
+      } else if (choreo.fx === 'energy-orbs') {
+        if (originEl && primaryTargetEl) {
+          this._spawnBeamVfx(originEl, primaryTargetEl, { style: 'lightning', color: '#8A4FBF', coreColor: '#FFE47A', width: 5 });
+          await this._sleep(130, sid);
+        }
+        const eOrb = side === 'player' ? this.container.querySelector('#energyOrb') : originEl;
+        if (originEl && eOrb) {
+          this._launchProjectile(originEl, eOrb, { color: '#D9AE42', coreColor: '#FFFDF0', radius: 7.5, durationMs: 185 }, sid);
+          this._launchProjectile(originEl, eOrb, { color: '#8A4FBF', coreColor: '#FFE47A', radius: 6, durationMs: 225 }, sid);
+        }
+      } else if (choreo.fx === 'sonic-roar' && originEl) {
+        const [ox, oy] = this._elCenterInMat(originEl);
+        this._spawnSlashVfx(ox, oy, side === 'player' ? -Math.PI / 2 : Math.PI / 2, false, '#D9AE42', 'wave');
+        this._spawnRingVfx(originEl, '#C43E2F', 92);
+        this._spawnRingVfx(originEl, '#F5CE62', 64);
+      } else if (choreo.fx === 'fire-pillar' && primaryTargetEl) {
+        if (originEl) await this._launchProjectile(originEl, primaryTargetEl, { color: '#E04819', coreColor: '#FFE082', radius: 9.5, durationMs: 190 }, sid);
+        this._spawnBeamVfx(primaryTargetEl, primaryTargetEl, { style: 'sunbeam', color: '#E04819', coreColor: '#FFE082', width: 42, life: 0.95 });
+        this._spawnThemedParticles(primaryTargetEl, 'flames', '#FF6D00', 18);
+      } else if (choreo.fx === 'combust-all') {
+        if (primaryTargetEl && originEl) {
+          await this._launchProjectile(originEl, primaryTargetEl, { color: '#E04819', coreColor: '#FFE082', radius: 8.5, durationMs: 165 }, sid);
+        }
+        if (mat) this._pulseEl(mat, 'anim-mat-shake', 260);
+        for (let i = 0; i < 3; i++) {
+          const fEl = this._getSlotCardEl(foeSide, i);
+          if (fEl) {
+            this._spawnRingVfx(fEl, '#E03C19', 82);
+            this._spawnThemedParticles(fEl, 'flames', '#FF6D00', 16);
+          }
+        }
+      } else if (choreo.fx === 'wildfire-sweep') {
+        for (let i = 0; i < 3; i++) {
+          const fEl = this._getSlotCardEl(foeSide, i);
+          if (fEl) {
+            const [fx, fy] = this._elCenterInMat(fEl);
+            this._spawnSlashVfx(fx, fy, 0, false, '#E04819', 'wave');
+            this._spawnThemedParticles(fEl, 'flames', '#FF7043', 14);
+          }
+        }
+      } else if ((choreo.fx === 'sunbeam' || choreo.fx === 'mend-spiral') && (primaryTargetEl || originEl)) {
+        const hEl = primaryTargetEl || originEl;
+        this._spawnBeamVfx(hEl, hEl, { style: 'sunbeam', color: choreo.color, coreColor: choreo.core, width: 54, life: 1.05 });
+        this._spawnRingVfx(hEl, choreo.color, 74);
+        this._spawnThemedParticles(hEl, 'feathers', choreo.color, 16);
+      } else if (choreo.fx === 'blood-surge' && (primaryTargetEl || originEl)) {
+        const dEl = primaryTargetEl || originEl;
+        this._spawnRingVfx(dEl, '#9E1F2E', 76);
+        this._spawnThemedParticles(dEl, 'crimson', '#C43E2F', 16);
+        const eOrb = side === 'player' ? this.container.querySelector('#energyOrb') : originEl;
+        if (eOrb) this._spawnBeamVfx(dEl, eOrb, { style: 'lightning', color: '#C43E2F', coreColor: '#FFD54F', width: 4.5 });
+      } else if (choreo.fx === 'flame-aura' && (primaryTargetEl || originEl)) {
+        const fEl = primaryTargetEl || originEl;
+        this._spawnRingVfx(fEl, '#D9441E', 78);
+        this._spawnThemedParticles(fEl, 'flames', '#FF6D00', 20);
+      }
+      if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+
+      // 3. Apply per-target HUD updates, floating numbers & reactive card motions
       for (const h of (ev.allySlotsHit || [])) {
         const aEl = this._getSlotCardEl(side, h.slotIdx);
         if (!aEl) continue;
-        if (originEl && aEl !== originEl) {
-          await this._launchProjectile(originEl, aEl, { color: '#2E7A56', coreColor: '#E4FBF0', radius: 7, durationMs: 180 }, sid);
-          if (sid !== this.sessionId) return;
+        if (originEl && aEl !== originEl && choreo.fx !== 'sonic-roar' && choreo.fx !== 'blood-surge') {
+          await this._launchProjectile(originEl, aEl, { color: choreo.color || '#2E7A56', coreColor: choreo.core || '#E4FBF0', radius: 7, durationMs: 165 }, sid);
+          if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
         }
         CR.updateBattleCardHUD(aEl, (side === 'player' ? this.playerSlots : this.enemySlots)[h.slotIdx]);
         if (h.kind === 'shield') {
-          this._spawnRingVfx(aEl, '#2B5B9E', h.doubled ? 80 : 58);
+          this._spawnRingVfx(aEl, '#2B5B9E', h.doubled ? 82 : 60);
           this._pulseEl(aEl, 'anim-shield-up', 360);
           this._spawnFloatNumber(aEl, h.doubled ? `×2! +${h.amount}⛨` : `+${h.amount}⛨`, 'shield');
         } else if (h.kind === 'heal') {
@@ -2508,16 +2865,18 @@
         const jobs = ev.poisonDeltas.map(async (pd) => {
           const fEl = this._getSlotCardEl(foeSide, pd.slotIdx);
           if (!fEl) return;
-          if (originEl) await this._launchProjectile(originEl, fEl, { color: '#2E7A56', coreColor: '#BDF0CE', radius: pd.doubled ? 10 : 7, durationMs: 210 }, sid);
+          if (originEl && choreo.fx !== 'fumes-cloud' && choreo.fx !== 'catalyst-rings') {
+            await this._launchProjectile(originEl, fEl, { color: '#2E7A56', coreColor: '#BDF0CE', radius: pd.doubled ? 10 : 7, durationMs: 195 }, sid);
+          }
           if (sid !== this.sessionId) return;
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[pd.slotIdx]);
-          this._spawnVfxBurst(fEl, '#2E7A56', pd.doubled ? 20 : 12);
-          this._spawnRingVfx(fEl, '#2E7A56', pd.doubled ? 76 : 52);
+          this._spawnThemedParticles(fEl, 'bubbles', '#2E7A56', pd.doubled ? 18 : 11);
+          this._spawnRingVfx(fEl, '#2E7A56', pd.doubled ? 78 : 54);
           this._pulseEl(fEl, 'anim-poison-tick', 320);
           this._spawnFloatNumber(fEl, pd.doubled ? `×2! ☠${pd.total}` : `+${pd.add} ☠`, 'poison');
         });
         await Promise.all(jobs);
-        if (sid !== this.sessionId) return;
+        if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
         SFX.playPoison();
       }
 
@@ -2526,7 +2885,7 @@
           const fEl = this._getSlotCardEl(foeSide, bd.slotIdx);
           if (!fEl) return;
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[bd.slotIdx]);
-          this._spawnVfxBurst(fEl, '#C43E2F', 14);
+          this._spawnThemedParticles(fEl, 'flames', '#E04819', 14);
           this._spawnFloatNumber(fEl, `+${bd.add} 🔥`, 'crit');
         });
       }
@@ -2534,7 +2893,7 @@
       if (ev.vulnSlotIdx >= 0) {
         const fEl = this._getSlotCardEl(foeSide, ev.vulnSlotIdx);
         if (fEl) {
-          this._spawnRingVfx(fEl, '#C43E2F', 64);
+          this._spawnRingVfx(fEl, '#C43E2F', 68);
           this._spawnFloatNumber(fEl, 'VULN ×1.4!', 'crit');
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[ev.vulnSlotIdx]);
         }
@@ -2544,18 +2903,22 @@
         const jobs = ev.instantHits.map(async (ih) => {
           const fEl = this._getSlotCardEl(foeSide, ih.targetSlotIdx);
           if (!fEl) return;
-          if (originEl) await this._launchProjectile(originEl, fEl, { color: ih.isMagic ? '#C43E2F' : '#1D6F63', coreColor: '#FFD670', radius: 9, durationMs: 210 }, sid);
+          if (originEl && choreo.fx !== 'sniper-reticle' && choreo.fx !== 'energy-orbs' && choreo.fx !== 'fire-pillar' && choreo.fx !== 'combust-all') {
+            await this._launchProjectile(originEl, fEl, { color: choreo.color || '#C43E2F', coreColor: choreo.core || '#FFD670', radius: 9, durationMs: 195 }, sid);
+          }
           if (sid !== this.sessionId) return;
-          this._spawnSlashVfx(...this._elCenterInMat(fEl), 0.3, ih.isMagic, '#C43E2F');
-          this._spawnVfxBurst(fEl, '#C43E2F', 16);
+          this._spawnSlashVfx(...this._elCenterInMat(fEl), 0.3, ih.isMagic, choreo.color || '#C43E2F', choreo.fx === 'sniper-reticle' ? 'cross' : 'arc');
+          this._spawnVfxBurst(fEl, choreo.color || '#C43E2F', 14);
           this._pulseEl(fEl, 'anim-hit-shake', 250);
           this._spawnFloatNumber(fEl, `−${ih.dmg}`, 'crit');
           CR.updateBattleCardHUD(fEl, (foeSide === 'enemy' ? this.enemySlots : this.playerSlots)[ih.targetSlotIdx]);
         });
         await Promise.all(jobs);
-        if (sid !== this.sessionId) return;
+        if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
         SFX.playHit(true, true);
       }
+
+      if (windupChip) windupChip.remove();
     }
 
     // ---------- End Player Turn → Opponent Turn & Round-End Status Ticks ----------
@@ -3345,6 +3708,10 @@
 
       cardEl.addEventListener('pointerdown', (e) => {
         if (this.phase !== 'player' || this.actionBusy) return;
+        if (this.autoPlay) {
+          this._renderCardPreview(card, null, isItem ? 'item' : 'hand');
+          return;
+        }
         if (e.button !== undefined && e.button !== 0) return;
         this._cleanupActiveDrag();
         active = true; dragging = false; pointerId = e.pointerId;
@@ -3362,6 +3729,8 @@
       if (sid !== this.sessionId) return;
       this.phase = 'ended';
       this.battleStarted = false;
+      this.autoPlay = false;
+      this._autoLoopRunning = false;
       this.actionBusy = false;
       this.activeArrow = null;
       this.openMoveAllySlot = null;
@@ -3369,7 +3738,10 @@
       this.turnOrderMap = {};
       this.activeTurnKey = null;
       const matClear = this.container && this.container.querySelector('#playmat');
-      if (matClear) matClear.classList.remove('has-active-turn');
+      if (matClear) {
+        matClear.classList.remove('has-active-turn');
+        delete matClear.dataset.controlMode;
+      }
       if (this.container) this.container.querySelectorAll('.is-turn-active').forEach(c => c.classList.remove('is-turn-active'));
       this._renderBoardAndHand();
 
@@ -3622,11 +3994,119 @@
       }
     }
 
-    async _animateProceduralAttack(atkEl, defEl, { isMagic, isCrit, color, moveName, hits = 1 }, sid) {
+    // ---------- Rigid-Body Skill Cast Motions (100% Uniform Scale — Zero Art Distortion!) ----------
+    async _playCardCastMotion(cardEl, targetEl, motion = 'levitate-cast', side = 'player', sid = this.sessionId) {
+      if (!cardEl) return;
+      const dirY = side === 'player' ? -1 : 1;
+      let ux = 0, uy = dirY;
+      if (targetEl && targetEl !== cardEl) {
+        const [ax, ay] = this._elCenterInMat(cardEl);
+        const [bx, by] = this._elCenterInMat(targetEl);
+        const dist = Math.max(1, Math.hypot(bx - ax, by - ay));
+        ux = (bx - ax) / dist;
+        uy = (by - ay) / dist;
+      }
+      const fast = (ms) => Math.max(45, ms / this.speedMult);
+
+      try {
+        cardEl.classList.add('is-attacking-card');
+        if (motion === 'slam-cast') {
+          cardEl.style.transition = `transform ${fast(95)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `translateY(${dirY * 18}px) scale(1.10)`;
+          if (!(await this._sleep(95, sid))) return;
+          cardEl.style.transition = `transform ${fast(85)}ms cubic-bezier(.4,0,.2,1)`;
+          cardEl.style.transform = `translateY(${-dirY * 6}px) scale(1.03)`;
+          await this._sleep(85, sid);
+        } else if (motion === 'brace-stance') {
+          cardEl.style.transition = `transform ${fast(90)}ms ease-out`;
+          cardEl.style.transform = `translateY(5px) scale(1.08)`;
+          if (!(await this._sleep(105, sid))) return;
+        } else if (motion === 'roar-hop') {
+          cardEl.style.transition = `transform ${fast(95)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `translateY(${dirY * 22}px) rotate(-5deg) scale(1.12)`;
+          if (!(await this._sleep(100, sid))) return;
+          const rowSlots = side === 'player' ? this.playerSlots : this.enemySlots;
+          for (let i = 0; i < 3; i++) {
+            if (rowSlots[i] && rowSlots[i].hp > 0) {
+              const allyCard = this._getSlotCardEl(side, i);
+              if (allyCard && allyCard !== cardEl) this._pulseEl(allyCard, 'anim-victory-hop', 280);
+            }
+          }
+          await this._sleep(65, sid);
+        } else if (motion === 'aim-lean') {
+          cardEl.style.transition = `transform ${fast(110)}ms ease-out`;
+          cardEl.style.transform = `translate(${(ux * 16).toFixed(1)}px, ${(uy * 16).toFixed(1)}px) rotate(${(ux * 10).toFixed(1)}deg) scale(1.07)`;
+          await this._sleep(115, sid);
+        } else if (motion === 'exhale-wave') {
+          cardEl.style.transition = `transform ${fast(80)}ms ease-in`;
+          cardEl.style.transform = `translateY(${-dirY * 10}px) scale(1.05)`;
+          if (!(await this._sleep(80, sid))) return;
+          cardEl.style.transition = `transform ${fast(110)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `translate(${(ux * 18).toFixed(1)}px, ${(dirY * 18).toFixed(1)}px) scale(1.09)`;
+          await this._sleep(110, sid);
+        } else if (motion === 'halo-rise') {
+          cardEl.style.transition = `transform ${fast(135)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `perspective(700px) translateY(-20px) rotateX(10deg) scale(1.10)`;
+          await this._sleep(140, sid);
+        } else if (motion === 'ritual-pulse' || motion === 'fury-surge') {
+          for (let j = 0; j < 2; j++) {
+            cardEl.style.transition = `transform ${fast(55)}ms ease-in-out`;
+            cardEl.style.transform = `translate(${j % 2 === 0 ? -5 : 5}px, -8px) rotate(${j % 2 === 0 ? -4 : 4}deg) scale(1.11)`;
+            if (!(await this._sleep(58, sid))) return;
+          }
+        } else if (motion === 'parry-spin') {
+          cardEl.style.transition = `transform ${fast(150)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `perspective(700px) translateY(-10px) rotateY(180deg) scale(1.08)`;
+          if (!(await this._sleep(140, sid))) return;
+        } else if (motion === 'snap-cast' || motion === 'nova-pulse') {
+          cardEl.style.transition = `transform ${fast(100)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `translateY(${dirY * 14}px) rotate(6deg) scale(1.12)`;
+          await this._sleep(105, sid);
+        } else if (motion === 'wide-cleave') {
+          cardEl.style.transition = `transform ${fast(85)}ms ease-out`;
+          cardEl.style.transform = `translateX(-16px) rotate(-10deg) scale(1.07)`;
+          if (!(await this._sleep(85, sid))) return;
+          cardEl.style.transition = `transform ${fast(105)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `translate(18px, ${dirY * 14}px) rotate(11deg) scale(1.10)`;
+          await this._sleep(105, sid);
+        } else {
+          // levitate-cast / cast-coil
+          cardEl.style.transition = `transform ${fast(120)}ms cubic-bezier(.22,1,.36,1)`;
+          cardEl.style.transform = `perspective(700px) translate(${(ux * 10).toFixed(1)}px, -14px) rotateZ(${(ux * 7).toFixed(1)}deg) scale(1.08)`;
+          await this._sleep(125, sid);
+        }
+      } finally {
+        cardEl.style.transition = `transform ${fast(145)}ms cubic-bezier(.34,1.35,.64,1)`;
+        cardEl.style.transform = '';
+        setTimeout(() => {
+          cardEl.classList.remove('is-attacking-card');
+          cardEl.style.transition = '';
+        }, fast(150));
+      }
+    }
+
+    // ---------- Bespoke Choreography & Procedural VFX for All 27 Attack & Ultimate Moves ----------
+    async _animateProceduralAttack(atkEl, defEl, { slotId = null, slotObj = null, side = 'player', isMagic, isCrit, color, moveName, hits = 1 }, sid) {
       if (!atkEl || !defEl) return;
       const mat = this.container.querySelector('#playmat');
       if (!mat) return;
       this._resizeCanvas();
+
+      const id = slotId || (slotObj && slotObj.id) || 'atk_strike';
+      const choreo = MOVE_CHOREO[id] || {
+        motion: isMagic ? 'levitate-cast' : 'lunge',
+        delivery: isMagic ? 'orb' : null,
+        slash: isMagic ? 'ring' : 'arc',
+        color: color || '#C43E2F',
+        core: '#FFF8DC',
+        particles: 'sparks',
+      };
+      const fxColor = choreo.color || color || '#C43E2F';
+      const coreColor = isCrit ? '#FFF5B8' : (choreo.core || '#FFFFFF');
+      const hitColor = isCrit ? '#D9AE42' : fxColor;
+      const motion = choreo.motion || (isMagic ? 'levitate-cast' : 'lunge');
+      const slashKind = choreo.slash || (isMagic ? 'ring' : 'arc');
+
       const [ax, ay] = this._elCenterInMat(atkEl);
       const [bx, by] = this._elCenterInMat(defEl);
       const dx = bx - ax;
@@ -3634,70 +4114,267 @@
       const dist = Math.max(1, Math.hypot(dx, dy));
       const ux = dx / dist;
       const uy = dy / dist;
+      const px = -uy;
+      const py = ux;
       const tiltDeg = Math.max(-18, Math.min(18, (dx / 180) * 12));
+      const fast = (ms) => Math.max(45, ms / this.speedMult);
 
       atkEl.classList.add('is-attacking-card');
       defEl.classList.add('is-targeted-card');
-      const windupChip = moveName ? this._spawnMoveChip(atkEl, moveName, isMagic) : null;
-      this.activeArrow = { ax, ay, bx, by, color, progress: 0 };
+      const windupChip = moveName ? this._spawnMoveChip(atkEl, moveName, Boolean(isMagic || choreo.delivery), fxColor) : null;
+      this.activeArrow = { ax, ay, bx, by, color: fxColor, progress: 0 };
       if (!this.vfxRaf) this._tickVfx();
-      if (!(await this._sleep(180, sid))) { if (windupChip) windupChip.remove(); return; }
 
-      for (let h = 0; h < Math.max(1, hits); h++) {
-        if (isMagic) {
-          this._pulseEl(atkEl, 'anim-cast-lean', 250);
-          this._spawnRingVfx(atkEl, color, 48);
-          this.activeArrow = null;
-          await this._launchProjectile(atkEl, defEl, { color, coreColor: isCrit ? '#FFF2B2' : '#FFFFFF', radius: isCrit ? 11 : 8, durationMs: 205 }, sid);
-          if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
-        } else {
-          if (h === 0) {
-            const windMs = Math.max(45, 80 / this.speedMult);
-            atkEl.style.transition = `transform ${windMs}ms cubic-bezier(.4,0,.2,1)`;
-            atkEl.style.transform = `translate(${-ux * 14}px, ${-uy * 14}px) rotate(${(-tiltDeg * 0.45).toFixed(1)}deg) scale(1.06)`;
-            if (!(await this._sleep(windMs, sid))) { if (windupChip) windupChip.remove(); return; }
+      // Cinematic Ultimate Windup (⚡2 ULTs!)
+      if (choreo.ult) {
+        this._spawnRingVfx(atkEl, fxColor, 88);
+        this._spawnRingVfx(atkEl, coreColor, 56);
+        this._spawnThemedParticles(atkEl, choreo.particles || 'stars', fxColor, 16);
+        atkEl.style.transition = `transform ${fast(140)}ms cubic-bezier(.22,1,.36,1)`;
+        atkEl.style.transform = `translateY(-18px) scale(1.13)`;
+        if (!(await this._sleep(155, sid))) { if (windupChip) windupChip.remove(); return; }
+      } else {
+        if (!(await this._sleep(145, sid))) { if (windupChip) windupChip.remove(); return; }
+      }
+
+      const totalHits = Math.max(1, hits);
+      for (let h = 0; h < totalHits; h++) {
+        this.activeArrow = null;
+
+        // Branch 1: Ranged / Beam / Meteor / Orb / Ultimate Deliveries
+        if (choreo.delivery) {
+          if (motion === 'mirror-flip' && h === 0) {
+            atkEl.style.transition = `transform ${fast(160)}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `perspective(750px) translateY(-12px) rotateY(360deg) scale(1.10)`;
+            if (!(await this._sleep(150, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'sky-cast' && h === 0) {
+            atkEl.style.transition = `transform ${fast(115)}ms ease-out`;
+            atkEl.style.transform = `perspective(700px) translateY(-18px) rotateX(14deg) scale(1.09)`;
+          } else if (motion === 'halo-rise' && h === 0) {
+            atkEl.style.transition = `transform ${fast(125)}ms ease-out`;
+            atkEl.style.transform = `translateY(-20px) scale(1.10)`;
+            this._spawnRingVfx(atkEl, '#D9AE42', 66);
+          } else if (motion === 'scythe-reap' && h === 0) {
+            atkEl.style.transition = `transform ${fast(115)}ms ease-out`;
+            atkEl.style.transform = `translate(${(-ux * 14).toFixed(1)}px, -16px) rotate(-14deg) scale(1.12)`;
+          } else {
+            this._pulseEl(atkEl, 'anim-cast-lean', 230);
           }
-          const lungeMs = Math.max(75, (hits > 1 ? 115 : 175) / this.speedMult);
-          atkEl.style.transition = `transform ${lungeMs}ms cubic-bezier(.22,1,.36,1)`;
-          atkEl.style.transform = `translate(${(dx * 0.78).toFixed(1)}px, ${(dy * 0.78).toFixed(1)}px) rotate(${tiltDeg.toFixed(1)}deg) scale(1.10)`;
-          if (!(await this._sleep(lungeMs, sid))) { if (windupChip) windupChip.remove(); return; }
-          this.activeArrow = null;
+
+          const del = choreo.delivery;
+          if (del === 'lightning' || del === 'chain-lightning' || del === 'twin-lightning') {
+            this._spawnRingVfx(atkEl, fxColor, 54);
+            this._spawnBeamVfx(atkEl, defEl, { style: 'lightning', color: fxColor, coreColor, width: del === 'twin-lightning' ? 6.5 : 4.8 });
+            if (del === 'twin-lightning') {
+              this._spawnBeamVfx(atkEl, defEl, { style: 'lightning', color: '#D9AE42', coreColor: '#FFFFFF', width: 4, offset: (h % 2 === 0 ? 18 : -18) });
+            }
+            if (!(await this._sleep(155, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'meteors') {
+            // Diagonal starfall shower from sky onto target
+            for (let m = 0; m < 3; m++) {
+              const sx = bx - 54 + m * 36;
+              const sy = Math.max(8, by - 145 - m * 14);
+              const job = this._launchCoordProjectile(sx, sy, bx + (m - 1) * 10, by + (m - 1) * 6, {
+                color: m === 1 ? '#D9AE42' : fxColor, coreColor: '#FFFDF0', radius: 8.5, durationMs: 165 + m * 30,
+              }, sid);
+              if (m === 2) await job;
+            }
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'holy-lance') {
+            this._spawnBeamVfx(atkEl, defEl, { style: 'laser', color: '#D9AE42', coreColor: '#FFFDF0', width: 12, life: 1.0 });
+            await this._launchCoordProjectile(bx, Math.max(10, by - 140), bx, by, {
+              color: '#D9AE42', coreColor: '#FFFFFF', radius: 10, durationMs: 165,
+            }, sid);
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'prism-beam') {
+            this._spawnBeamVfx(atkEl, defEl, { style: 'laser', color: '#5C6BC0', coreColor: '#FFFFFF', width: 10, life: 1.0 });
+            await this._launchProjectile(atkEl, defEl, { color: '#9FA8DA', coreColor: '#FFFFFF', radius: 9, durationMs: 175 }, sid);
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'railgun-beam') {
+            // Team shields flash before firing the colossal Fortress Cannon beam
+            const teamSide = side === 'player' ? 'player' : 'enemy';
+            for (let s = 0; s < 3; s++) {
+              const uEl = this._getSlotCardEl(teamSide, s);
+              if (uEl) this._spawnRingVfx(uEl, '#2B5B9E', 58);
+            }
+            atkEl.style.transform = `translate(${(-ux * 16).toFixed(1)}px, ${(-uy * 16).toFixed(1)}px) scale(1.10)`;
+            this._spawnBeamVfx(atkEl, defEl, { style: 'laser', color: '#1F57A4', coreColor: '#FFE885', width: 20, life: 1.1 });
+            if (!(await this._sleep(190, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'solar-sphere') {
+            await this._launchCoordProjectile(bx, Math.max(12, by - 150), bx, by, {
+              color: '#E03C19', coreColor: '#FFF3B0', radius: 18, durationMs: 220,
+            }, sid);
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+          } else if (del === 'bio-nova') {
+            await this._launchProjectile(atkEl, defEl, { color: '#1E824C', coreColor: '#C8FFD4', radius: 13, durationMs: 195 }, sid);
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+            this._spawnRingVfx(defEl, '#1E824C', 98);
+            this._spawnRingVfx(defEl, '#A7F3D0', 68);
+          } else if (del === 'eclipse-scythe') {
+            this._spawnBeamVfx(defEl, defEl, { style: 'eclipse', color: '#8E1C2C', coreColor: '#F5CE62', life: 1.15 });
+            const lungeMs = fast(145);
+            atkEl.style.transition = `transform ${lungeMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.84).toFixed(1)}px, ${(dy * 0.84).toFixed(1)}px) rotate(${(tiltDeg + 14).toFixed(1)}deg) scale(1.14)`;
+            if (!(await this._sleep(155, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else {
+            // orb / fireball
+            this._spawnRingVfx(atkEl, fxColor, 50);
+            await this._launchProjectile(atkEl, defEl, {
+              color: fxColor, coreColor, radius: isCrit ? 11.5 : 9, durationMs: 195,
+            }, sid);
+            if (sid !== this.sessionId) { if (windupChip) windupChip.remove(); return; }
+          }
+        } else {
+          // Branch 2: Physical / Contact Rigid-Body Card Choreography (Every Melee Move Unique!)
+          if (motion === 'sky-dive') {
+            // High jump off the mat -> apex hang -> meteoric dive slam directly onto target!
+            const jumpMs = fast(135);
+            atkEl.style.transition = `transform ${jumpMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.25).toFixed(1)}px, -72px) rotate(${(tiltDeg * 0.5).toFixed(1)}deg) scale(1.16)`;
+            if (!(await this._sleep(140, sid))) { if (windupChip) windupChip.remove(); return; }
+            const diveMs = fast(115);
+            atkEl.style.transition = `transform ${diveMs}ms cubic-bezier(.55,0,1,.45)`;
+            atkEl.style.transform = `translate(${(dx * 0.92).toFixed(1)}px, ${(dy * 0.92).toFixed(1)}px) rotate(${tiltDeg.toFixed(1)}deg) scale(1.12)`;
+            if (!(await this._sleep(118, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'stack-slam' || motion === 'spike-ram') {
+            // Coil back with shield flash -> stack right on top of defender (95% travel!)
+            if (h === 0) {
+              this._spawnRingVfx(atkEl, '#2B5B9E', 58);
+              const coilMs = fast(90);
+              atkEl.style.transition = `transform ${coilMs}ms ease-out`;
+              atkEl.style.transform = `translate(${(-ux * 18).toFixed(1)}px, ${(-uy * 18).toFixed(1)}px) scale(1.08)`;
+              if (!(await this._sleep(92, sid))) { if (windupChip) windupChip.remove(); return; }
+            }
+            const slamMs = fast(135);
+            atkEl.style.transition = `transform ${slamMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.94).toFixed(1)}px, ${(dy * 0.94).toFixed(1)}px) rotate(${(tiltDeg * 0.6).toFixed(1)}deg) scale(1.14)`;
+            if (!(await this._sleep(138, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'guillotine') {
+            // High execution windup tilt -> heavy downward cleave!
+            const liftMs = fast(120);
+            atkEl.style.transition = `transform ${liftMs}ms ease-out`;
+            atkEl.style.transform = `translate(${(dx * 0.32).toFixed(1)}px, ${(dy * 0.32 - 36).toFixed(1)}px) rotate(-18deg) scale(1.13)`;
+            if (!(await this._sleep(125, sid))) { if (windupChip) windupChip.remove(); return; }
+            const dropMs = fast(105);
+            atkEl.style.transition = `transform ${dropMs}ms cubic-bezier(.55,0,1,.45)`;
+            atkEl.style.transform = `translate(${(dx * 0.85).toFixed(1)}px, ${(dy * 0.85).toFixed(1)}px) rotate(14deg) scale(1.12)`;
+            if (!(await this._sleep(108, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'spin-360' || motion === 'tempest-spin') {
+            // Full rigid-body 360-degree whirlwind spin onto target!
+            const spinAngle = (h + 1) * 360 + tiltDeg;
+            const spinMs = fast(totalHits > 1 ? 130 : 195);
+            atkEl.style.transition = `transform ${spinMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.82).toFixed(1)}px, ${(dy * 0.82).toFixed(1)}px) rotate(${spinAngle.toFixed(1)}deg) scale(1.12)`;
+            if (!(await this._sleep(spinMs, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'serpent-weave') {
+            // S-curve lateral weave before fang strike!
+            const w1 = fast(75);
+            atkEl.style.transition = `transform ${w1}ms ease-in-out`;
+            atkEl.style.transform = `translate(${(dx * 0.38 + px * 28).toFixed(1)}px, ${(dy * 0.38 + py * 28).toFixed(1)}px) rotate(12deg) scale(1.07)`;
+            if (!(await this._sleep(76, sid))) { if (windupChip) windupChip.remove(); return; }
+            const w2 = fast(95);
+            atkEl.style.transition = `transform ${w2}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.82 - px * 8).toFixed(1)}px, ${(dy * 0.82 - py * 8).toFixed(1)}px) rotate(-10deg) scale(1.11)`;
+            if (!(await this._sleep(96, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'zig-zag' || motion === 'cross-slash' || motion === 'flurry-dash') {
+            // Multi-angle flank dashes (left flank -> right flank -> center pierce!)
+            const sideSign = (h % 2 === 0) ? 1 : -1;
+            const flankOffset = (h === 2) ? 0 : sideSign * 26;
+            const dashMs = fast(110);
+            atkEl.style.transition = `transform ${dashMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.80 + px * flankOffset).toFixed(1)}px, ${(dy * 0.80 + py * flankOffset).toFixed(1)}px) rotate(${(sideSign * 15).toFixed(1)}deg) scale(1.10)`;
+            if (!(await this._sleep(dashMs, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'wide-cleave') {
+            const wMs = fast(80);
+            atkEl.style.transition = `transform ${wMs}ms ease-out`;
+            atkEl.style.transform = `translate(${(dx * 0.55 - 24).toFixed(1)}px, ${(dy * 0.55).toFixed(1)}px) rotate(-15deg) scale(1.09)`;
+            if (!(await this._sleep(80, sid))) { if (windupChip) windupChip.remove(); return; }
+            const cMs = fast(110);
+            atkEl.style.transition = `transform ${cMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.80 + 20).toFixed(1)}px, ${(dy * 0.80).toFixed(1)}px) rotate(16deg) scale(1.12)`;
+            if (!(await this._sleep(112, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'lucky-tilt') {
+            // Loaded Strike golden dice-roll wobble -> precision critical lunge!
+            for (let w = 0; w < 2; w++) {
+              atkEl.style.transition = `transform ${fast(50)}ms ease-in-out`;
+              atkEl.style.transform = `translateY(-10px) rotate(${w === 0 ? -13 : 13}deg) scale(1.09)`;
+              if (!(await this._sleep(52, sid))) { if (windupChip) windupChip.remove(); return; }
+            }
+            this._spawnRingVfx(atkEl, '#D9AE42', 56);
+            const lMs = fast(120);
+            atkEl.style.transition = `transform ${lMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.82).toFixed(1)}px, ${(dy * 0.82).toFixed(1)}px) rotate(${tiltDeg.toFixed(1)}deg) scale(1.12)`;
+            if (!(await this._sleep(lMs, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else if (motion === 'claw-pounce') {
+            const crouchMs = fast(70);
+            atkEl.style.transition = `transform ${crouchMs}ms ease-out`;
+            atkEl.style.transform = `translate(${(-ux * 12).toFixed(1)}px, ${(-uy * 12 + 6).toFixed(1)}px) rotate(-8deg) scale(1.05)`;
+            if (!(await this._sleep(72, sid))) { if (windupChip) windupChip.remove(); return; }
+            const pounceMs = fast(125);
+            atkEl.style.transition = `transform ${pounceMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.84).toFixed(1)}px, ${(dy * 0.84 - 8).toFixed(1)}px) rotate(${(tiltDeg + 8).toFixed(1)}deg) scale(1.12)`;
+            if (!(await this._sleep(pounceMs, sid))) { if (windupChip) windupChip.remove(); return; }
+          } else {
+            // Classic crisp sword lunge (atk_strike)
+            if (h === 0) {
+              const windMs = fast(75);
+              atkEl.style.transition = `transform ${windMs}ms cubic-bezier(.4,0,.2,1)`;
+              atkEl.style.transform = `translate(${(-ux * 15).toFixed(1)}px, ${(-uy * 15).toFixed(1)}px) rotate(${(-tiltDeg * 0.45).toFixed(1)}deg) scale(1.06)`;
+              if (!(await this._sleep(windMs, sid))) { if (windupChip) windupChip.remove(); return; }
+            }
+            const lungeMs = fast(totalHits > 1 ? 110 : 165);
+            atkEl.style.transition = `transform ${lungeMs}ms cubic-bezier(.22,1,.36,1)`;
+            atkEl.style.transform = `translate(${(dx * 0.80).toFixed(1)}px, ${(dy * 0.80).toFixed(1)}px) rotate(${tiltDeg.toFixed(1)}deg) scale(1.10)`;
+            if (!(await this._sleep(lungeMs, sid))) { if (windupChip) windupChip.remove(); return; }
+          }
         }
 
-        const defMs = Math.max(70, 135 / this.speedMult);
+        // Impact Reaction & Move-Specific Slash / Particle Burst!
+        const recoilDist = (isCrit || choreo.ult || choreo.shake) ? 22 : 14;
+        const defMs = fast(130);
         defEl.style.transition = `transform ${defMs}ms ease-out`;
-        defEl.style.transform = `translate(${(ux * (isCrit ? 22 : 14)).toFixed(1)}px, ${(uy * (isCrit ? 22 : 14)).toFixed(1)}px) rotate(${isCrit ? 7 : 3}deg)`;
-        this._spawnSlashVfx(bx, by, Math.atan2(dy, dx) + h * 0.5, isMagic, isCrit ? '#D9AE42' : color);
-        this._spawnRingVfx(defEl, isCrit ? '#D9AE42' : color, isCrit ? 78 : 54);
-        this._spawnVfxBurst(defEl, isCrit ? '#D9AE42' : color, isCrit ? 20 : 11);
-        if (isCrit && h === 0) this._pulseEl(mat, 'anim-mat-shake', 230);
-        SFX.playHit(isMagic, isCrit);
+        defEl.style.transform = `translate(${(ux * recoilDist).toFixed(1)}px, ${(uy * recoilDist).toFixed(1)}px) rotate(${(h % 2 === 0 ? 1 : -1) * (isCrit || choreo.ult ? 8 : 4)}deg)`;
 
-        if (h < hits - 1) {
-          atkEl.style.transform = `translate(${(dx * 0.35).toFixed(1)}px, ${(dy * 0.35).toFixed(1)}px) rotate(${(-tiltDeg * 0.4).toFixed(1)}deg) scale(1.04)`;
+        const hitAngle = Math.atan2(dy, dx) + (h % 2 === 0 ? 0.35 : -0.55) + h * 0.3;
+        const perHitSlash = (motion === 'cross-slash' && h === totalHits - 1) ? 'cross' : slashKind;
+        this._spawnSlashVfx(bx, by, hitAngle, Boolean(isMagic && perHitSlash === 'ring'), hitColor, perHitSlash);
+        this._spawnRingVfx(defEl, hitColor, (isCrit || choreo.ult) ? 88 : 58);
+        this._spawnThemedParticles(defEl, choreo.particles || 'sparks', hitColor, (isCrit || choreo.ult) ? 22 : 13);
+        if ((isCrit || choreo.shake || choreo.ult) && h === 0) {
+          this._pulseEl(mat, 'anim-mat-shake', choreo.ult ? 300 : 230);
+        }
+        SFX.playHit(Boolean(isMagic || choreo.delivery), Boolean(isCrit || choreo.ult));
+
+        if (h < totalHits - 1) {
+          if (!choreo.delivery && motion !== 'tempest-spin') {
+            atkEl.style.transform = `translate(${(dx * 0.36).toFixed(1)}px, ${(dy * 0.36).toFixed(1)}px) rotate(${(-tiltDeg * 0.35).toFixed(1)}deg) scale(1.04)`;
+          }
           defEl.style.transform = '';
-          if (!(await this._sleep(65, sid))) { if (windupChip) windupChip.remove(); return; }
+          if (!(await this._sleep(62, sid))) { if (windupChip) windupChip.remove(); return; }
         } else {
-          await this._sleep(Math.max(55, 115 / this.speedMult), sid);
+          await this._sleep(fast(110), sid);
         }
       }
 
       if (windupChip) windupChip.remove();
-      atkEl.style.transition = `transform ${Math.max(115, 210 / this.speedMult)}ms cubic-bezier(.34,1.35,.64,1)`;
+      atkEl.style.transition = `transform ${fast(200)}ms cubic-bezier(.34,1.35,.64,1)`;
       atkEl.style.transform = '';
       defEl.style.transform = '';
-      await this._sleep(Math.max(85, 150 / this.speedMult), sid);
+      await this._sleep(fast(140), sid);
       atkEl.classList.remove('is-attacking-card');
       defEl.classList.remove('is-targeted-card');
       atkEl.style.transition = '';
       defEl.style.transition = '';
     }
 
-    _spawnMoveChip(cardEl, moveName, isMagic) {
+    _spawnMoveChip(cardEl, moveName, isMagic, accentColor = null) {
       if (!cardEl) return null;
       cardEl.querySelectorAll('.move-windup-chip').forEach(c => c.remove());
       const chip = document.createElement('div');
       chip.className = `move-windup-chip ${isMagic ? 'is-magic' : 'is-phys'}`;
+      if (accentColor) {
+        chip.style.borderColor = accentColor;
+      }
       chip.textContent = `${isMagic ? '✦' : '⚔'} ${moveName}`;
       cardEl.appendChild(chip);
       return chip;
@@ -3713,28 +4390,156 @@
       if (!this.vfxRaf) this._tickVfx();
     }
 
-    _launchProjectile(fromEl, toEl, { color = '#C43E2F', coreColor = '#FFF8DC', radius = 8, durationMs = 230 } = {}, sid = this.sessionId) {
+    _spawnBeamVfx(fromEl, toEl, { style = 'lightning', color = '#8A4FBF', coreColor = '#FFF8DC', width = 5, life = 1.0, offset = 0 } = {}) {
+      const mat = this.container && this.container.querySelector('#playmat');
+      if (!mat || (!fromEl && !toEl)) return;
+      this._resizeCanvas();
+      const [ax, ay] = this._elCenterInMat(fromEl || toEl);
+      const [bx, by] = this._elCenterInMat(toEl || fromEl);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      // Pre-generate deterministic-looking jagged lightning segments
+      const pts = [];
+      if (style === 'lightning') {
+        const segs = 7;
+        const dx = bx - ax, dy = by - ay;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len, ny = dx / len;
+        pts.push({ x: ax * dpr, y: ay * dpr });
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const jag = ((i % 2 === 0 ? 1 : -1) * (10 + (i * 7) % 11)) + offset;
+          pts.push({
+            x: (ax + dx * t + nx * jag) * dpr,
+            y: (ay + dy * t + ny * jag) * dpr,
+          });
+        }
+        pts.push({ x: bx * dpr, y: by * dpr });
+      }
+      this.vfxBeams.push({
+        style,
+        ax: ax * dpr, ay: ay * dpr,
+        bx: bx * dpr, by: by * dpr,
+        pts,
+        color,
+        coreColor,
+        width: width * dpr,
+        life,
+        maxLife: life,
+        dpr,
+      });
+      if (!this.vfxRaf) this._tickVfx();
+    }
+
+    _launchCoordProjectile(ax, ay, bx, by, { color = '#C43E2F', coreColor = '#FFF8DC', radius = 8, durationMs = 210 } = {}, sid = this.sessionId) {
       return new Promise((resolve) => {
-        const mat = this.container.querySelector('#playmat');
-        if (!mat || !fromEl || !toEl) { resolve(sid === this.sessionId); return; }
+        const mat = this.container && this.container.querySelector('#playmat');
+        if (!mat) { resolve(sid === this.sessionId); return; }
         this._resizeCanvas();
-        const [ax, ay] = this._elCenterInMat(fromEl);
-        const [bx, by] = this._elCenterInMat(toEl);
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const frames = Math.max(5, Math.round((durationMs / this.speedMult) / 16));
         let done = false;
         const finish = () => { if (done) return; done = true; clearTimeout(timer); resolve(sid === this.sessionId); };
-        const timer = setTimeout(finish, Math.max(120, (durationMs / this.speedMult) + 180));
-        this.vfxProjectiles.push({ ax: ax * dpr, ay: ay * dpr, bx: bx * dpr, by: by * dpr, color, coreColor, radius: radius * dpr, t: 0, speed: 1 / frames, dpr, trail: [], onDone: finish });
+        const timer = setTimeout(finish, Math.max(110, (durationMs / this.speedMult) + 170));
+        this.vfxProjectiles.push({
+          ax: ax * dpr, ay: ay * dpr, bx: bx * dpr, by: by * dpr,
+          color, coreColor, radius: radius * dpr, t: 0, speed: 1 / frames, dpr, trail: [], onDone: finish,
+        });
         if (!this.vfxRaf) this._tickVfx();
       });
     }
 
-    _spawnSlashVfx(cx, cy, angle, isMagic, color) {
+    _launchProjectile(fromEl, toEl, { color = '#C43E2F', coreColor = '#FFF8DC', radius = 8, durationMs = 230 } = {}, sid = this.sessionId) {
+      if (!fromEl || !toEl) return Promise.resolve(sid === this.sessionId);
+      const [ax, ay] = this._elCenterInMat(fromEl);
+      const [bx, by] = this._elCenterInMat(toEl);
+      return this._launchCoordProjectile(ax, ay, bx, by, { color, coreColor, radius, durationMs }, sid);
+    }
+
+    _spawnSlashVfx(cx, cy, angle, isMagic, color, kind = null) {
       const mat = this.container.querySelector('#playmat');
       if (!mat) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      this.vfxSlashes.push({ x: cx * dpr, y: cy * dpr, angle, isMagic, color, life: 1, dpr });
+      const resolvedKind = kind || (isMagic ? 'ring' : 'arc');
+      this.vfxSlashes.push({ x: cx * dpr, y: cy * dpr, angle, isMagic, color, kind: resolvedKind, life: 1, dpr });
+      if (!this.vfxRaf) this._tickVfx();
+    }
+
+    _spawnThemedParticles(targetEl, theme = 'sparks', color = '#C43E2F', count = 14) {
+      const mat = this.container && this.container.querySelector('#playmat');
+      const canvas = this.container && this.container.querySelector('#vfxCanvas');
+      if (!mat || !canvas || !targetEl) return;
+      this._resizeCanvas();
+      const [mx, my] = this._elCenterInMat(targetEl);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cx = mx * dpr, cy = my * dpr;
+
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (((i * 17) % 9) - 4) * 0.08;
+        if (theme === 'bubbles' || theme === 'fumes') {
+          const spread = (theme === 'fumes' ? 42 : 26) * dpr;
+          this.vfxParticles.push({
+            shape: 'bubble',
+            x: cx + Math.cos(ang) * (spread * ((i % 4) + 1) * 0.25),
+            y: cy + Math.sin(ang) * 16 * dpr,
+            vx: Math.cos(ang) * (theme === 'fumes' ? 1.8 : 0.9) * dpr,
+            vy: -(1.4 + (i % 4) * 0.65) * dpr,
+            gy: -0.05 * dpr,
+            r: (theme === 'fumes' ? 7 + (i % 4) * 2.5 : 3.5 + (i % 3) * 1.8) * dpr,
+            color: i % 3 === 0 ? '#A7F3D0' : color,
+            life: 1.15,
+          });
+        } else if (theme === 'flames') {
+          this.vfxParticles.push({
+            shape: 'flame',
+            x: cx + (((i * 13) % 11) - 5) * 5.2 * dpr,
+            y: cy + 12 * dpr,
+            vx: (((i * 7) % 9) - 4) * 0.55 * dpr,
+            vy: -(2.4 + (i % 5) * 0.85) * dpr,
+            gy: -0.08 * dpr,
+            r: (4.2 + (i % 3) * 2.0) * dpr,
+            color: i % 3 === 0 ? '#FFE082' : (i % 2 === 0 ? '#FF6D00' : color),
+            life: 1.1,
+          });
+        } else if (theme === 'shards' || theme === 'stars') {
+          const spd = (2.6 + (i % 4) * 1.3) * dpr;
+          this.vfxParticles.push({
+            shape: theme === 'stars' ? 'star' : 'shard',
+            x: cx, y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            rot: ang,
+            vrot: (i % 2 === 0 ? 0.18 : -0.18),
+            r: (4.0 + (i % 3) * 1.6) * dpr,
+            color: i % 3 === 0 ? '#FFF8DC' : color,
+            life: 1.05,
+          });
+        } else if (theme === 'feathers' || theme === 'wind') {
+          const spd = (2.2 + (i % 3) * 1.2) * dpr;
+          this.vfxParticles.push({
+            petal: true,
+            x: cx + Math.cos(ang) * 14 * dpr,
+            y: cy + Math.sin(ang) * 14 * dpr,
+            vx: Math.cos(ang) * spd,
+            vy: (theme === 'feathers' ? -1.8 : Math.sin(ang) * 2.4) * dpr,
+            r: (4.6 + (i % 3) * 1.4) * dpr,
+            rot: ang,
+            vrot: 0.14,
+            color: i % 2 === 0 ? '#FFFDF0' : color,
+            life: 1.1,
+          });
+        } else {
+          // sparks / crimson
+          const spd = (2.8 + (i % 5) * 1.15) * dpr;
+          this.vfxParticles.push({
+            x: cx, y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: (3.0 + (i % 3) * 1.4) * dpr,
+            color: (theme === 'crimson' && i % 3 === 0) ? '#FF8A80' : color,
+            life: 1.0,
+          });
+        }
+      }
       if (!this.vfxRaf) this._tickVfx();
     }
 
@@ -3894,6 +4699,92 @@
         ctx.restore();
       }
 
+      // Procedural Beams, Lightning Bolts, Sunbeams, Reticles, Shield Walls & Eclipses
+      this.vfxBeams = this.vfxBeams.filter(b => b.life > 0.04);
+      for (const b of this.vfxBeams) {
+        b.life -= 0.065;
+        const alpha = Math.max(0, Math.min(1, b.life / (b.maxLife || 1)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (b.style === 'lightning' && b.pts.length > 1) {
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = b.width * 1.6 * alpha;
+          ctx.beginPath();
+          ctx.moveTo(b.pts[0].x, b.pts[0].y);
+          for (let i = 1; i < b.pts.length; i++) ctx.lineTo(b.pts[i].x, b.pts[i].y);
+          ctx.stroke();
+          ctx.strokeStyle = b.coreColor || '#FFFFFF';
+          ctx.lineWidth = Math.max(1.5, b.width * 0.65 * alpha);
+          ctx.stroke();
+        } else if (b.style === 'laser') {
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = b.width * alpha;
+          ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+          ctx.strokeStyle = b.coreColor || '#FFFFFF';
+          ctx.lineWidth = Math.max(2, b.width * 0.45 * alpha);
+          ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+        } else if (b.style === 'sunbeam') {
+          const topY = Math.max(0, b.by - 150 * b.dpr);
+          const grad = ctx.createLinearGradient(b.bx, topY, b.bx, b.by + 30 * b.dpr);
+          grad.addColorStop(0, 'rgba(255, 248, 214, 0)');
+          grad.addColorStop(0.5, b.color);
+          grad.addColorStop(1, b.coreColor || '#FFFDF0');
+          ctx.fillStyle = grad;
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.fillRect(b.bx - b.width * 0.5, topY, b.width, (b.by - topY) + 28 * b.dpr);
+        } else if (b.style === 'reticle') {
+          const r = (24 + (1 - alpha) * 18) * b.dpr;
+          ctx.translate(b.bx, b.by);
+          ctx.rotate((1 - alpha) * 1.6);
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 3 * b.dpr;
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-r * 1.35, 0); ctx.lineTo(-r * 0.45, 0);
+          ctx.moveTo(r * 0.45, 0);  ctx.lineTo(r * 1.35, 0);
+          ctx.moveTo(0, -r * 1.35); ctx.lineTo(0, -r * 0.45);
+          ctx.moveTo(0, r * 0.45);  ctx.lineTo(0, r * 1.35);
+          ctx.stroke();
+        } else if (b.style === 'wall') {
+          const w = b.width, h = 24 * b.dpr;
+          ctx.translate(b.bx, b.by - 8 * b.dpr);
+          ctx.fillStyle = b.coreColor || '#EBF4FF';
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 3.2 * b.dpr;
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') ctx.roundRect(-w / 2, -h / 2, w, h, 8 * b.dpr);
+          else ctx.rect(-w / 2, -h / 2, w, h);
+          ctx.fill();
+          ctx.globalAlpha = alpha;
+          ctx.stroke();
+        } else if (b.style === 'eclipse') {
+          const r = 34 * b.dpr;
+          ctx.translate(b.bx, b.by);
+          ctx.strokeStyle = b.coreColor || '#F5CE62';
+          ctx.lineWidth = 5 * b.dpr;
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#18131A';
+          ctx.beginPath(); ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2); ctx.fill();
+        } else if (b.style === 'constellation') {
+          const r = 32 * b.dpr;
+          ctx.translate(b.bx, b.by);
+          ctx.rotate((1 - alpha) * 0.7);
+          ctx.strokeStyle = b.coreColor || '#F5CE62';
+          ctx.lineWidth = 2.2 * b.dpr;
+          ctx.beginPath();
+          for (let k = 0; k < 4; k++) {
+            const a = (Math.PI * 2 * k) / 3;
+            const px = Math.cos(a) * r, py = Math.sin(a) * r;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       this.vfxRings = this.vfxRings.filter(r => r.life > 0.04);
       for (const r of this.vfxRings) {
         r.life -= 0.06;
@@ -3934,13 +4825,73 @@
 
       this.vfxSlashes = this.vfxSlashes.filter(s => s.life > 0.04);
       for (const s of this.vfxSlashes) {
-        s.life -= 0.07;
+        s.life -= 0.068;
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.globalAlpha = Math.max(0, s.life);
-        if (s.isMagic) {
+        ctx.lineCap = 'round';
+        const k = s.kind || (s.isMagic ? 'ring' : 'arc');
+        if (k === 'ring') {
           ctx.strokeStyle = s.color; ctx.lineWidth = 4 * s.dpr * s.life;
           ctx.beginPath(); ctx.arc(0, 0, (1 - s.life) * 58 * s.dpr + 10 * s.dpr, 0, Math.PI * 2); ctx.stroke();
+        } else if (k === 'cross') {
+          const len = 36 * s.dpr;
+          ctx.rotate(s.angle * 0.25);
+          for (const dir of [-0.78, 0.78]) {
+            ctx.save();
+            ctx.rotate(dir);
+            ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 8.5 * s.dpr * s.life;
+            ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+            ctx.strokeStyle = s.color; ctx.lineWidth = 4.5 * s.dpr * s.life;
+            ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(len, 0); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (k === 'claw') {
+          const len = 32 * s.dpr;
+          ctx.rotate(s.angle - 0.3);
+          for (let c = -1; c <= 1; c++) {
+            const oy = c * 11 * s.dpr;
+            ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 6.5 * s.dpr * s.life;
+            ctx.beginPath(); ctx.moveTo(-len, oy - 6 * s.dpr); ctx.lineTo(len, oy + 6 * s.dpr); ctx.stroke();
+            ctx.strokeStyle = s.color; ctx.lineWidth = 3.4 * s.dpr * s.life;
+            ctx.beginPath(); ctx.moveTo(-len, oy - 6 * s.dpr); ctx.lineTo(len, oy + 6 * s.dpr); ctx.stroke();
+          }
+        } else if (k === 'fang') {
+          const r = 28 * s.dpr;
+          ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 7 * s.dpr * s.life;
+          ctx.beginPath();
+          ctx.moveTo(-r, -r * 0.7); ctx.lineTo(-r * 0.3, r * 0.55);
+          ctx.moveTo(r, -r * 0.7);  ctx.lineTo(r * 0.3, r * 0.55);
+          ctx.stroke();
+          ctx.strokeStyle = s.color; ctx.lineWidth = 3.8 * s.dpr * s.life;
+          ctx.stroke();
+        } else if (k === 'scythe' || k === 'wave') {
+          const rad = (k === 'scythe' ? 52 : 48) * s.dpr;
+          ctx.rotate(s.angle - 0.8);
+          ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 11 * s.dpr * s.life;
+          ctx.beginPath(); ctx.arc(0, 0, rad, -1.45, 1.35); ctx.stroke();
+          ctx.strokeStyle = s.color; ctx.lineWidth = 5.5 * s.dpr * s.life;
+          ctx.beginPath(); ctx.arc(0, 0, rad, -1.4, 1.3); ctx.stroke();
+        } else if (k === 'shield-impact') {
+          const r = (24 + (1 - s.life) * 26) * s.dpr;
+          ctx.strokeStyle = s.color; ctx.lineWidth = 5.5 * s.dpr * s.life;
+          ctx.beginPath();
+          for (let h = 0; h < 6; h++) {
+            const a = (Math.PI * 2 * h) / 6 - Math.PI / 2;
+            const hx = Math.cos(a) * r, hy = Math.sin(a) * r;
+            if (h === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath(); ctx.stroke();
+        } else if (k === 'star') {
+          const r = (26 + (1 - s.life) * 18) * s.dpr;
+          ctx.rotate((1 - s.life) * 0.8);
+          ctx.strokeStyle = s.color; ctx.lineWidth = 4.2 * s.dpr * s.life;
+          ctx.beginPath();
+          ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
+          ctx.moveTo(0, -r); ctx.lineTo(0, r);
+          ctx.moveTo(-r * 0.65, -r * 0.65); ctx.lineTo(r * 0.65, r * 0.65);
+          ctx.moveTo(r * 0.65, -r * 0.65);  ctx.lineTo(-r * 0.65, r * 0.65);
+          ctx.stroke();
         } else {
           ctx.rotate(s.angle - 0.55);
           ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 10 * s.dpr * s.life;
@@ -3954,11 +4905,38 @@
       this.vfxParticles = this.vfxParticles.filter(p => p.life > 0.02);
       for (const p of this.vfxParticles) {
         if (p.petal) {
-          p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.life -= 0.015;
+          p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.life -= 0.02;
           ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
           ctx.globalAlpha = Math.min(1, Math.max(0, p.life));
           ctx.fillStyle = p.color; ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 1;
           ctx.fillRect(-p.r, -p.r * 0.55, p.r * 2, p.r * 1.1); ctx.strokeRect(-p.r, -p.r * 0.55, p.r * 2, p.r * 1.1);
+          ctx.restore();
+        } else if (p.shape === 'bubble') {
+          p.x += p.vx; p.y += p.vy; p.vy += (p.gy || 0); p.life -= 0.038;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(0.82, p.life));
+          ctx.fillStyle = p.color;
+          ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, p.r * Math.min(1, p.life + 0.25)), 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        } else if (p.shape === 'flame') {
+          p.x += p.vx; p.y += p.vy; p.vy += (p.gy || 0); p.life -= 0.045;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, p.r * p.life), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (p.shape === 'shard' || p.shape === 'star') {
+          p.x += p.vx; p.y += p.vy; p.vx *= 0.93; p.vy *= 0.93; p.rot = (p.rot || 0) + (p.vrot || 0.15); p.life -= 0.046;
+          ctx.save();
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+          ctx.fillStyle = p.color; ctx.strokeStyle = '#1A1714'; ctx.lineWidth = 1.1;
+          const s = Math.max(1.2, p.r * p.life);
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 1.3); ctx.lineTo(s * 0.85, 0); ctx.lineTo(0, s * 1.3); ctx.lineTo(-s * 0.85, 0);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
           ctx.restore();
         } else {
           p.x += p.vx; p.y += p.vy; p.vx *= 0.92; p.vy *= 0.92; p.life -= 0.05;
@@ -3969,7 +4947,7 @@
       }
       ctx.globalAlpha = 1;
 
-      if (this.activeArrow || this.vfxRings.length || this.vfxProjectiles.length || this.vfxSlashes.length || this.vfxParticles.length) {
+      if (this.activeArrow || this.hoverArrow || this.vfxBeams.length || this.vfxRings.length || this.vfxProjectiles.length || this.vfxSlashes.length || this.vfxParticles.length) {
         this.vfxRaf = requestAnimationFrame(() => this._tickVfx());
       } else {
         this.vfxRaf = null;

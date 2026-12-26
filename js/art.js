@@ -222,6 +222,28 @@
     </svg>`;
   }
 
+  // Gently warm remaining artworks in small batches during idle time after initial load
+  if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+    window.addEventListener('load', () => {
+      const urls = Array.from(new Set([
+        ...Object.values(ART_MAP),
+        ...Object.values(FULL_ART_MAP),
+      ])).map(p => `${p}?${ART_VER}`);
+      let idx = 0;
+      const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
+      const pump = () => {
+        const end = Math.min(urls.length, idx + 4);
+        for (; idx < end; idx++) {
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = urls[idx];
+        }
+        if (idx < urls.length) schedule(pump);
+      };
+      schedule(pump);
+    });
+  }
+
   global.ArtStudio = {
     nextUid,
     ART_MAP,

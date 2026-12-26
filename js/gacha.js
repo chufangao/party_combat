@@ -245,10 +245,10 @@
         if (grantSlot) {
           kitsHtml = `
             <div class="bcp-kit-list">
-              <div class="bcp-sec-label">Bonus Slot (+8/+12 if full)</div>
+              <div class="bcp-sec-label">Grants Move (+8/+12 if full)</div>
               <div class="bcp-kit-card tone-${grantSlot.tone}">
                 <div class="bcp-kit-head">
-                  <span class="ability-trigger">+${grantSlot.kind}</span>
+                  <span class="ability-trigger">+⚡${grantSlot.cost || 1} · ${grantSlot.targetType === 'ally' ? 'ALLY' : 'ENEMY'}</span>
                   <strong>${grantSlot.icon} ${grantSlot.name}</strong>
                 </div>
                 <p>${grantSlot.full}</p>
@@ -269,14 +269,14 @@
         const kitIds = (card.kit || ['atk_strike', 'play_war_cry']).slice();
         kitsHtml = `
           <div class="bcp-kit-list">
-            <div class="bcp-sec-label">Kit (${kitIds.length}/4) · ${cp} CP</div>
+            <div class="bcp-sec-label">Moves (${kitIds.length}/4) · ${cp} CP</div>
             ${kitIds.map(slId => {
               const sl = CE.KIT_SLOTS[slId];
               if (!sl) return '';
               return `
                 <div class="bcp-kit-card tone-${sl.tone}">
                   <div class="bcp-kit-head">
-                    <span class="ability-trigger">${sl.kind}</span>
+                    <span class="ability-trigger">⚡${sl.cost || 1} · ${sl.targetType === 'ally' ? 'ALLY' : 'ENEMY'}</span>
                     <strong>${sl.icon} ${sl.name}</strong>
                   </div>
                   <p>${sl.full}</p>
@@ -290,9 +290,9 @@
       return `
         <div class="bcp-badges">
           <span class="rarity-pill" style="color:${rar.color}">${rar.symbol} ${rar.label}</span>
-          <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Item Upgrade' : arch.shortLabel}</span>
+          <span class="aff-pill" style="background:${arch.soft}; color:${arch.color}">${isItem ? '⚙' : arch.icon} ${isItem ? 'Gear' : arch.shortLabel}</span>
           <span class="aff-pill" style="background:${aff.soft}; color:${aff.color}">${Art.renderAffinityIconSVG(card.affinity, 12)} ${aff.label}</span>
-          <span class="cost-badge-inline">⚡${cost}E</span>
+          <span class="cost-badge-inline">⚡${cost}</span>
         </div>
         <h3 class="bcp-title">${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</h3>
         <p class="bcp-flavor">“${card.flavor}”</p>

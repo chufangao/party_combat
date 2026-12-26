@@ -5,59 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pocket Arena</title>
   <meta name="description" content="Collect cards, equip gear, and battle in 10v10 dice duels." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C43E2F' stroke='%231C1B18' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='serif' font-size='18' font-weight='bold' fill='%23FBF5E6'%3E%E5%8D%B0%3C/text%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#FBF9F4" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Pocket Arena" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=22" />
-  <!-- Preload card & item artworks -->
-  <link rel="preload" as="image" href="assets/art/angel.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/archer.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/assassin.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/demigod.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/demon.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/dragon.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/dragon_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/druid.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/eclipse.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/fighter.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/golem.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/human.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/monk.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/necromancer.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/oni.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/oni_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/paladin.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/phoenix.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/phoenix_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/poisoner.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/samurai.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/serpent.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/serpent_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/speedster.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/tanker.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/tengu.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/titan.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/titan_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/trickster.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/trickster_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/valkyrie.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/valkyrie_full.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/witch.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/wizard.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/zombie.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_ramen.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_vial.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_shield.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_scroll.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_chili.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_teacup.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_thorns.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_dice.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_fan.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_mirror.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_katana.jpg?v=15" />
-  <link rel="preload" as="image" href="assets/art/item_crown.jpg?v=15" />
+  <link rel="stylesheet" href="css/styles.css?v=25" />
 </head>
 <body class="has-bottom-dock">
   <header class="studio-header slim-header">
@@ -71,6 +30,7 @@
         <div class="hud-chip" title="Free Packs"><span>Packs</span><strong id="hudPacks">3</strong></div>
         <div class="hud-chip" title="Stardust"><span>Dust</span><strong id="hudDust">200</strong></div>
         <button class="btn btn-gold btn-sm gift-pill" id="claimFreePackBtn" type="button">+1 Gift</button>
+        <button class="btn btn-ghost btn-sm pwa-install-btn" id="installPwaBtn" type="button" hidden aria-label="Install Pocket Arena as an app" title="Install Pocket Arena as an app">⬇<span class="pwa-install-label"> App</span></button>
         <button class="icon-btn" id="muteBtn" type="button" aria-label="Toggle sound">🔊</button>
         <button class="icon-btn" id="studioInfoBtn" type="button" aria-label="Drop rates and crafting">?</button>
       </div>
@@ -117,12 +77,12 @@
   </div>
 
   <script src="js/audio.js?v=14"></script>
-  <script src="js/engine.js?v=22"></script>
+  <script src="js/engine.js?v=24"></script>
   <script src="js/cards.js?v=18"></script>
-  <script src="js/art.js?v=15"></script>
-  <script src="js/cardRenderer.js?v=22"></script>
-  <script src="js/gacha.js?v=18"></script>
-  <script src="js/battle.js?v=22"></script>
-  <script src="js/main.js?v=22"></script>
+  <script src="js/art.js?v=24"></script>
+  <script src="js/cardRenderer.js?v=24"></script>
+  <script src="js/gacha.js?v=24"></script>
+  <script src="js/battle.js?v=24"></script>
+  <script src="js/main.js?v=24"></script>
 </body>
 </html>

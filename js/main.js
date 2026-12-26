@@ -185,8 +185,48 @@
         }
       });
 
+      this._initPWA();
       this.updateHeaderHUD();
       this.renderCurrentTab();
+    }
+
+    _initPWA() {
+      this._deferredInstallPrompt = null;
+      const installBtn = document.getElementById('installPwaBtn');
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore local file:// */ });
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        this._deferredInstallPrompt = e;
+        if (installBtn) installBtn.hidden = false;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        this._deferredInstallPrompt = null;
+        if (installBtn) installBtn.hidden = true;
+      });
+
+      if (installBtn) {
+        installBtn.addEventListener('click', () => this.promptInstallPWA());
+      }
+    }
+
+    async promptInstallPWA() {
+      if (!this._deferredInstallPrompt) return;
+      SFX.playClick();
+      const promptEvent = this._deferredInstallPrompt;
+      this._deferredInstallPrompt = null;
+      try {
+        promptEvent.prompt();
+        await promptEvent.userChoice;
+      } catch { /* ignore */ }
+      const installBtn = document.getElementById('installPwaBtn');
+      if (installBtn) installBtn.hidden = true;
     }
 
     claimFreePack() {
@@ -990,10 +1030,21 @@
         </div>
         <div class="drawer-body">${paneHtml}</div>
         <div class="drawer-foot">
-          <span class="mono">Pocket Arena · 168 Cards</span>
-          <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
+          <span class="mono">Pocket Arena · 168 Cards · PWA</span>
+          <div style="display:flex;gap:12px;align-items:center;">
+            ${this._deferredInstallPrompt ? '<button class="btn-link" id="drawerInstallPwaBtn" type="button">⬇ Install App</button>' : ''}
+            <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
+          </div>
         </div>
       `;
+
+      const drawerInstallBtn = body.querySelector('#drawerInstallPwaBtn');
+      if (drawerInstallBtn) {
+        drawerInstallBtn.addEventListener('click', () => {
+          modal.hidden = true;
+          this.promptInstallPWA();
+        });
+      }
 
       body.querySelectorAll('[data-dtab]').forEach(b => {
         b.addEventListener('click', () => {

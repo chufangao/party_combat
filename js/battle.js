@@ -289,12 +289,12 @@
                 ${[0, 1, 2].map(i => `<div class="board-slot player-slot" id="playerSlot${i}" data-slot="${i}"></div>`).join('')}
               </div>
 
-              <!-- Fanned Player Hand Tray + Floating Ally Move Tray -->
+              <!-- Fanned Player Hand Tray / In-Dock Ally Move Tray -->
               <div class="hand-dock" id="handDock">
+                <div class="pile-badge" id="drawPileBadge" title="Draw Pile (click to show Hand)"><span>DRAW</span><strong id="drawCount">10</strong></div>
                 <div class="ally-move-tray" id="allyMoveTray" hidden></div>
-                <div class="pile-badge" id="drawPileBadge" title="Draw Pile"><span>DRAW</span><strong id="drawCount">10</strong></div>
                 <div class="hand-fan" id="handFan"></div>
-                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile"><span>DISC</span><strong id="discardCount">0</strong></div>
+                <div class="pile-badge is-discard" id="discardPileBadge" title="Discard Pile (click to show Hand)"><span>DISC</span><strong id="discardCount">0</strong></div>
               </div>
             </div>
 
@@ -366,6 +366,29 @@
         this.prepareEncounter();
       });
 
+      // Clicking DRAW / DISC pile badges or an empty lane while Move Tray is open returns immediately to Hand
+      ['#drawPileBadge', '#discardPileBadge'].forEach(sel => {
+        const el = container.querySelector(sel);
+        if (!el) return;
+        el.addEventListener('click', () => {
+          if (this.openMoveAllySlot !== null) {
+            SFX.playClick();
+            this._closeMoveTray(true);
+          }
+        });
+      });
+      [0, 1, 2].forEach(slotIdx => {
+        const slotEl = container.querySelector(`#playerSlot${slotIdx}`);
+        if (!slotEl) return;
+        slotEl.addEventListener('click', (e) => {
+          if (this.openMoveAllySlot !== null && (!this.playerSlots[slotIdx] || this.playerSlots[slotIdx].hp <= 0)) {
+            e.stopPropagation();
+            SFX.playClick();
+            this._closeMoveTray(true);
+          }
+        });
+      });
+
       container.querySelector('#clashBtn').addEventListener('click', () => {
         if (this.phase !== 'player' || this.actionBusy) return;
         const hasBoardFighter = this.playerSlots.some(u => u && u.hp > 0);
@@ -418,17 +441,22 @@
       this.prepareEncounter();
     }
 
+    _moveHasValidTarget(sl) {
+      if (!sl) return false;
+      return sl.targetType === 'ally'
+        ? this.playerSlots.some(u => u && u.hp > 0)
+        : this.enemySlots.some(f => f && f.hp > 0);
+    }
+
     _allyHasAffordableMove(ent) {
       if (!ent || ent.hp <= 0) return false;
-      const hasEnemy = this.enemySlots.some(f => f && f.hp > 0);
-      const hasAlly = this.playerSlots.some(u => u && u.hp > 0);
       const used = ent.usedMoveIds || [];
       return (ent.kit || []).some(id => {
         if (used.includes(id)) return false;
         const sl = CE.KIT_SLOTS[id];
         if (!sl) return false;
         if ((sl.cost || 1) > this.energy) return false;
-        return sl.targetType === 'ally' ? hasAlly : hasEnemy;
+        return this._moveHasValidTarget(sl);
       });
     }
 
@@ -843,6 +871,8 @@
       this.selectedHandKey = null;
 
       if (this.openMoveAllySlot === slotIdx && !preferredSlotId) {
+        // During Tutorial Step 2, keep tray open if player clicks their ally again
+        if (this._tutorialStep === 1) return;
         this._closeMoveTray(true);
         return;
       }
@@ -851,8 +881,9 @@
       const used = ent.usedMoveIds || [];
       let pickId = preferredSlotId;
       if (!pickId || !CE.KIT_SLOTS[pickId]) {
-        // Default to first affordable unused move, or first unused move, or slot 0
-        pickId = (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy)
+        // Default to first affordable unused move with a valid target on board, then any affordable unused move
+        pickId = (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id]))
+          || (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy)
           || (ent.kit || []).find(id => !used.includes(id) && CE.KIT_SLOTS[id])
           || (ent.kit && ent.kit[0])
           || 'atk_strike';
@@ -873,26 +904,33 @@
           'init'
         );
       }
-      if (this._tutorialStep === 1) this._advanceTutorial('open-card');
       this._renderBoardAndHand();
+      if (this._tutorialStep === 1) this._renderTutorialStep();
     }
 
     _closeMoveTray(rerender = true) {
       this.openMoveAllySlot = null;
       this.activeMoveSlotId = null;
       this._dragMoveState = null;
+      const dock = this.container && this.container.querySelector('#handDock');
+      if (dock) dock.classList.remove('is-move-tray-open');
       const tray = this.container && this.container.querySelector('#allyMoveTray');
       if (tray) {
         tray.hidden = true;
         tray.innerHTML = '';
       }
-      if (rerender) this._renderBoardAndHand();
+      if (rerender) {
+        this._renderBoardAndHand();
+        if (this._tutorialStep === 1) this._renderTutorialStep();
+      }
     }
 
     _renderAllyMoveTray() {
       const tray = this.container && this.container.querySelector('#allyMoveTray');
+      const dock = this.container && this.container.querySelector('#handDock');
       if (!tray) return;
       if (this.phase !== 'player' || this.openMoveAllySlot === null) {
+        if (dock) dock.classList.remove('is-move-tray-open');
         tray.hidden = true;
         tray.innerHTML = '';
         return;
@@ -901,6 +939,7 @@
       if (!ent || ent.hp <= 0) {
         this.openMoveAllySlot = null;
         this.activeMoveSlotId = null;
+        if (dock) dock.classList.remove('is-move-tray-open');
         tray.hidden = true;
         tray.innerHTML = '';
         return;
@@ -918,9 +957,7 @@
         const mCost = sl.cost || 1;
         const isUsed = used.includes(sl.id);
         const lowE = mCost > this.energy;
-        const hasTarget = sl.targetType === 'ally'
-          ? this.playerSlots.some(u => u && u.hp > 0)
-          : this.enemySlots.some(f => f && f.hp > 0);
+        const hasTarget = this._moveHasValidTarget(sl);
         const canDrag = !isUsed && !lowE && hasTarget;
         const isSel = this.activeMoveSlotId === sl.id;
         const tgtTag = sl.targetType === 'ally' ? '→ ALLY' : '→ FOE';
@@ -938,20 +975,21 @@
         `;
       }).join('');
 
+      if (dock) dock.classList.add('is-move-tray-open');
       tray.hidden = false;
       tray.innerHTML = `
         <div class="amt-head">
           <div class="amt-title">
             <span class="amt-lane">S${this.openMoveAllySlot + 1}</span>
             <strong>${ent.name}</strong>
-            <span class="amt-hint">${activeSlot ? `Drag a move onto a glowing ${activeSlot.targetType === 'ally' ? 'Ally' : 'Enemy'}!` : 'Choose & drag a move'}</span>
+            <span class="amt-hint">${activeSlot ? `Drag a Move onto a glowing ${activeSlot.targetType === 'ally' ? 'Ally' : 'Enemy'}!` : 'Drag a Move onto a target'}</span>
           </div>
           <div class="amt-actions">
             <button class="hab-btn" id="amtInspectBtn" type="button" title="Full Card Details">i</button>
-            <button class="hab-btn" id="amtCloseBtn" type="button" title="Close Move Tray">× Close</button>
+            <button class="hab-btn is-hand-back" id="amtCloseBtn" type="button" title="Return to Hand (${this.hand.length} cards)">🃏 Hand (${this.hand.length})</button>
           </div>
         </div>
-        <div class="amt-moves-grid">${movesHtml}</div>
+        <div class="amt-moves-grid" data-move-count="${kitObjs.length}">${movesHtml}</div>
       `;
 
       const infoBtn = tray.querySelector('#amtInspectBtn');
@@ -1034,6 +1072,11 @@
             if (eOrb) this._pulseEl(eOrb, 'anim-pile-shake', 300);
             this._spawnOrbFloat(`Need ⚡${cost}`, 'spend');
             this._setCallout('LOW ENERGY', `${sl.name} costs ⚡${cost} (${this.energy}⚡ left)`, 'Try a ⚡1 move or hit End Turn →', 'fumble');
+            forceAbort();
+            return;
+          }
+          if (!this._moveHasValidTarget(sl)) {
+            this._setCallout('NO TARGET', `No valid ${sl.targetType === 'ally' ? 'Ally' : 'Enemy'} target on board right now.`, 'Play cards from Hand or hit End Turn →', 'init');
             forceAbort();
             return;
           }
@@ -1255,6 +1298,7 @@
         return;
       }
 
+      const trayOpen = this.openMoveAllySlot !== null;
       const steps = [
         {
           badge: 'STEP 1/3',
@@ -1266,18 +1310,20 @@
         },
         {
           badge: 'STEP 2/3',
-          title: 'Open Card & Drag an Ability (⚡)',
-          body: 'Click your fighter on board to see its Moves, then drag a Move (⚡1–⚡2) onto its target!',
-          target: '#playerRow',
-          pos: 'top',
+          title: trayOpen ? 'Drag a Move Onto Target (⚡)' : 'Click Ally to Open Moves (⚡)',
+          body: trayOpen
+            ? 'Click and drag a Move (⚡1–⚡2) from the tray below onto a glowing target!'
+            : 'Click your fighter on board to open its Moves, then drag a Move onto a target!',
+          target: trayOpen ? '#allyMoveTray' : '#playerRow',
+          pos: 'corner',
           nextLabel: 'Next →',
         },
         {
           badge: 'STEP 3/3',
           title: 'Spend ⚡, Then End Turn →',
-          body: 'Drag Gear onto allies or use more Moves while you have ⚡. First to 3★ KOs wins!',
+          body: 'Use more Moves or tap 🃏 Hand to play cards while you have ⚡. First to 3★ KOs wins!',
           target: '#clashBtn',
-          pos: 'top',
+          pos: 'corner',
           nextLabel: 'Got it ✓',
         },
       ];
@@ -1525,9 +1571,32 @@
 
     async _animateCardDraw(startHandIdx, count, sid) {
       if (count <= 0) return;
-      const drawEl = this.container.querySelector('#drawPileBadge');
+      const rawDrawEl = this.container.querySelector('#drawPileBadge');
       const fan = this.container.querySelector('#handFan');
-      if (!drawEl || !fan) return;
+      if (!fan) return;
+
+      // When Move Tray is open, #handFan (and on mobile #drawPileBadge) is hidden — fly drawn cards into 🃏 Hand (N)!
+      if (fan.offsetParent === null) {
+        this._renderAllyMoveTray();
+        const handBackBtn = this.container.querySelector('#amtCloseBtn');
+        const fromEl = (rawDrawEl && rawDrawEl.offsetParent !== null)
+          ? rawDrawEl
+          : (this.openMoveAllySlot !== null ? this._getSlotCardEl('player', this.openMoveAllySlot) : handBackBtn);
+        if (!fromEl || !handBackBtn) return;
+        for (let k = 0; k < count; k++) {
+          if (rawDrawEl && rawDrawEl.offsetParent !== null) this._pulseEl(rawDrawEl, 'anim-pile-pulse', 180);
+          await this._animateElementFlight(fromEl, handBackBtn, `<div class="flying-card-back-inner">印</div>`, {
+            durationMs: 210, arcY: -36, endScale: 0.42, spinDeg: -6 + k * 6,
+          }, sid);
+          if (sid !== this.sessionId) return;
+          this._pulseEl(handBackBtn, 'anim-chip-pop', 260);
+          SFX.playCardFlip();
+          if (k < count - 1) await this._sleep(32, sid);
+        }
+        return;
+      }
+
+      if (!rawDrawEl) return;
       const handEls = Array.from(fan.querySelectorAll('.variant-hand'));
       try {
         for (let k = 0; k < count; k++) {
@@ -1537,11 +1606,11 @@
         for (let k = 0; k < count; k++) {
           const el = handEls[startHandIdx + k];
           if (!el) continue;
-          this._pulseEl(drawEl, 'anim-pile-pulse', 200);
+          this._pulseEl(rawDrawEl, 'anim-pile-pulse', 200);
           const cloneWrap = el.cloneNode(true);
           cloneWrap.style.visibility = '';
           cloneWrap.style.transform = '';
-          await this._animateCardFlipFlight(drawEl, el, cloneWrap.outerHTML, {
+          await this._animateCardFlipFlight(rawDrawEl, el, cloneWrap.outerHTML, {
             durationMs: 230, arcY: -44, startScale: 0.58, endScale: 1.0, spinDeg: -8 + k * 4, flipFromBack: true,
           }, sid);
           if (sid !== this.sessionId) return;
@@ -2066,6 +2135,16 @@
           if (sid !== this.sessionId) return;
         }
 
+        if (upRes && upRes.grantedSlot && this._allyHasAffordableMove(targetEnt)) {
+          const gSlot = upRes.grantedSlot;
+          const canUseGranted = (gSlot.cost || 1) <= this.energy && this._moveHasValidTarget(gSlot) && !(targetEnt.usedMoveIds || []).includes(gSlot.id);
+          this.openMoveAllySlot = tIdx;
+          this.activeMoveSlotId = canUseGranted
+            ? gSlot.id
+            : (targetEnt.kit || []).find(id => !(targetEnt.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id])) || gSlot.id;
+          this._renderBoardAndHand();
+        }
+
         this._recordTelemetry();
         this._log(`⚙ GEAR S${tIdx + 1}: ${itemCard.name} → ${targetEnt.name} (−⚡${cost} · ${upRes ? upRes.detail : 'Upgraded'})`, 'win');
         this._setCallout(
@@ -2377,9 +2456,9 @@
         if (sid !== this.sessionId || this._checkMatchEnd(sid)) return;
         this._recordTelemetry();
 
-        // Advance selection to next affordable unused move on this ally, or close tray if none left
+        // Advance selection to next affordable unused move WITH a valid target on board, or return to Hand
         const nextMove = (actor.hp > 0)
-          ? (actor.kit || []).find(id => !(actor.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy)
+          ? (actor.kit || []).find(id => !(actor.usedMoveIds || []).includes(id) && CE.KIT_SLOTS[id] && (CE.KIT_SLOTS[id].cost || 1) <= this.energy && this._moveHasValidTarget(CE.KIT_SLOTS[id]))
           : null;
         if (nextMove) {
           this.openMoveAllySlot = allySlotIdx;

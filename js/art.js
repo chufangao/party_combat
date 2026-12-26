@@ -1,10 +1,12 @@
 /* =================================================================
    Pocket Arena — Art Studio Module
-   35 hand-painted Japanese woodblock / gouache paintings in assets/art/
-   with authentic print-plate ink tint editions for 156 unique cards.
+   35 goofy hand-drawn anime character artworks + 12 item/upgrade
+   artworks in assets/art/ with print-plate ink tint editions.
    ================================================================= */
 (function (global) {
   'use strict';
+
+  const ART_VER = 'v=12';
 
   let _uidCounter = 0;
   function nextUid(prefix = 'pa') {
@@ -69,8 +71,10 @@
   };
 
   function artUrlFor(artKey, fullArt = false) {
-    if (fullArt && FULL_ART_MAP[artKey]) return FULL_ART_MAP[artKey];
-    return ART_MAP[artKey] || ART_MAP.human;
+    const base = (fullArt && FULL_ART_MAP[artKey])
+      ? FULL_ART_MAP[artKey]
+      : (ART_MAP[artKey] || ART_MAP.human);
+    return `${base}?${ART_VER}`;
   }
 
   function halftonePattern(id, color = '#1A1714', opacity = 0.12, spacing = 7, r = 1.2) {

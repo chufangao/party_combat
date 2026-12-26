@@ -1,12 +1,12 @@
 /* =================================================================
    Pocket Arena — Art Studio Module
-   35 goofy hand-drawn anime character artworks + 12 item/upgrade
-   artworks in assets/art/ with print-plate ink tint editions.
+   35 hand-inked character artworks + 12 item/upgrade artworks
+   in assets/art/ with subtle print-plate ink tints.
    ================================================================= */
 (function (global) {
   'use strict';
 
-  const ART_VER = 'v=12';
+  const ART_VER = 'v=15';
 
   let _uidCounter = 0;
   function nextUid(prefix = 'pa') {
@@ -84,7 +84,7 @@
   }
 
   /**
-   * Renders hand-drawn comedic anime illustration HTML with subtle print-plate tint.
+   * Renders hand-inked illustration HTML with subtle print-plate tint.
    */
   function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);

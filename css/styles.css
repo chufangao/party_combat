@@ -2637,9 +2637,11 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
   align-items: center;
   gap: 6px;
 }
-.sts-callout { flex: 1; min-width: 180px; }
-.sts-callout .callout-main { font-size: 14.5px; line-height: 1.15; }
-.sts-callout .callout-sub { font-size: 10.5px; line-height: 1.2; }
+.sts-callout { flex: 1; min-width: 0; overflow: hidden; }
+.sts-callout .callout-top-row { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.sts-callout .roll-type-tag { flex-shrink: 0; white-space: nowrap; }
+.sts-callout .callout-main { font-size: 14.5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sts-callout .callout-sub { font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 .energy-orb {
   display: inline-flex;

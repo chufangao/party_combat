@@ -195,9 +195,15 @@
       const installBtn = document.getElementById('installPwaBtn');
 
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => { /* ignore local file:// */ });
-        });
+        const upgradeSW = async () => {
+          try {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.update().catch(() => {})));
+            const reg = await navigator.serviceWorker.register('./sw.js?v=31');
+            await reg.update().catch(() => {});
+          } catch { /* ignore local file:// */ }
+        };
+        upgradeSW();
       }
 
       window.addEventListener('beforeinstallprompt', (e) => {
@@ -238,7 +244,9 @@
       this.state.lastFreeClaim = now;
       this.saveState();
       this.updateHeaderHUD();
-      if (this.activeTab === 'packs' && this.gacha.stage === 'carousel') this.renderCurrentTab();
+      if (this.activeTab === 'packs' && (this.gacha.stage === 'carousel' || this.gacha.stage === 'summary')) {
+        this.renderCurrentTab();
+      }
     }
 
     updateHeaderHUD() {
@@ -263,6 +271,9 @@
 
     switchTab(tab) {
       if (this.activeTab === 'battle' && tab !== 'battle') this.battle.abort();
+      if (tab === 'packs' && !this.gacha.isTearing && this.gacha.stage === 'summary') {
+        this.gacha.stage = 'carousel';
+      }
       this.activeTab = tab;
       document.querySelectorAll('.dock-tab').forEach(b => {
         b.classList.toggle('is-active', b.dataset.tab === tab);
@@ -356,7 +367,7 @@
       const slice = list.slice(this.binderPage * PAGE_SIZE, (this.binderPage + 1) * PAGE_SIZE);
 
       const rarChips = [
-        { k: 'all', l: 'All' }, { k: '1', l: '◊' }, { k: '2', l: '◊◊' },
+        { k: 'all', l: 'Any ★' }, { k: '1', l: '◊' }, { k: '2', l: '◊◊' },
         { k: '3', l: '◊◊◊' }, { k: '4', l: 'EX' }, { k: '5', l: '★' }, { k: '6', l: '👑' },
       ].map(r => `<button class="chip-btn ${this.binderRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
 
@@ -718,7 +729,7 @@
           <div class="inspect-equip-section">
             <div class="equip-sec-head">
               <h4>⚙ Gear</h4>
-              ${eqItem ? `<button class="btn btn-ghost btn-sm" id="unequipItemBtn" type="button">Unequip ${eqItem.icon}</button>` : '<span class="equip-hint">Tap an item to equip</span>'}
+              <span class="equip-hint">${eqItem ? `${eqItem.icon} Equipped · tap active gear to remove` : 'Tap an item to equip'}</span>
             </div>
             <div class="equip-picker-row">
               ${ownedItems.map(it => {
@@ -756,9 +767,7 @@
           <div class="inspect-card-stage" id="inspectCardStage">
             <div class="inspect-visual-host" id="inspectVisualHost"></div>
             <div class="inspect-art-toggle-row">
-              <button class="btn btn-ghost btn-sm inspect-art-toggle-btn" id="toggleFullArtBtn" type="button">
-                ${this._inspectFullArtMode ? '🃏 Card' : '🖼️ Full Art'}
-              </button>
+              <span class="inspect-art-hint" id="inspectArtHint">${this._inspectFullArtMode ? 'Tap art to show card' : 'Tap art to zoom'}</span>
             </div>
           </div>
           <div class="inspect-details">
@@ -786,7 +795,8 @@
       `;
 
       const visualHost = body.querySelector('#inspectVisualHost');
-      const toggleBtn = body.querySelector('#toggleFullArtBtn');
+      const artHintEl = body.querySelector('#inspectArtHint');
+      const fallbackArtUrl = Art.artUrlFor('c_002', false);
       const inspDir = this._inspectDir;
       const celebrate = this._inspectCelebrate;
       this._inspectDir = 0;
@@ -795,15 +805,15 @@
       const renderVisual = (animateEnter = false) => {
         if (!visualHost) return;
         visualHost.innerHTML = '';
-        if (toggleBtn) {
-          toggleBtn.textContent = this._inspectFullArtMode ? '🃏 Card' : '🖼️ Full Art';
+        if (artHintEl) {
+          artHintEl.textContent = this._inspectFullArtMode ? 'Tap art to show card' : 'Tap art to zoom';
         }
         if (this._inspectFullArtMode) {
           const frame = document.createElement('div');
           frame.className = `raw-full-art-frame ${isFullArt ? 'is-portrait' : 'is-landscape'}`;
           frame.title = 'Click to return to card frame';
           frame.innerHTML = `
-            <img class="raw-full-art-img" src="${fullArtUrl}" alt="${card.name}" />
+            <img class="raw-full-art-img" src="${fullArtUrl}" data-art-src="${fullArtUrl}" alt="${card.name}" loading="eager" onerror="window.__paArtErr && window.__paArtErr(this)" />
             <div class="raw-art-caption">
               <strong>${card.name}</strong>
               <span>${rar.symbol} ${rar.label}</span>
@@ -839,33 +849,13 @@
 
       renderVisual(true);
 
-      if (toggleBtn) {
-        toggleBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          SFX.playClick();
-          this._inspectFullArtMode = !this._inspectFullArtMode;
-          renderVisual(false);
-        });
-      }
-
       body.querySelector('#inspPrevBtn').addEventListener('click', () => this._stepInspect(-1));
       body.querySelector('#inspNextBtn').addEventListener('click', () => this._stepInspect(1));
       this.bindSwipe(body.querySelector('#inspectSwipeRoot'), {
         onLeft: () => this._stepInspect(1),
         onRight: () => this._stepInspect(-1),
-        ignoreSelector: '.equip-picker-row, .inspect-art-toggle-btn, .raw-full-art-frame, button',
+        ignoreSelector: '.equip-picker-row, .raw-full-art-frame, button',
       });
-
-      const unequipBtn = body.querySelector('#unequipItemBtn');
-      if (unequipBtn) {
-        unequipBtn.addEventListener('click', () => {
-          SFX.playClick();
-          delete s.equippedItems[card.id];
-          this.saveState();
-          this.openInspectModal(card, this.inspectList);
-          this.renderCurrentTab();
-        });
-      }
 
       body.querySelectorAll('[data-equip-item]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1031,20 +1021,9 @@
         <div class="drawer-body">${paneHtml}</div>
         <div class="drawer-foot">
           <span class="mono">Pocket Arena · 168 Cards · PWA</span>
-          <div style="display:flex;gap:12px;align-items:center;">
-            ${this._deferredInstallPrompt ? '<button class="btn-link" id="drawerInstallPwaBtn" type="button">⬇ Install App</button>' : ''}
-            <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
-          </div>
+          <button class="btn-link" id="resetSaveBtn" type="button">Reset Save</button>
         </div>
       `;
-
-      const drawerInstallBtn = body.querySelector('#drawerInstallPwaBtn');
-      if (drawerInstallBtn) {
-        drawerInstallBtn.addEventListener('click', () => {
-          modal.hidden = true;
-          this.promptInstallPWA();
-        });
-      }
 
       body.querySelectorAll('[data-dtab]').forEach(b => {
         b.addEventListener('click', () => {

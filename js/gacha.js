@@ -51,6 +51,12 @@
       const next = CD.PACK_TYPES[(this.packIdx + 1) % n];
       const canOpenFree = s.packs >= 1;
       const canBuyDust = s.stardust >= 100;
+      const canOpenAny = canOpenFree || canBuyDust;
+      const sealLabel = canOpenFree
+        ? `TAP OR SWIPE → OPEN (${s.packs})`
+        : canBuyDust
+          ? 'TAP OR SWIPE → 100 DUST'
+          : 'NEED 100 DUST OR GIFT';
 
       const el = document.createElement('section');
       el.className = 'swipe-pack-view';
@@ -62,10 +68,10 @@
 
           <div class="hero-pack-rig" id="heroPackRig">
             <div class="pack-light-burst"></div>
-            <div class="hero-pack-foil ${!canOpenFree && !canBuyDust ? 'is-locked-pack' : ''}">
-              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Swipe right across seal to tear open' : canBuyDust ? 'Swipe right to buy & open (100 Dust)' : 'Out of packs and Dust'}">
+            <div class="hero-pack-foil ${!canOpenAny ? 'is-locked-pack' : ''}" id="heroPackFoil" role="button" tabindex="${canOpenAny ? '0' : '-1'}" aria-disabled="${!canOpenAny}" aria-label="${canOpenFree ? `Open ${cur.name} (${s.packs} free remaining)` : canBuyDust ? `Open ${cur.name} for 100 Dust` : `${cur.name} — need 100 Dust or +1 Gift`}">
+              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Tap or swipe right across seal to tear open' : canBuyDust ? 'Tap or swipe right to open (100 Dust)' : 'Claim +1 Gift or earn 100 Dust'}">
                 <span class="tear-strip-fill" id="tearStripFill"></span>
-                <span class="tear-strip-label">${canOpenFree ? 'SWIPE → TO TEAR' : canBuyDust ? 'SWIPE → 100 DUST' : 'NEED PACK'}</span>
+                <span class="tear-strip-label">${sealLabel}</span>
                 <span class="tear-notch">✂</span>
               </div>
               <div class="hero-pack-art">${Art.renderPackArtSVG(cur)}</div>
@@ -80,16 +86,12 @@
         <div class="pack-caption">
           <h2>${cur.name}</h2>
           <p>${cur.description}</p>
-          <div class="pack-dots">
-            ${CD.PACK_TYPES.map((p, idx) => `<button class="p-dot ${idx === this.packIdx ? 'is-active' : ''}" data-idx="${idx}" type="button" aria-label="${p.name}"></button>`).join('')}
+          <div class="pack-dots" aria-hidden="true">
+            ${CD.PACK_TYPES.map((_, idx) => `<span class="p-dot ${idx === this.packIdx ? 'is-active' : ''}"></span>`).join('')}
           </div>
         </div>
 
         <div class="pack-minimal-cta">
-          ${canOpenFree
-            ? `<button class="btn btn-primary btn-lg" id="tearNowBtn" type="button">Tear Open (${s.packs})</button>`
-            : `<button class="btn btn-gold btn-lg" id="buyDustBtn" type="button" ${!canBuyDust ? 'disabled' : ''}>Buy &amp; Open (100 Dust)</button>`
-          }
           <span class="pity-inline">EX ${s.pityEx}/5 · ★/👑 ${s.pityStar}/10 · ${s.packPoints} pts</span>
         </div>
       `;
@@ -105,24 +107,17 @@
 
       el.querySelector('.pack-peek.is-prev').addEventListener('click', () => this._cyclePack(-1));
       el.querySelector('.pack-peek.is-next').addEventListener('click', () => this._cyclePack(1));
-      el.querySelectorAll('.p-dot').forEach(dot => {
-        dot.addEventListener('click', () => {
-          SFX.playClick();
-          const nextIdx = Number(dot.dataset.idx);
-          this._packCycleDir = nextIdx >= this.packIdx ? 1 : -1;
-          this.packIdx = nextIdx;
-          this.render(container);
-        });
-      });
 
       const swipeArea = el.querySelector('#packSwipeArea');
+      let packSwiped = false;
       this.app.bindSwipe(swipeArea, {
-        onLeft: () => this._cyclePack(1),
-        onRight: () => this._cyclePack(-1),
+        onLeft: () => { packSwiped = true; this._cyclePack(1); },
+        onRight: () => { packSwiped = true; this._cyclePack(-1); },
         ignoreSelector: '#heroTearStrip',
       });
 
       const rig = el.querySelector('#heroPackRig');
+      const foil = el.querySelector('#heroPackFoil');
       const strip = el.querySelector('#heroTearStrip');
       const fill = el.querySelector('#tearStripFill');
 
@@ -141,19 +136,25 @@
         }, 480);
       };
 
-      // Swipe directly across the gold seal to rip open in 1 gesture
+      // Swipe OR tap directly across the gold seal (or tap the hero pack) to rip open in 1 gesture
       let dragging = false;
       let startX = 0;
+      let startY = 0;
+      let maxDelta = 0;
       let progress = 0;
       strip.addEventListener('pointerdown', (e) => {
-        if (!canOpenFree && !canBuyDust) return;
+        if (!canOpenAny) return;
         e.stopPropagation();
         dragging = true;
         startX = e.clientX;
+        startY = e.clientY;
+        maxDelta = 0;
+        progress = 0;
         strip.setPointerCapture?.(e.pointerId);
       });
       strip.addEventListener('pointermove', (e) => {
         if (!dragging || this.isTearing) return;
+        maxDelta = Math.max(maxDelta, Math.hypot(e.clientX - startX, e.clientY - startY));
         const rect = strip.getBoundingClientRect();
         progress = Math.max(0, Math.min(1, (e.clientX - startX) / Math.max(110, rect.width * 0.7)));
         fill.style.width = `${Math.round(progress * 100)}%`;
@@ -162,20 +163,36 @@
           ripAndOpen(canOpenFree ? 'free' : 'dust');
         }
       });
-      const resetDrag = () => {
+      const finishStripPointer = (isCancel = false) => {
+        if (!dragging) return;
         dragging = false;
+        if (!isCancel && !this.isTearing && maxDelta < 12 && canOpenAny) {
+          ripAndOpen(canOpenFree ? 'free' : 'dust');
+          return;
+        }
         if (!this.isTearing && progress < 0.8) {
           progress = 0;
           fill.style.width = '0%';
         }
       };
-      strip.addEventListener('pointerup', resetDrag);
-      strip.addEventListener('pointercancel', resetDrag);
+      strip.addEventListener('pointerup', () => finishStripPointer(false));
+      strip.addEventListener('pointercancel', () => finishStripPointer(true));
 
-      const tearBtn = el.querySelector('#tearNowBtn');
-      if (tearBtn) tearBtn.addEventListener('click', () => ripAndOpen('free'));
-      const buyBtn = el.querySelector('#buyDustBtn');
-      if (buyBtn) buyBtn.addEventListener('click', () => ripAndOpen('dust'));
+      if (foil) {
+        foil.addEventListener('click', (e) => {
+          if (!canOpenAny || this.isTearing) return;
+          if (e.target.closest('#heroTearStrip')) return;
+          if (packSwiped) { packSwiped = false; return; }
+          ripAndOpen(canOpenFree ? 'free' : 'dust');
+        });
+        foil.addEventListener('keydown', (e) => {
+          if (!canOpenAny || this.isTearing) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            ripAndOpen(canOpenFree ? 'free' : 'dust');
+          }
+        });
+      }
     }
 
     _commitPackPull(paymentMode) {
@@ -191,6 +208,9 @@
       s.totalPacksOpened = (s.totalPacksOpened || 0) + 1;
 
       const result = CD.openBoosterPack(this.selectedPack.id, s.pityEx, s.pityStar);
+      if (Art.preloadArtKeys) {
+        Art.preloadArtKeys(result.cards.map(c => c && c.artKey));
+      }
       s.pityEx = result.newPityEx;
       s.pityStar = result.newPityStar;
 
@@ -313,6 +333,7 @@
         <div class="reveal-top-meta">
           <span class="rev-count">${this.revealIndex + 1} / ${pull.items.length}</span>
           <span class="swipe-hint">${item.revealed ? 'Tap for next →' : 'Tap to flip'}</span>
+          <button class="btn btn-ghost btn-sm" id="skipAllBtn" type="button">Reveal All</button>
         </div>
 
         <div class="reveal-desktop-wrap">
@@ -322,10 +343,6 @@
 
         <div class="reveal-progress-dots">
           ${pull.items.map((it, idx) => `<span class="rev-dot ${idx === this.revealIndex ? 'is-active' : ''}" style="${idx <= this.revealIndex && it.revealed ? `background:${CD.RARITIES[it.card.rarityTier].color}` : ''}"></span>`).join('')}
-        </div>
-
-        <div class="reveal-actions">
-          <button class="btn btn-ghost btn-sm" id="skipAllBtn" type="button">Reveal All</button>
         </div>
       `;
 
@@ -464,11 +481,9 @@
 
         <div class="summary-actions">
           ${s.packs >= 1
-            ? `<button class="btn btn-primary btn-lg" id="openNextBtn" type="button">Open Next (${s.packs})</button>`
-            : `<button class="btn btn-gold btn-lg" id="openNextBtn" type="button" ${s.stardust < 100 ? 'disabled' : ''}>Buy &amp; Open (100 Dust)</button>`
+            ? `<button class="btn btn-primary btn-lg" id="openNextBtn" type="button">Open Another (${s.packs})</button>`
+            : `<button class="btn btn-gold btn-lg" id="openNextBtn" type="button" ${s.stardust < 100 ? 'disabled' : ''}>Open Another (100 Dust)</button>`
           }
-          <button class="btn btn-ghost btn-lg" id="backShelfBtn" type="button">Packs</button>
-          <button class="btn btn-ghost btn-lg" id="toCardsBtn" type="button">Cards</button>
         </div>
       `;
 
@@ -497,16 +512,6 @@
         SFX.playTear();
         this.stage = 'reveal';
         this.render(this.container);
-      });
-      el.querySelector('#backShelfBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.stage = 'carousel';
-        this.render(this.container);
-      });
-      el.querySelector('#toCardsBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.stage = 'carousel';
-        this.app.switchTab('cards');
       });
     }
   }

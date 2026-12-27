@@ -1061,27 +1061,42 @@ button, select {
 .badge-deck  { right: -6px; background: var(--vermilion); color: #FBF9F4; }
 .badge-count { right: -7px; top: 24px; bottom: auto; background: var(--ink); color: #FBF9F4; }
 
-/* Locked Binder Silhouette */
+.card-art-window > .card-art-img,
+.card-art-window > .card-art-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Locked Binder Badge — keeps 1-of-1 card illustration clearly visible! */
 .is-locked .card-surface {
-  filter: grayscale(0.88) contrast(0.85) opacity(0.65);
+  filter: saturate(0.58) brightness(0.96);
+  opacity: 0.9;
 }
 .card-locked-overlay {
   position: absolute;
-  inset: 0;
+  top: 30px;
+  right: 7px;
   z-index: 5;
-  background: rgba(243, 239, 230, 0.62);
-  display: flex;
-  flex-direction: column;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(28, 27, 24, 0.78);
+  border: 1px solid rgba(251, 249, 244, 0.45);
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
   font-family: var(--font-mono);
-  color: var(--ink);
+  font-size: 8.5px;
+  color: #FBF9F4;
+  pointer-events: none;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
 }
 .card-locked-overlay strong {
-  font-size: 11px;
+  font-size: 8.5px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  color: #F5CE62;
 }
 
 /* Live Battle Bars & Statuses */
@@ -6688,3 +6703,119 @@ body.has-bottom-dock .dice-tray    { padding: 4px 10px; }
     left: 3px;
   }
 }
+
+/* =================================================================
+   v29 UI Audit Polish — Single-Action Pack Opener & Deduplicated Controls
+   ================================================================= */
+.hero-pack-foil:not(.is-locked-pack) {
+  cursor: pointer;
+}
+.hero-pack-foil:not(.is-locked-pack):hover {
+  transform: translateY(-3px);
+}
+.hero-tear-strip .tear-strip-label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  font-weight: 800;
+}
+.p-dot {
+  cursor: default;
+  display: inline-block;
+}
+.summary-actions {
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.summary-actions #openNextBtn {
+  min-width: min(280px, 84vw);
+}
+.bcp-zoom-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 245, 230, 0.55);
+  background: rgba(24, 20, 16, 0.76);
+  color: #FBF5E6;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.inspect-art-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  user-select: none;
+}
+.bsp-log-pane .bsp-mobile-log-head {
+  display: flex !important;
+}
+@media (min-width: 1024px) {
+  #battleLogToggle {
+    display: none !important;
+  }
+}
+.reveal-top-meta {
+  width: 100%;
+  max-width: 720px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.reveal-top-meta #skipAllBtn {
+  margin-left: 8px;
+  min-height: 30px;
+  padding: 4px 12px;
+}
+.variant-slot .slot-stats {
+  gap: 4px;
+}
+@media (max-width: 640px) {
+  .hand-fan {
+    min-height: 128px;
+  }
+  .variant-hand {
+    width: 94px;
+    aspect-ratio: 5 / 6.5;
+  }
+  .variant-hand .card-art-window {
+    aspect-ratio: 4 / 3 !important;
+    min-height: 44px;
+  }
+}
+
+/* High-contrast move rows & footer tags on Full-Art (★ / 👑) cards */
+.ks-name {
+  color: var(--ink);
+}
+.is-full-art .kit-slot-row {
+  background: rgba(24, 20, 16, 0.78);
+  border-color: rgba(240, 202, 101, 0.34);
+}
+.is-full-art .kit-slot-row.kind-ult {
+  background: linear-gradient(135deg, rgba(64, 46, 14, 0.88) 0%, rgba(38, 28, 12, 0.9) 100%);
+  border-color: #E2B854;
+}
+.is-full-art .ks-name {
+  color: #FFF7E0;
+}
+.is-full-art .ks-short {
+  color: #E6DBC4;
+}
+.is-full-art .card-arch-tag {
+  color: #F7D77E !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+.is-full-art .kit-pip {
+  border-color: rgba(255, 247, 224, 0.55);
+}
+.is-full-art .kit-pip.is-filled {
+  background: #F5CE62;
+  border-color: #1C1B18;
+}
+
+
+

@@ -133,13 +133,15 @@
     const bCost = baseCost !== null ? baseCost : CE.getBaseCost(card);
     const eCost = effectiveCost !== null ? effectiveCost : bCost;
 
+    const useFullArtLayout = !isItem && Boolean(rarity.fullArt) && (variant === 'grid' || variant === 'inspect');
+
     const wrap = document.createElement('div');
     wrap.className = [
       'tcg-card-wrap',
       `variant-${variant}`,
       `rarity-${rarity.key}`,
       `foil-${isItem ? (rarity.tier >= 4 ? rarity.foil : 'satin') : rarity.foil}`,
-      (!isItem && rarity.fullArt) ? 'is-full-art' : 'is-framed',
+      useFullArtLayout ? 'is-full-art' : 'is-framed',
       isItem ? 'is-item-card' : '',
       locked ? 'is-locked' : '',
       inDeck ? 'is-in-deck' : '',
@@ -162,7 +164,7 @@
 
     const uid = Art.nextUid('card');
     const artSvg = Art.renderCardArtwork(card.artKey, {
-      fullArt: !isItem && rarity.fullArt,
+      fullArt: useFullArtLayout,
       rarityTier: card.rarityTier,
       plate: card.plate || 'std',
       uid,
@@ -338,7 +340,7 @@
             <span class="card-aff-stamp" style="color:${affinity.color}">${Art.renderAffinityIconSVG(card.affinity, 13)}</span>
           </div>
         </div>
-        ${!rarity.fullArt
+        ${!useFullArtLayout
           ? `<div class="card-art-window">${artSvg}<div class="art-win-foil"></div>${flairHtml}${equippedPillHtml}</div>`
           : `<div class="card-full-art-spacer">${flairHtml}${equippedPillHtml}</div>`
         }
@@ -361,11 +363,11 @@
     const faceFront = `
       <div class="tcg-card-face tcg-card-front">
         <div class="card-surface">
-          ${(rarity.fullArt && variant !== 'mini' && variant !== 'hand' && variant !== 'slot') ? `<div class="card-full-art-layer">${artSvg}</div>` : ''}
+          ${useFullArtLayout ? `<div class="card-full-art-layer">${artSvg}</div>` : ''}
           <div class="card-foil-layer"></div>
           <div class="card-glare-layer"></div>
           <div class="card-content">${innerBody}</div>
-          ${locked ? `<div class="card-locked-overlay"><span>${card.setNum}</span><strong>Uncollected</strong></div>` : ''}
+          ${locked ? `<div class="card-locked-overlay" title="Not yet in collection (${card.setNum})"><span>${card.setNum}</span><strong>LOCKED</strong></div>` : ''}
         </div>
       </div>
     `;

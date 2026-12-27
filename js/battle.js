@@ -364,13 +364,12 @@
               <div class="bsp-tabs">
                 <button class="bsp-tab ${this.sideTab !== 'log' ? 'is-active' : ''}" data-bsp-tab="preview" type="button">🃏 Card Details</button>
                 <button class="bsp-tab ${this.sideTab === 'log' ? 'is-active' : ''}" data-bsp-tab="log" type="button">📜 Battle Log</button>
-                <button class="btn-link bsp-clear-btn" id="clearLogBtn" type="button" ${this.sideTab === 'log' ? '' : 'hidden'}>Clear</button>
               </div>
               <div class="bsp-pane bsp-preview-pane ${this.sideTab !== 'log' ? 'is-active' : ''}" id="battleCardPreview"></div>
               <div class="bsp-pane bsp-log-pane ${this.sideTab === 'log' ? 'is-active' : ''}" id="battleLogPane">
                 <div class="log-head bsp-mobile-log-head">
                   <span>Battle Log</span>
-                  <button class="btn-link" id="clearLogBtnMobile" type="button">Clear</button>
+                  <button class="btn-link" id="clearLogBtn" type="button">Clear</button>
                 </div>
                 <div class="log-body" id="battleLogBody"></div>
               </div>
@@ -418,15 +417,19 @@
           if (this.logOpen) this.sideTab = 'log';
         }
         this._syncSidePanelTab();
+        if (window.innerWidth < 1024 && this.logOpen) {
+          const sp = container.querySelector('#battleSidePanel');
+          if (sp) setTimeout(() => sp.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
+        }
       });
 
-      const clearLog = () => {
-        const log = container.querySelector('#battleLogBody');
-        if (log) log.innerHTML = '';
-      };
-      container.querySelector('#clearLogBtn').addEventListener('click', clearLog);
-      const clearLogMob = container.querySelector('#clearLogBtnMobile');
-      if (clearLogMob) clearLogMob.addEventListener('click', clearLog);
+      const clearBtnEl = container.querySelector('#clearLogBtn');
+      if (clearBtnEl) {
+        clearBtnEl.addEventListener('click', () => {
+          const log = container.querySelector('#battleLogBody');
+          if (log) log.innerHTML = '';
+        });
+      }
 
       container.querySelector('#battleRestartBtn').addEventListener('click', () => {
         SFX.playClick();
@@ -537,7 +540,6 @@
       if (!this.container) return;
       const layout = this.container.querySelector('.battle-layout');
       const logBtn = this.container.querySelector('#battleLogToggle');
-      const clearBtn = this.container.querySelector('#clearLogBtn');
       const isDesktop = window.innerWidth >= 1024;
       const showLogTab = this.sideTab === 'log';
 
@@ -549,11 +551,8 @@
       const logPane = this.container.querySelector('#battleLogPane');
       if (prevPane) prevPane.classList.toggle('is-active', !showLogTab);
       if (logPane) logPane.classList.toggle('is-active', showLogTab);
-      if (clearBtn) clearBtn.hidden = !showLogTab;
       if (logBtn) {
-        logBtn.textContent = isDesktop
-          ? (showLogTab ? 'Card Details' : 'Log')
-          : (this.logOpen ? 'Hide Log' : 'Log');
+        logBtn.textContent = this.logOpen ? 'Hide Log' : 'Log';
       }
     }
 
@@ -565,7 +564,7 @@
         id: `syn_${ent.name || 'unit'}`,
         setNum: 'CL/00',
         name: ent.name || 'Fighter',
-        artKey: ent.artKey || 'human',
+        artKey: ent.artKey || 'c_002',
         plate: ent.plate || 'std',
         rarityTier: ent.rarityTier || 2,
         affinity: ent.affinity || 'martial',
@@ -726,13 +725,15 @@
 
       const sideLabel = side === 'enemy' ? 'FOE' : side === 'hand' ? 'IN HAND' : side === 'item' ? 'GEAR' : 'ALLY';
 
+      const fallbackArtUrl = Art.artUrlFor('c_002', false);
+
       host.innerHTML = `
         <div class="bcp-wrap">
           <div class="bcp-art-stage ${isFullArt ? 'is-full-art' : ''}" id="bcpArtStage" title="Click to open Full Card Inspector">
-            <img class="bcp-art-img" src="${artUrl}" alt="${card.name}" />
+            <img class="bcp-art-img" src="${artUrl}" data-art-src="${artUrl}" alt="${card.name}" loading="eager" onerror="window.__paArtErr && window.__paArtErr(this)" />
             <span class="bcp-side-badge is-${side}">${sideLabel}</span>
             <span class="bcp-cost-badge" title="Play Cost">⚡${cost}</span>
-            <button class="bcp-zoom-btn" id="bcpOpenInspectBtn" type="button">Inspect</button>
+            <span class="bcp-zoom-hint">🔍 Inspect</span>
           </div>
           <div class="bcp-content">
             <div class="bcp-badges">
@@ -754,9 +755,7 @@
         this.app.openInspectModal(card);
       };
       const artStage = host.querySelector('#bcpArtStage');
-      const openBtn = host.querySelector('#bcpOpenInspectBtn');
       if (artStage) artStage.addEventListener('click', openFull);
-      if (openBtn) openBtn.addEventListener('click', openFull);
 
       // Allow dragging abilities directly from the Card Details pane too!
       host.querySelectorAll('[data-bcp-move]').forEach(rowEl => {
@@ -1428,7 +1427,7 @@
           title: 'Drag a Fighter to S1–S3 (⚡)',
           body: 'Click and drag a fighter card from your hand onto an empty lane (costs ⚡1–⚡2).',
           target: '#handFan',
-          pos: 'top',
+          pos: 'corner',
           nextLabel: 'Next →',
         },
         {
@@ -1541,6 +1540,9 @@
       this.playerPrizes = 0;
 
       this.enemyDrawPile = this._buildDeckCards(meta.enemyDeckIds || CD.STARTER_DECK_IDS);
+      if (Art.preloadArtKeys) {
+        Art.preloadArtKeys([...this.drawPile, ...this.enemyDrawPile].map(c => c && c.artKey));
+      }
       this.enemyHand = [];
       this.enemyDiscardPile = [];
       this.enemyEnergy = 4;
@@ -1567,6 +1569,7 @@
       const playerArch = this._getDominantArchetype(this.drawPile);
       const foeArch = CE.ARCHETYPES[meta.archetype] || CE.ARCHETYPES.tempo;
       const modeBadge = this.mode === 'classic' ? 'SHOWCASE 10v10' : 'CAMPAIGN 10v10';
+      const autoStartsTutorial = !this.app.state.tutorialSeen && this.mode === 'campaign' && meta.num === 1;
 
       const overlay = document.createElement('div');
       overlay.className = 'battle-ready-overlay';
@@ -1582,7 +1585,7 @@
           <p class="ready-subcopy">Drag Cards (⚡) · Choose &amp; Drag Moves (⚡) · First to 3★ KOs</p>
           <div class="ready-btn-row">
             <button class="btn btn-primary btn-ready-start" id="startBattleBtn" type="button">⚔ Start Battle</button>
-            <button class="btn btn-ghost btn-sm" id="readyTutorialBtn" type="button">📖 Tutorial</button>
+            ${!autoStartsTutorial ? '<button class="btn btn-ghost btn-sm" id="readyTutorialBtn" type="button">📖 Tutorial</button>' : ''}
           </div>
         </div>
       `;
@@ -1591,12 +1594,15 @@
         SFX.playClick();
         this.startBattle();
       });
-      overlay.querySelector('#readyTutorialBtn').addEventListener('click', () => {
-        SFX.playClick();
-        this.app.state.tutorialSeen = false;
-        this.app.saveState();
-        this.startBattle();
-      });
+      const readyTutBtn = overlay.querySelector('#readyTutorialBtn');
+      if (readyTutBtn) {
+        readyTutBtn.addEventListener('click', () => {
+          SFX.playClick();
+          this.app.state.tutorialSeen = false;
+          this.app.saveState();
+          this.startBattle();
+        });
+      }
     }
 
     async startBattle() {
@@ -3793,6 +3799,10 @@
         rewardLine = `Defeated ${this.meta.deckLabel}!`;
       }
 
+      const nextCampaignStage = (playerVictory && this.mode === 'campaign')
+        ? CD.CAMPAIGN_STAGES.find(st => st.num === this.meta.num + 1 && st.num <= (this.app.state.unlockedStage || 1))
+        : null;
+
       banner.hidden = false;
       banner.className = `battle-result-banner ${playerVictory ? 'is-win' : 'is-loss'} anim-banner-in`;
       banner.innerHTML = `
@@ -3805,10 +3815,20 @@
           </div>
         </div>
         <div class="result-btns">
-          <button class="btn btn-primary" id="resRematchBtn">Play Again</button>
-          <button class="btn btn-gold" id="resPacksBtn">Open Packs</button>
+          ${nextCampaignStage ? `<button class="btn btn-primary" id="resNextStageBtn" type="button">Next Stage →</button>` : ''}
+          <button class="btn ${nextCampaignStage ? 'btn-ghost' : 'btn-primary'}" id="resRematchBtn" type="button">Play Again</button>
         </div>
       `;
+      const nextBtn = banner.querySelector('#resNextStageBtn');
+      if (nextBtn && nextCampaignStage) {
+        nextBtn.addEventListener('click', () => {
+          if (nextBtn.disabled) return;
+          nextBtn.disabled = true;
+          SFX.playClick();
+          this.selectedStageId = nextCampaignStage.id;
+          this.render(this.container);
+        });
+      }
       const rematchBtn = banner.querySelector('#resRematchBtn');
       rematchBtn.addEventListener('click', () => {
         if (rematchBtn.disabled) return;
@@ -3817,7 +3837,6 @@
         this.prepareEncounter();
         this.startBattle();
       });
-      banner.querySelector('#resPacksBtn').addEventListener('click', () => this.app.switchTab('packs'));
     }
 
     // ---------- Rigid-Body Zero-Distortion Flight & VFX Helpers ----------

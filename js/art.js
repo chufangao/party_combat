@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const ART_VER = 'v=28';
+  const ART_VER = 'v=31';
 
   let _uidCounter = 0;
   function nextUid(prefix = 'pa') {
@@ -65,21 +65,73 @@
     </pattern>`;
   }
 
+  const _preloadSeen = new Set();
+  const _preloadQueue = [];
+  let _preloadActive = 0;
+
+  function _drainPreload() {
+    if (typeof Image === 'undefined') return;
+    while (_preloadActive < 3 && _preloadQueue.length > 0) {
+      const url = _preloadQueue.shift();
+      _preloadActive++;
+      const img = new Image();
+      img.decoding = 'async';
+      const done = () => {
+        _preloadActive = Math.max(0, _preloadActive - 1);
+        _drainPreload();
+      };
+      img.onload = done;
+      img.onerror = done;
+      img.src = url;
+    }
+  }
+
+  function preloadArtKeys(artKeys = []) {
+    if (typeof Image === 'undefined' || !Array.isArray(artKeys)) return;
+    artKeys.forEach((key) => {
+      if (!key || _preloadSeen.has(key)) return;
+      _preloadSeen.add(key);
+      _preloadQueue.push(artUrlFor(key, Boolean(FULL_ART_MAP[key])));
+    });
+    _drainPreload();
+  }
+
+  let _errJitter = 0;
+  if (typeof global !== 'undefined') {
+    global.__paArtErr = function (img) {
+      if (!img) return;
+      const orig = img.getAttribute('data-art-src') || img.getAttribute('src') || '';
+      const tries = Number(img.dataset.retried || '0');
+      if (tries < 2 && orig) {
+        img.dataset.retried = String(tries + 1);
+        _errJitter = (_errJitter + 1) % 12;
+        const delayMs = (tries === 0 ? 480 : 1250) + _errJitter * 95;
+        setTimeout(() => {
+          img.src = orig + (orig.includes('?') ? `&r=${tries + 1}` : `?r=${tries + 1}`);
+        }, delayMs);
+        return;
+      }
+      img.onerror = null;
+      img.src = `${ART_MAP.c_002}?${ART_VER}`;
+    };
+  }
+
   /**
    * Renders 1-of-1 cel-shaded card illustration HTML without tint distortion.
    */
   function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);
     const alt = `${artKey} illustration`;
+    const errAttr = `data-art-src="${src}" onerror="window.__paArtErr && window.__paArtErr(this)"`;
 
     if (!fullArt) {
-      return `<img class="card-art-img" src="${src}" alt="${alt}" loading="lazy" decoding="async" draggable="false" />`;
+      return `<img class="card-art-img" src="${src}" alt="${alt}" loading="eager" draggable="false" ${errAttr} />`;
     }
 
     const isCrown = rarityTier === 6;
     const u = uid || nextUid('fa');
     return `
-      <img class="card-art-img card-art-full-img" src="${src}" alt="${alt}" loading="lazy" decoding="async" draggable="false" />
+      <img class="card-art-img card-art-full-img" src="${src}" alt="${alt}" loading="eager" draggable="false" ${errAttr} />
       <div class="card-full-art-veil ${isCrown ? 'is-crown-veil' : ''}"></div>
       ${isCrown ? `
         <svg class="crown-filigree-svg" viewBox="0 0 240 336" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -140,10 +192,10 @@
   function renderPackArtSVG(pack, uid = null) {
     const u = uid || nextUid('pk');
     const featured = (global.CardData && global.CardData.CARD_BY_ID[pack.featuredCardId]) || null;
-    const artKey = featured ? featured.artKey : 'demigod';
+    const artKey = featured ? featured.artKey : 'c_025';
     const imgSrc = artUrlFor(artKey, Boolean(FULL_ART_MAP[artKey]));
     const pal = pack.palette;
-    return `<svg class="pack-cover-svg" viewBox="0 0 240 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    return `<svg class="pack-cover-svg" viewBox="0 0 240 340" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
       <defs>
         <clipPath id="${u}_win"><circle cx="120" cy="174" r="78"/></clipPath>
         ${halftonePattern(`${u}_ht`, pal.accent, 0.14, 7, 1.0)}
@@ -159,7 +211,7 @@
       <rect x="6" y="0" width="2" height="340" fill="${pal.accent}" opacity="0.28"/>
       <rect x="232" y="0" width="2" height="340" fill="${pal.accent}" opacity="0.28"/>
       <rect x="14" y="48" width="212" height="264" rx="6" fill="none" stroke="${pal.accent}" stroke-width="2"/>
-      <image href="${imgSrc}" x="36" y="88" width="168" height="176" preserveAspectRatio="xMidYMin slice" clip-path="url(#${u}_win)" />
+      <image href="${imgSrc}" xlink:href="${imgSrc}" x="36" y="88" width="168" height="176" preserveAspectRatio="xMidYMid slice" clip-path="url(#${u}_win)" />
       <circle cx="120" cy="174" r="78" fill="none" stroke="${pal.accent}" stroke-width="3.6"/>
       <circle cx="120" cy="174" r="84" fill="none" stroke="${pal.trim}" stroke-width="1" stroke-dasharray="4 3"/>
       <text x="120" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="2.4" fill="${pal.accent}">POCKET ARENA • 5 CARDS</text>
@@ -203,28 +255,10 @@
     </svg>`;
   }
 
-  // Gently warm starter deck, pack covers, and Stage 1 artworks during idle time
+  // Warm the 3 booster pack cover illustrations on load
   if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
     window.addEventListener('load', () => {
-      const priorityIds = [
-        'c_024', 'c_020', 'c_025',
-        'c_001', 'c_002', 'c_003', 'c_004', 'c_005', 'c_006',
-        'c_027', 'c_028', 'c_029', 'c_032', 'c_033', 'c_036', 'c_040', 'c_044', 'c_046',
-        'i_001', 'i_002', 'i_003', 'i_004',
-      ];
-      const urls = priorityIds.map(id => `${ART_MAP[id]}?${ART_VER}`);
-      let idx = 0;
-      const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
-      const pump = () => {
-        const end = Math.min(urls.length, idx + 4);
-        for (; idx < end; idx++) {
-          const img = new Image();
-          img.decoding = 'async';
-          img.src = urls[idx];
-        }
-        if (idx < urls.length) schedule(pump);
-      };
-      schedule(pump);
+      preloadArtKeys(['c_024', 'c_020', 'c_025']);
     });
   }
 
@@ -233,6 +267,7 @@
     ART_MAP,
     FULL_ART_MAP,
     artUrlFor,
+    preloadArtKeys,
     renderCardArtwork,
     renderCardBackSVG,
     renderAffinityIconSVG,

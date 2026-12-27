@@ -1,36 +1,66 @@
 /* =================================================================
-   Pocket Arena — Swipe-First Booster Pack Opener
-   1-gesture rip: swipe left/right to switch packs, swipe across
-   the gold seal right on the pack to tear open, swipe through cards.
+   Pocket Arena — Tactile 2-Step Booster Pack Opener (v35)
+   1. Booster Set Shelf ('carousel'): Swipe/browse 3 sets & Featured
+      Drops. Tapping a set NEVER spends Dust/Packs — it enters the
+      3D Pack Selection Ring!
+   2. 7-Pack 3D Carousel Ring ('wheel'): Spin through 7 physical foil
+      packs, tap the active pack to flip 180° in 3D and inspect its
+      Custom Pack Back Art (1 lucky pack in the ring even starts
+      turned backwards!), and deliberately SLIDE across the top seal
+      (>= 72% cut) to shear off the foil cap as the 5-card stack
+      rises out in a rarity-tinted light burst!
+   3. Card Reveal ('reveal') & Pull Summary ('summary').
    ================================================================= */
 (function (global) {
   'use strict';
 
   const CD = global.CardData;
+  const CE = global.CombatEngine;
   const Art = global.ArtStudio;
   const CR = global.CardRenderer;
   const SFX = global.AudioFX;
+
+  const WHEEL_COUNT = 7;
 
   class GachaController {
     constructor(app) {
       this.app = app;
       this.packIdx = 0;
-      this.stage = 'carousel'; // 'carousel' | 'reveal' | 'summary'
+      this.stage = 'carousel'; // 'carousel' | 'wheel' | 'reveal' | 'summary'
       this.currentPull = null;
       this.revealIndex = 0;
       this.isTearing = false;
       this._packCycleDir = 0;
       this._revealEntering = false;
+      this._wheelEntering = false;
+      this.wheelIdx = 0;
+      this.wheelFlipped = {};
+      this.reversedSlot = 1;
     }
 
     get selectedPack() {
       return CD.PACK_TYPES[this.packIdx] || CD.PACK_TYPES[0];
     }
 
+    _enterPackWheel() {
+      if (this.isTearing) return;
+      SFX.playClick();
+      this.wheelIdx = 0;
+      // Roll 1 visible flanking pack (+1 or -1 in the 7-pack ring) via dice so players immediately spot custom back art in the ring!
+      const luckyOffsets = [1, 6, 2, 5];
+      const pick = luckyOffsets[(CE.rollDie(luckyOffsets.length) - 1) % luckyOffsets.length];
+      this.reversedSlot = pick;
+      this.wheelFlipped = { [pick]: true };
+      this._wheelEntering = true;
+      this.stage = 'wheel';
+      this.render(this.container);
+    }
+
     render(container) {
       this.container = container;
       container.innerHTML = '';
       if (this.stage === 'carousel') this._renderCarousel(container);
+      else if (this.stage === 'wheel') this._renderPackWheelStage(container);
       else if (this.stage === 'reveal') this._renderRevealStage(container);
       else this._renderSummaryStage(container);
     }
@@ -43,6 +73,7 @@
       this.render(this.container);
     }
 
+    // ---------- STAGE 1: Booster Set Shelf (Zero Accidental Opens!) ----------
     _renderCarousel(container) {
       const s = this.app.state;
       const n = CD.PACK_TYPES.length;
@@ -52,11 +83,11 @@
       const canOpenFree = s.packs >= 1;
       const canBuyDust = s.stardust >= 100;
       const canOpenAny = canOpenFree || canBuyDust;
-      const sealLabel = canOpenFree
-        ? `TAP OR SWIPE → OPEN (${s.packs})`
+      const bannerLabel = canOpenFree
+        ? `SELECT SET · ${s.packs} FREE PACK${s.packs > 1 ? 'S' : ''}`
         : canBuyDust
-          ? 'TAP OR SWIPE → 100 DUST'
-          : 'NEED 100 DUST OR GIFT';
+          ? 'SELECT SET · 100 DUST'
+          : 'VIEW PACKS · NEED 100 DUST';
 
       const showcaseCards = (cur.showcaseIds || [])
         .map(id => CD.CARD_BY_ID[id])
@@ -84,23 +115,22 @@
       el.className = 'swipe-pack-view';
       el.innerHTML = `
         <div class="pack-stage-row" id="packSwipeArea">
-          <button class="pack-peek is-prev" type="button" aria-label="Previous pack: ${prev.name}">
+          <button class="pack-peek is-prev" type="button" aria-label="Previous set: ${prev.name}">
             ${Art.renderPackArtSVG(prev)}
           </button>
 
           <div class="hero-pack-rig" id="heroPackRig">
             <div class="pack-light-burst"></div>
-            <div class="hero-pack-foil ${!canOpenAny ? 'is-locked-pack' : ''}" id="heroPackFoil" role="button" tabindex="${canOpenAny ? '0' : '-1'}" aria-disabled="${!canOpenAny}" aria-label="${canOpenFree ? `Open ${cur.name} (${s.packs} free remaining)` : canBuyDust ? `Open ${cur.name} for 100 Dust` : `${cur.name} — need 100 Dust or +1 Gift`}">
-              <div class="hero-tear-strip" id="heroTearStrip" title="${canOpenFree ? 'Tap or swipe right across seal to tear open' : canBuyDust ? 'Tap or swipe right to open (100 Dust)' : 'Claim +1 Gift or earn 100 Dust'}">
-                <span class="tear-strip-fill" id="tearStripFill"></span>
-                <span class="tear-strip-label">${sealLabel}</span>
-                <span class="tear-notch">✂</span>
+            <div class="hero-pack-foil is-set-selector ${!canOpenAny ? 'is-locked-pack' : ''}" id="heroPackFoil" role="button" tabindex="0" aria-label="Choose ${cur.name} booster pack">
+              <div class="hero-set-ribbon">
+                <span class="set-ribbon-text">${bannerLabel}</span>
+                <span class="set-ribbon-arrow">→</span>
               </div>
               <div class="hero-pack-art">${Art.renderPackArtSVG(cur)}</div>
             </div>
           </div>
 
-          <button class="pack-peek is-next" type="button" aria-label="Next pack: ${next.name}">
+          <button class="pack-peek is-next" type="button" aria-label="Next set: ${next.name}">
             ${Art.renderPackArtSVG(next)}
           </button>
         </div>
@@ -112,7 +142,7 @@
               ${CD.PACK_TYPES.map((_, idx) => `<span class="p-dot ${idx === this.packIdx ? 'is-active' : ''}"></span>`).join('')}
             </div>
           </div>
-          <p>${cur.description}</p>
+          <p>${cur.description} · <strong>Tap pack to pick from 7-pack carousel</strong></p>
         </div>
 
         <div class="pack-spotlight-box">
@@ -157,86 +187,392 @@
       this.app.bindSwipe(swipeArea, {
         onLeft: () => { packSwiped = true; this._cyclePack(1); },
         onRight: () => { packSwiped = true; this._cyclePack(-1); },
-        ignoreSelector: '#heroTearStrip',
       });
 
-      const rig = el.querySelector('#heroPackRig');
       const foil = el.querySelector('#heroPackFoil');
-      const strip = el.querySelector('#heroTearStrip');
-      const fill = el.querySelector('#tearStripFill');
+      if (foil) {
+        foil.addEventListener('click', () => {
+          if (packSwiped) { packSwiped = false; return; }
+          this._enterPackWheel();
+        });
+        foil.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this._enterPackWheel();
+          }
+        });
+      }
+    }
 
-      const ripAndOpen = (paymentMode) => {
+    // ---------- STAGE 2: 7-Pack 3D Carousel Ring + Custom Pack Back Flip + Deliberate Slide-to-Rip ----------
+    _renderPackWheelStage(container) {
+      const s = this.app.state;
+      const cur = this.selectedPack;
+      const canOpenFree = s.packs >= 1;
+      const canBuyDust = s.stardust >= 100;
+      const canOpenAny = canOpenFree || canBuyDust;
+      const costBadgeText = canOpenFree
+        ? `${s.packs} Free Pack${s.packs > 1 ? 's' : ''} Available`
+        : canBuyDust
+          ? '100 Dust to Rip'
+          : 'Need 100 Dust or +1 Gift';
+      const tearPrompt = canOpenFree
+        ? `SLIDE SEAL → TO RIP (${s.packs} FREE)`
+        : canBuyDust
+          ? 'SLIDE SEAL → TO RIP (100 DUST)'
+          : 'CLAIM +1 GIFT OR EARN 100 DUST';
+
+      const packSlotsHtml = Array.from({ length: WHEEL_COUNT }, (_, idx) => {
+        const isBack = Boolean(this.wheelFlipped[idx]);
+        const isLuckyReversed = idx === this.reversedSlot;
+        return `
+          <div class="wheel-pack-slot ${idx === this.wheelIdx ? 'is-center-pack' : ''} ${isBack ? 'is-back-shown' : ''}" data-wheel-idx="${idx}">
+            <div class="wp-ambient-glow"></div>
+            <div class="wp-emerging-cards" data-role="emerging-cards" aria-hidden="true">
+              <div class="wpec-card c3"></div>
+              <div class="wpec-card c2"></div>
+              <div class="wpec-card c1">${Art.renderCardBackSVG()}</div>
+            </div>
+            <div class="wp-core-flare" data-role="core-flare"></div>
+
+            <div class="wp-card-3d" data-role="pack-3d">
+              <div class="wp-face wp-face-front">
+                <div class="wp-top-cap" data-role="top-cap-front">${Art.renderPackArtSVG(cur)}</div>
+                <div class="wp-pouch-body" data-role="pouch-front">${Art.renderPackArtSVG(cur)}</div>
+                <div class="wp-holo-sheen"></div>
+              </div>
+              <div class="wp-face wp-face-back">
+                <div class="wp-top-cap" data-role="top-cap-back">${Art.renderPackBackSVG(cur, idx + 1)}</div>
+                <div class="wp-pouch-body" data-role="pouch-back">${Art.renderPackBackSVG(cur, idx + 1)}</div>
+                <div class="wp-holo-sheen"></div>
+              </div>
+            </div>
+
+            <div class="wp-serial-tag">
+              <span>#${String(idx + 1).padStart(2, '0')}</span>
+              ${isLuckyReversed ? '<em>✦ Reversed</em>' : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const el = document.createElement('section');
+      el.className = `pack-wheel-stage ${this._wheelEntering ? 'anim-wheel-enter' : ''}`;
+      this._wheelEntering = false;
+      el.innerHTML = `
+        <div class="wheel-top-bar">
+          <button class="btn btn-ghost btn-sm" id="wheelBackBtn" type="button">← Sets</button>
+          <div class="wheel-heading">
+            <strong id="wheelPackTitle">${cur.name} · Pack #0${this.wheelIdx + 1}</strong>
+            <span id="wheelSideNote">${this.wheelFlipped[this.wheelIdx] ? 'Inspecting Custom Back Art · Tap pack to flip' : 'Swipe ring to pick a pack · Tap pack to see back art'}</span>
+          </div>
+          <span class="wheel-cost-pill ${canOpenFree ? 'is-free' : canBuyDust ? 'is-dust' : 'is-short'}">${costBadgeText}</span>
+        </div>
+
+        <div class="pack-wheel-viewport" id="packWheelViewport">
+          <div class="pack-wheel-ring" id="packWheelRing">
+            ${packSlotsHtml}
+          </div>
+
+          <!-- Overlay Slide-to-Rip Laser Guide anchored strictly to the active center pack's top seam -->
+          <div class="wheel-tear-overlay ${!canOpenAny ? 'is-disabled' : ''}" id="wheelTearTrack" title="${canOpenAny ? 'Press and slide across the seal to rip open this pack' : 'Need a free pack or 100 Dust'}">
+            <div class="wt-track-bg">
+              <div class="wt-cut-fill" id="wheelTearFill"></div>
+              <span class="wt-dashed-line"></span>
+              <span class="wt-label" id="wheelTearLabel">${tearPrompt}</span>
+            </div>
+            <div class="wt-handle" id="wheelTearHandle" aria-hidden="true">✂</div>
+            <div class="wt-sparks-host" id="wheelSparksHost"></div>
+          </div>
+        </div>
+
+        <div class="wheel-bottom-bar">
+          <div class="wheel-ring-pips" id="wheelRingPips">
+            ${Array.from({ length: WHEEL_COUNT }, (_, idx) => `<span class="wr-pip ${idx === this.wheelIdx ? 'is-active' : ''} ${idx === this.reversedSlot ? 'is-reversed-pip' : ''}"></span>`).join('')}
+          </div>
+          <div class="wheel-gesture-legend">
+            <span><strong>↔ Drag Ring</strong> Choose Pack #01–#07</span>
+            <span class="wgl-sep">·</span>
+            <span><strong>↻ Tap Pack</strong> Flip Front / Back Art</span>
+            <span class="wgl-sep">·</span>
+            <span><strong>✂ Slide Seal →</strong> Rip Open</span>
+          </div>
+        </div>
+      `;
+
+      container.appendChild(el);
+
+      el.querySelector('#wheelBackBtn').addEventListener('click', () => {
         if (this.isTearing) return;
-        if (!this._commitPackPull(paymentMode)) return;
+        SFX.playClick();
+        this.stage = 'carousel';
+        this.render(this.container);
+      });
+
+      const slotEls = Array.from(el.querySelectorAll('.wheel-pack-slot'));
+      const pipEls = Array.from(el.querySelectorAll('.wr-pip'));
+      const titleEl = el.querySelector('#wheelPackTitle');
+      const noteEl = el.querySelector('#wheelSideNote');
+      const tearTrack = el.querySelector('#wheelTearTrack');
+      const tearFill = el.querySelector('#wheelTearFill');
+      const tearHandle = el.querySelector('#wheelTearHandle');
+      const tearLabel = el.querySelector('#wheelTearLabel');
+      const sparksHost = el.querySelector('#wheelSparksHost');
+
+      // Continuous 3D cylindrical ring positioning
+      let floatIdx = this.wheelIdx;
+      const isMobile = () => window.innerWidth <= 640;
+
+      const updateHudText = () => {
+        if (titleEl) {
+          const revTag = this.wheelIdx === this.reversedSlot ? ' ✦' : '';
+          titleEl.textContent = `${cur.name} · Pack #0${this.wheelIdx + 1}${revTag}`;
+        }
+        if (noteEl) {
+          noteEl.textContent = this.wheelFlipped[this.wheelIdx]
+            ? 'Showing Custom Back Art · Tap pack to flip front'
+            : 'Swipe ring to pick a pack · Tap pack to view back art';
+        }
+        pipEls.forEach((p, idx) => p.classList.toggle('is-active', idx === this.wheelIdx));
+      };
+
+      const layoutWheel = (virtualCenter, animate = false) => {
+        const mob = isMobile();
+        const radiusX = mob ? 142 : 250;
+        const depthZ = mob ? 135 : 195;
+
+        slotEls.forEach((slotEl, idx) => {
+          let diff = idx - virtualCenter;
+          while (diff > WHEEL_COUNT / 2) diff -= WHEEL_COUNT;
+          while (diff < -WHEEL_COUNT / 2) diff += WHEEL_COUNT;
+
+          const angleRad = (diff / WHEEL_COUNT) * Math.PI * 1.55;
+          const x = Math.sin(angleRad) * radiusX;
+          const z = (Math.cos(angleRad) - 1) * depthZ;
+          const rotY = -diff * (mob ? 24 : 28);
+          const absD = Math.abs(diff);
+          const sc = Math.max(0.62, 1 - absD * (mob ? 0.14 : 0.12));
+          const bright = Math.max(0.54, 1 - absD * 0.16);
+          const zIdx = Math.round(50 - absD * 12);
+
+          slotEl.style.transition = animate
+            ? 'transform 0.36s cubic-bezier(.22,1,.36,1), opacity 0.28s ease'
+            : 'none';
+          slotEl.style.transform = `translate3d(${x.toFixed(1)}px, ${(absD * 6).toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${rotY.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          slotEl.style.opacity = '1';
+          slotEl.style.setProperty('--pack-bright', bright.toFixed(2));
+          slotEl.style.zIndex = String(zIdx);
+          slotEl.classList.toggle('is-center-pack', Math.round((virtualCenter % WHEEL_COUNT + WHEEL_COUNT) % WHEEL_COUNT) === idx && absD < 0.35);
+        });
+      };
+
+      layoutWheel(floatIdx, false);
+
+      const snapToIdx = (targetIdx) => {
+        const n = WHEEL_COUNT;
+        this.wheelIdx = ((targetIdx % n) + n) % n;
+        floatIdx = this.wheelIdx;
+        layoutWheel(floatIdx, true);
+        updateHudText();
+      };
+
+      // Flip the active center pack 180° in 3D between Front Cover Art and Custom Pack Back Art
+      const toggleCenterPackFlip = () => {
+        if (this.isTearing) return;
+        SFX.playCardFlip();
+        const idx = this.wheelIdx;
+        const nextBack = !this.wheelFlipped[idx];
+        this.wheelFlipped[idx] = nextBack;
+        const activeSlot = slotEls[idx];
+        if (activeSlot) {
+          activeSlot.classList.toggle('is-back-shown', nextBack);
+          activeSlot.classList.remove('anim-pack-flip-pop');
+          void activeSlot.offsetWidth;
+          activeSlot.classList.add('anim-pack-flip-pop');
+        }
+        updateHudText();
+      };
+
+      // Wheel 3D spin drag + tap flanking pack to select + tap center pack to flip Front/Back
+      const viewport = el.querySelector('#packWheelViewport');
+      let wheelDrag = false;
+      let wStartX = 0;
+      let wStartY = 0;
+      let wMaxMove = 0;
+      let wBaseFloat = 0;
+      let downTarget = null;
+
+      viewport.addEventListener('pointerdown', (e) => {
+        if (this.isTearing) return;
+        if (e.target.closest('#wheelTearTrack')) return;
+        wheelDrag = true;
+        wStartX = e.clientX;
+        wStartY = e.clientY;
+        wMaxMove = 0;
+        wBaseFloat = this.wheelIdx;
+        downTarget = e.target;
+        viewport.setPointerCapture?.(e.pointerId);
+      });
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (!wheelDrag || this.isTearing) return;
+        const dx = e.clientX - wStartX;
+        const dy = e.clientY - wStartY;
+        wMaxMove = Math.max(wMaxMove, Math.hypot(dx, dy));
+        if (wMaxMove > 8) {
+          const stepPx = isMobile() ? 105 : 145;
+          floatIdx = wBaseFloat - dx / stepPx;
+          layoutWheel(floatIdx, false);
+        }
+      });
+
+      const endWheelPointer = (isCancel = false) => {
+        if (!wheelDrag) return;
+        wheelDrag = false;
+        if (!isCancel && wMaxMove < 12) {
+          const tappedSlot = downTarget && downTarget.closest && downTarget.closest('.wheel-pack-slot');
+          if (tappedSlot) {
+            const tappedIdx = Number(tappedSlot.dataset.wheelIdx);
+            if (tappedIdx === this.wheelIdx) {
+              toggleCenterPackFlip();
+              return;
+            }
+            SFX.playClick();
+            snapToIdx(tappedIdx);
+            return;
+          }
+        }
+        const nearest = Math.round(floatIdx);
+        const normNearest = ((nearest % WHEEL_COUNT) + WHEEL_COUNT) % WHEEL_COUNT;
+        if (normNearest !== this.wheelIdx) SFX.playClick();
+        snapToIdx(normNearest);
+      };
+      viewport.addEventListener('pointerup', () => endWheelPointer(false));
+      viewport.addEventListener('pointercancel', () => endWheelPointer(true));
+
+      // Deliberate Slide-to-Rip Tear Track (requires >= 72% drag — NEVER opens on accidental tap!)
+      const spawnRipSparks = (accentColor) => {
+        if (!sparksHost) return;
+        sparksHost.innerHTML = '';
+        for (let i = 0; i < 20; i++) {
+          const sp = document.createElement('span');
+          sp.className = 'wt-foil-spark';
+          const ang = (-155 + (i / 19) * 130) * (Math.PI / 180);
+          const dist = 42 + (i % 5) * 24;
+          sp.style.setProperty('--sx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+          sp.style.setProperty('--sy', `${(Math.sin(ang) * dist - 18).toFixed(1)}px`);
+          sp.style.setProperty('--sr', `${((i % 2 ? 1 : -1) * (90 + i * 19))}deg`);
+          sp.style.background = i % 3 === 0 ? '#FFF9E2' : i % 2 === 0 ? accentColor : '#F5CE62';
+          sp.style.left = `${10 + (i / 20) * 80}%`;
+          sparksHost.appendChild(sp);
+        }
+      };
+
+      const executeDramaticRip = () => {
+        if (this.isTearing) return;
+        const mode = canOpenFree ? 'free' : 'dust';
+        if (!this._commitPackPull(mode)) return;
         this.isTearing = true;
-        if (fill) fill.style.width = '100%';
-        rig.classList.add('is-ripped');
+
+        const activeSlot = slotEls[this.wheelIdx];
+        const maxTier = this.currentPull ? this.currentPull.maxRarity : 2;
+        const flareColor = maxTier >= 5
+          ? '#F7D154'
+          : maxTier === 4
+            ? '#C48AF7'
+            : maxTier === 3
+              ? '#63AEF7'
+              : '#E8CFA0';
+
+        if (tearFill) tearFill.style.width = '100%';
+        if (tearHandle) tearHandle.style.left = 'calc(100% - 28px)';
+        tearTrack.classList.add('is-ripped-open');
+        spawnRipSparks(flareColor);
+
+        if (activeSlot) {
+          activeSlot.style.setProperty('--rip-flare', flareColor);
+          activeSlot.classList.add('is-ripping-pack');
+        }
+        el.classList.add('is-pack-opening-active');
+
         SFX.playTear();
+        if (maxTier >= 4) {
+          setTimeout(() => SFX.playRarityChime(maxTier), 240);
+        }
+
         this._revealEntering = true;
         setTimeout(() => {
           this.isTearing = false;
           this.stage = 'reveal';
           this.render(this.container);
-        }, 480);
+        }, 760);
       };
 
-      // Swipe OR tap directly across the gold seal (or tap the hero pack) to rip open in 1 gesture
-      let dragging = false;
-      let startX = 0;
-      let startY = 0;
-      let maxDelta = 0;
-      let progress = 0;
-      strip.addEventListener('pointerdown', (e) => {
-        if (!canOpenAny) return;
+      let tearingDrag = false;
+      let tStartX = 0;
+      let tProgress = 0;
+
+      const setTearVisual = (p) => {
+        const clamped = Math.max(0, Math.min(1, p));
+        if (tearFill) tearFill.style.width = `${(clamped * 100).toFixed(1)}%`;
+        if (tearHandle) tearHandle.style.left = `calc(${(clamped * 100).toFixed(1)}% - ${Math.round(clamped * 28)}px)`;
+        const activeSlot = slotEls[this.wheelIdx];
+        if (activeSlot) {
+          activeSlot.querySelectorAll('.wp-top-cap').forEach(cap => {
+            cap.style.transform = clamped > 0.02
+              ? `translateY(${(-clamped * 7).toFixed(1)}px) rotate(${(clamped * 10).toFixed(1)}deg)`
+              : '';
+          });
+        }
+      };
+
+      tearTrack.addEventListener('pointerdown', (e) => {
+        if (!canOpenAny || this.isTearing) return;
         e.stopPropagation();
-        dragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        maxDelta = 0;
-        progress = 0;
-        strip.setPointerCapture?.(e.pointerId);
+        tearingDrag = true;
+        tStartX = e.clientX;
+        tProgress = 0;
+        tearTrack.classList.add('is-slicing');
+        tearTrack.setPointerCapture?.(e.pointerId);
       });
-      strip.addEventListener('pointermove', (e) => {
-        if (!dragging || this.isTearing) return;
-        maxDelta = Math.max(maxDelta, Math.hypot(e.clientX - startX, e.clientY - startY));
-        const rect = strip.getBoundingClientRect();
-        progress = Math.max(0, Math.min(1, (e.clientX - startX) / Math.max(110, rect.width * 0.7)));
-        fill.style.width = `${Math.round(progress * 100)}%`;
-        if (progress >= 0.8) {
-          dragging = false;
-          ripAndOpen(canOpenFree ? 'free' : 'dust');
+
+      tearTrack.addEventListener('pointermove', (e) => {
+        if (!tearingDrag || this.isTearing) return;
+        const rect = tearTrack.getBoundingClientRect();
+        const span = Math.max(120, rect.width - 36);
+        tProgress = Math.max(0, Math.min(1, (e.clientX - tStartX) / span));
+        setTearVisual(tProgress);
+        if (tProgress >= 0.72) {
+          tearingDrag = false;
+          tearTrack.classList.remove('is-slicing');
+          executeDramaticRip();
         }
       });
-      const finishStripPointer = (isCancel = false) => {
-        if (!dragging) return;
-        dragging = false;
-        if (!isCancel && !this.isTearing && maxDelta < 12 && canOpenAny) {
-          ripAndOpen(canOpenFree ? 'free' : 'dust');
-          return;
-        }
-        if (!this.isTearing && progress < 0.8) {
-          progress = 0;
-          fill.style.width = '0%';
+
+      const cancelOrSpringBackTear = () => {
+        if (!tearingDrag) return;
+        tearingDrag = false;
+        tearTrack.classList.remove('is-slicing');
+        if (this.isTearing) return;
+        const wasTap = tProgress < 0.12;
+        tProgress = 0;
+        setTearVisual(0);
+        if (wasTap && canOpenAny) {
+          // Gentle visual guide showing how to slide — zero accidental pack spend!
+          SFX.playClick();
+          tearTrack.classList.remove('anim-slide-nudge');
+          void tearTrack.offsetWidth;
+          tearTrack.classList.add('anim-slide-nudge');
+          if (tearLabel) {
+            const prevTxt = tearLabel.textContent;
+            tearLabel.textContent = 'SLIDE ALL THE WAY → TO OPEN';
+            setTimeout(() => { if (tearLabel) tearLabel.textContent = prevTxt; }, 1400);
+          }
         }
       };
-      strip.addEventListener('pointerup', () => finishStripPointer(false));
-      strip.addEventListener('pointercancel', () => finishStripPointer(true));
 
-      if (foil) {
-        foil.addEventListener('click', (e) => {
-          if (!canOpenAny || this.isTearing) return;
-          if (e.target.closest('#heroTearStrip')) return;
-          if (packSwiped) { packSwiped = false; return; }
-          ripAndOpen(canOpenFree ? 'free' : 'dust');
-        });
-        foil.addEventListener('keydown', (e) => {
-          if (!canOpenAny || this.isTearing) return;
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            ripAndOpen(canOpenFree ? 'free' : 'dust');
-          }
-        });
-      }
+      tearTrack.addEventListener('pointerup', cancelOrSpringBackTear);
+      tearTrack.addEventListener('pointercancel', cancelOrSpringBackTear);
     }
 
     _commitPackPull(paymentMode) {
@@ -271,6 +607,7 @@
 
       this.currentPull = {
         packId: this.selectedPack.id,
+        packSerial: this.wheelIdx + 1,
         items,
         isGodPack: result.isGodPack,
         godRoll: result.godRoll,
@@ -287,7 +624,6 @@
       const isItem = card.cardType === 'item';
       const rar = CD.RARITIES[card.rarityTier] || CD.RARITIES[1];
       const aff = CD.AFFINITIES[card.affinity] || CD.AFFINITIES.martial;
-      const CE = global.CombatEngine;
       const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
       const cost = CE.getBaseCost(card);
       const cp = CD.computeCardPower(card, 0);
@@ -365,6 +701,7 @@
       `;
     }
 
+    // ---------- STAGE 3: Polished 3D Lift-Flip Card Reveal ----------
     _renderRevealStage(container) {
       const pull = this.currentPull;
       const item = pull.items[this.revealIndex];
@@ -375,8 +712,8 @@
       el.innerHTML = `
         ${pull.isGodPack ? `<div class="god-pack-banner">✦ GOD PACK (d100=${pull.godRoll}) ✦</div>` : ''}
         <div class="reveal-top-meta">
-          <span class="rev-count">${this.revealIndex + 1} / ${pull.items.length}</span>
-          <span class="swipe-hint">${item.revealed ? 'Tap for next →' : 'Tap to flip'}</span>
+          <span class="rev-count">Card ${this.revealIndex + 1} / ${pull.items.length}</span>
+          <span class="swipe-hint">${item.revealed ? (remaining > 1 ? 'Tap or swipe for next →' : 'Tap for Summary →') : 'Tap or swipe to flip open'}</span>
           <button class="btn btn-ghost btn-sm" id="skipAllBtn" type="button">Reveal All</button>
         </div>
 
@@ -399,9 +736,9 @@
       for (let u = underCount; u >= 1; u--) {
         const back = document.createElement('div');
         back.className = 'reveal-stack-under';
-        back.style.transform = `translate3d(${u * 5}px, ${u * 4}px, 0) rotate(${u * 1.6}deg)`;
+        back.style.transform = `translate3d(${u * 5}px, ${u * 4}px, 0) rotate(${u * 1.5}deg)`;
         back.style.zIndex = String(10 - u);
-        back.innerHTML = `<div class="flying-card-back-inner">印</div>`;
+        back.innerHTML = Art.renderCardBackSVG();
         deck.appendChild(back);
       }
 
@@ -424,16 +761,17 @@
       }
 
       let advancing = false;
+      let flipping = false;
       const advance = async (swipeDir = -1) => {
-        if (advancing) return;
+        if (advancing || flipping) return;
         advancing = true;
         const anim = cardEl.animate([
-          { transform: cardEl.style.transform || 'translate3d(0,0,0) rotate(0deg)', opacity: 1 },
-          { transform: `translate3d(${swipeDir * 125}%, -20px, 0) rotate(${swipeDir * 18}deg)`, opacity: 0 },
-        ], { duration: 200, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+          { transform: cardEl.style.transform || 'translate3d(0,0,0) rotate(0deg) scale(1)', opacity: 1 },
+          { transform: `translate3d(${swipeDir * 128}%, -24px, 0) rotate(${swipeDir * 16}deg) scale(0.94)`, opacity: 0 },
+        ], { duration: 220, easing: 'cubic-bezier(.32,0,.18,1)', fill: 'forwards' });
         await Promise.race([
           anim.finished.catch(() => {}),
-          new Promise(r => setTimeout(r, 290)),
+          new Promise(r => setTimeout(r, 280)),
         ]);
         this._revealEntering = true;
         if (this.revealIndex < pull.items.length - 1) {
@@ -445,24 +783,56 @@
         }
       };
 
+      const spawnRevealSparkles = (tier) => {
+        const rar = CD.RARITIES[tier] || CD.RARITIES[1];
+        const count = tier >= 5 ? 18 : tier === 4 ? 12 : tier === 3 ? 8 : 0;
+        if (tier >= 2) {
+          const burst = document.createElement('div');
+          burst.className = `reveal-flip-burst tier-${tier}`;
+          burst.style.setProperty('--burst-color', rar.accent || '#D9AE42');
+          deck.appendChild(burst);
+          setTimeout(() => burst.remove(), 650);
+        }
+        for (let i = 0; i < count; i++) {
+          const mote = document.createElement('span');
+          mote.className = 'reveal-star-mote';
+          const ang = (i / count) * Math.PI * 2;
+          const rad = 115 + (i % 3) * 38;
+          mote.style.setProperty('--mx-end', `${(Math.cos(ang) * rad).toFixed(1)}px`);
+          mote.style.setProperty('--my-end', `${(Math.sin(ang) * rad).toFixed(1)}px`);
+          mote.style.color = i % 2 === 0 ? '#FFF7D6' : (rar.accent || '#F5CE62');
+          mote.textContent = i % 3 === 0 ? '✦' : '★';
+          deck.appendChild(mote);
+          setTimeout(() => mote.remove(), 720);
+        }
+      };
+
       const flipOrNext = () => {
-        if (advancing) return;
+        if (advancing || flipping) return;
         if (!item.revealed) {
+          flipping = true;
           item.revealed = true;
+          cardEl.classList.remove('anim-stack-rise');
+          cardEl.classList.add('anim-reveal-lift-flip');
           cardEl.classList.remove('is-face-down');
           cardEl.classList.add('is-revealed');
-          if (infoPanel) infoPanel.classList.add('is-visible');
           SFX.playCardFlip();
-          SFX.playRarityChime(item.card.rarityTier);
-          if (item.card.rarityTier >= 3) {
-            const burst = document.createElement('div');
-            burst.className = 'reveal-flip-burst';
-            burst.style.setProperty('--burst-color', CD.RARITIES[item.card.rarityTier].accent || '#D9AE42');
-            deck.appendChild(burst);
-            setTimeout(() => burst.remove(), 560);
-          }
+
+          setTimeout(() => {
+            SFX.playRarityChime(item.card.rarityTier);
+            spawnRevealSparkles(item.card.rarityTier);
+            if (infoPanel) infoPanel.classList.add('is-visible');
+            const dot = el.querySelectorAll('.rev-dot')[this.revealIndex];
+            if (dot) dot.style.background = CD.RARITIES[item.card.rarityTier].color;
+          }, 220);
+
+          setTimeout(() => {
+            flipping = false;
+            cardEl.classList.remove('anim-reveal-lift-flip');
+          }, 490);
+
           const hint = el.querySelector('.swipe-hint');
-          if (hint) hint.textContent = remaining > 1 ? 'Tap for next →' : 'Summary →';
+          if (hint) hint.textContent = remaining > 1 ? 'Tap or swipe for next →' : 'Tap for Summary →';
         } else {
           advance(-1);
         }
@@ -471,19 +841,13 @@
       cardEl.addEventListener('click', flipOrNext);
       this.app.bindSwipe(area, {
         onLeft: () => {
-          if (advancing) return;
-          if (!item.revealed) {
-            flipOrNext();
-            return;
-          }
+          if (advancing || flipping) return;
+          if (!item.revealed) { flipOrNext(); return; }
           advance(-1);
         },
         onRight: () => {
-          if (advancing) return;
-          if (!item.revealed) {
-            flipOrNext();
-            return;
-          }
+          if (advancing || flipping) return;
+          if (!item.revealed) { flipOrNext(); return; }
           if (this.revealIndex > 0) {
             this._revealEntering = true;
             this.revealIndex--;
@@ -491,19 +855,16 @@
           }
         },
         onUp: () => {
-          if (advancing) return;
-          if (!item.revealed) {
-            flipOrNext();
-            return;
-          }
+          if (advancing || flipping) return;
+          if (!item.revealed) { flipOrNext(); return; }
           advance(1);
         },
         onDrag: (dx) => {
-          if (advancing || !item.revealed) return;
+          if (advancing || flipping || !item.revealed) return;
           cardEl.style.transform = `translate3d(${dx * 0.45}px, 0, 0) rotate(${dx * 0.04}deg)`;
         },
         onRelease: () => {
-          if (!advancing && item.revealed) cardEl.style.transform = '';
+          if (!advancing && !flipping && item.revealed) cardEl.style.transform = '';
         },
       });
 
@@ -519,6 +880,7 @@
       });
     }
 
+    // ---------- STAGE 4: Pull Summary (Safe Return to Wheel — Zero Accidental Spend!) ----------
     _renderSummaryStage(container) {
       const pull = this.currentPull;
       const s = this.app.state;
@@ -528,17 +890,16 @@
       el.innerHTML = `
         ${pull.isGodPack ? `<div class="god-pack-banner">✦ GOD PACK (d100=${pull.godRoll}) ✦</div>` : ''}
         <div class="summary-top">
-          <h2>Added to Binder</h2>
+          <h2>Added to Binder ${pull.packSerial ? `<span class="summary-pack-num">· Pack #0${pull.packSerial}</span>` : ''}</h2>
           <span class="reward-pill">+${pull.bonusDust} Dust · +15 pts</span>
         </div>
 
         <div class="summary-grid" id="summaryGrid"></div>
 
         <div class="summary-actions">
-          ${s.packs >= 1
-            ? `<button class="btn btn-primary btn-lg" id="openNextBtn" type="button">Open Another (${s.packs})</button>`
-            : `<button class="btn btn-gold btn-lg" id="openNextBtn" type="button" ${s.stardust < 100 ? 'disabled' : ''}>Open Another (100 Dust)</button>`
-          }
+          <button class="btn ${s.packs >= 1 ? 'btn-primary' : 'btn-gold'} btn-lg" id="openNextBtn" type="button">
+            ${s.packs >= 1 ? `Pick Next Pack (${s.packs} Free) →` : 'Pick Next Pack (100 Dust) →'}
+          </button>
         </div>
       `;
 
@@ -547,8 +908,8 @@
       const pulledList = pull.items.map(i => i.card);
       pull.items.forEach((it, idx) => {
         const slot = document.createElement('div');
-        slot.className = 'summary-card-slot';
-        slot.style.animationDelay = `${idx * 55}ms`;
+        slot.className = 'summary-card-slot anim-summary-deal';
+        slot.style.animationDelay = `${idx * 65}ms`;
         slot.appendChild(CR.createCardElement(it.card, {
           variant: 'grid',
           isNew: it.isNew,
@@ -556,17 +917,14 @@
         }));
         const cap = document.createElement('span');
         cap.className = 'summary-card-cap';
-        cap.textContent = it.isNew ? 'In Binder' : `+${it.dustEarned} Dust`;
+        cap.textContent = it.isNew ? '✦ New in Binder' : `+${it.dustEarned} Dust`;
         slot.appendChild(cap);
         grid.appendChild(slot);
       });
 
+      // Takes player to the 7-Pack Selection Wheel rather than immediately deducting Dust on 1 click!
       el.querySelector('#openNextBtn').addEventListener('click', () => {
-        const mode = s.packs >= 1 ? 'free' : 'dust';
-        if (!this._commitPackPull(mode)) return;
-        SFX.playTear();
-        this.stage = 'reveal';
-        this.render(this.container);
+        this._enterPackWheel();
       });
     }
   }

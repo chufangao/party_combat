@@ -16,14 +16,25 @@
   const SAVE_KEY = 'pocket_arena_save_v1';
   const PAGE_SIZE = 12;
 
+  function _sanitizeDeckIds(ids) {
+    const validIds = Array.isArray(ids) ? ids.filter(id => Boolean(CD.CARD_BY_ID[id])) : [];
+    const fighters = validIds.filter(id => CD.CARD_BY_ID[id].cardType !== 'item');
+    const items = validIds.filter(id => CD.CARD_BY_ID[id].cardType === 'item').slice(0, 4);
+    if (fighters.length < 6) return CD.STARTER_DECK_IDS.slice();
+    return [...fighters, ...items].slice(0, 10);
+  }
+
   function defaultState() {
     const col = {};
     CD.STARTER_CARD_IDS.forEach(id => { col[id] = 1; });
+    const starter = CD.STARTER_DECK_IDS.slice();
     return {
       collection: col,
       flair: {},
       equippedItems: {},
-      deck: CD.STARTER_DECK_IDS.slice(),
+      deck: starter.slice(),
+      savedDecks: [starter.slice(), starter.slice(), starter.slice()],
+      activeDeckSlot: 0,
       packs: 3,
       stardust: 200,
       packPoints: 45,
@@ -45,15 +56,23 @@
       this.activeTab = 'packs';
       this.gacha = new global.GachaController(this);
       this.battle = new global.BattleController(this);
+      // Binder state (Select & View Cards First!)
       this.binderScope = 'all';
       this.binderRarity = 'all';
       this.binderArchetype = 'all';
       this.binderPage = 0;
+      this.selectedBinderCardId = null;
+      // Dedicated Decks Builder state
+      this.deckScope = 'all';
+      this.deckArchetype = 'all';
+      this.deckPage = 0;
+      this.swapDeckSlotIdx = null;
       this.inspectList = [];
       this.inspectIdx = 0;
       this._justAddedDeckIdx = -1;
       this._cascadeDeck = false;
       this._binderTurnDir = 0;
+      this._deckTurnDir = 0;
       this._inspectDir = 0;
       this._inspectCelebrate = false;
     }
@@ -68,22 +87,21 @@
         st.equippedItems = st.equippedItems || {};
         st.clearedStages = Array.isArray(st.clearedStages) ? st.clearedStages : [];
         st.tutorialSeen = Boolean(st.tutorialSeen);
-        // Grant starter items to legacy saves so players can immediately equip & drag upgrades
         (CD.STARTER_ITEM_IDS || []).forEach(id => {
           if (!st.collection[id]) st.collection[id] = 1;
         });
-        // Sanitize deck: strip unknown IDs, enforce max 4 items & at least 6 valid fighters
-        const validIds = Array.isArray(st.deck) ? st.deck.filter(id => Boolean(CD.CARD_BY_ID[id])) : [];
-        const fighters = validIds.filter(id => CD.CARD_BY_ID[id].cardType !== 'item');
-        const items = validIds.filter(id => CD.CARD_BY_ID[id].cardType === 'item').slice(0, 4);
-        if (fighters.length < 6) {
-          CD.STARTER_DECK_IDS.forEach(id => {
-            if (!st.collection[id]) st.collection[id] = 1;
-          });
-          st.deck = CD.STARTER_DECK_IDS.slice();
+        CD.STARTER_DECK_IDS.forEach(id => {
+          if (!st.collection[id]) st.collection[id] = 1;
+        });
+        st.deck = _sanitizeDeckIds(st.deck);
+        const slotIdx = Math.max(0, Math.min(2, Number(st.activeDeckSlot) || 0));
+        st.activeDeckSlot = slotIdx;
+        if (!Array.isArray(st.savedDecks) || st.savedDecks.length < 3) {
+          st.savedDecks = [st.deck.slice(), st.deck.slice(), st.deck.slice()];
         } else {
-          st.deck = [...fighters, ...items].slice(0, 10);
+          st.savedDecks = [0, 1, 2].map(i => _sanitizeDeckIds(st.savedDecks[i]));
         }
+        st.savedDecks[slotIdx] = st.deck.slice();
         return st;
       } catch {
         return defaultState();
@@ -92,6 +110,10 @@
 
     saveState() {
       try {
+        if (Array.isArray(this.state.savedDecks)) {
+          const idx = Math.max(0, Math.min(2, Number(this.state.activeDeckSlot) || 0));
+          this.state.savedDecks[idx] = this.state.deck.slice();
+        }
         localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
       } catch { /* ignore */ }
     }
@@ -244,7 +266,7 @@
       this.state.lastFreeClaim = now;
       this.saveState();
       this.updateHeaderHUD();
-      if (this.activeTab === 'packs' && (this.gacha.stage === 'carousel' || this.gacha.stage === 'summary')) {
+      if (this.activeTab === 'packs' && this.gacha.stage !== 'reveal') {
         this.renderCurrentTab();
       }
     }
@@ -271,8 +293,11 @@
 
     switchTab(tab) {
       if (this.activeTab === 'battle' && tab !== 'battle') this.battle.abort();
-      if (tab === 'packs' && !this.gacha.isTearing && this.gacha.stage === 'summary') {
+      if (tab === 'packs' && !this.gacha.isTearing && (this.gacha.stage === 'summary' || (this.activeTab === 'packs' && this.gacha.stage === 'wheel'))) {
         this.gacha.stage = 'carousel';
+      }
+      if (tab !== 'decks') {
+        this.swapDeckSlotIdx = null;
       }
       this.activeTab = tab;
       document.querySelectorAll('.dock-tab').forEach(b => {
@@ -291,9 +316,9 @@
       if (this.activeTab === 'packs') this.gacha.render(container);
       else if (this.activeTab === 'battle') this.battle.render(container);
       else if (this.activeTab === 'cards') this.renderCardsView(container);
+      else if (this.activeTab === 'decks') this.renderDecksView(container);
     }
 
-    // ---------- Unified Cards Screen: Party Strip + Swipeable 168-Card Binder ----------
     _getEquippedItem(cardId) {
       const eqId = this.state.equippedItems && this.state.equippedItems[cardId];
       if (!eqId) return null;
@@ -342,24 +367,11 @@
       ghost.remove();
     }
 
+    // ---------- BINDER TAB: Pure Card Collection & Viewing First and Foremost! ----------
     renderCardsView(container) {
       const s = this.state;
       const ownedUnique = CD.ALL_CARDS.filter(c => (s.collection[c.id] || 0) > 0).length;
-      const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
-      const fighterCount = deckCards.filter(c => c.cardType !== 'item').length;
-      const itemCount = deckCards.filter(c => c.cardType === 'item').length;
-      const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0, this._getEquippedItem(c.id)), 0);
-
-      // Compute archetype synergy breakdown (hot at 4+!)
-      const archCounts = {};
-      deckCards.forEach(c => { archCounts[c.archetype] = (archCounts[c.archetype] || 0) + 1; });
-      const synergyHtml = Object.entries(archCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([k, n]) => {
-          const a = CE.ARCHETYPES[k] || CE.ARCHETYPES.tempo;
-          return `<span class="syn-chip ${n >= 4 ? 'is-hot' : ''}" style="background:${a.soft}; color:${a.color}" title="${a.label}: ${a.pitch}">${a.icon} ${a.shortLabel} ${n}</span>`;
-        }).join('');
+      const pctOwned = Math.round((ownedUnique / Math.max(1, CD.ALL_CARDS.length)) * 100);
 
       const list = this._filteredCards();
       const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -372,33 +384,29 @@
       ].map(r => `<button class="chip-btn ${this.binderRarity === r.k ? 'is-active' : ''}" data-rar="${r.k}" type="button">${r.l}</button>`).join('');
 
       const archChips = [
-        { k: 'all', l: 'All Decks' },
+        { k: 'all', l: 'All Styles' },
         ...CE.ARCHETYPE_LIST.map(a => ({ k: a.key, l: `${a.icon} ${a.shortLabel}` })),
       ].map(a => `<button class="chip-btn arch-chip ${this.binderArchetype === a.k ? 'is-active' : ''}" data-arch="${a.k}" type="button">${a.l}</button>`).join('');
 
       container.innerHTML = `
-        <section class="cards-unified-view">
-          <div class="deck-builder-strip">
-            <div class="deck-strip-head">
-              <div class="party-meta">
-                <span class="pm-label">DECK ${s.deck.length}/10 · ${fighterCount} ⚔ / ${itemCount} ⚙</span>
-                <strong>${totalCP} CP</strong>
+        <section class="cards-unified-view binder-pure-view">
+          <div class="binder-collection-header">
+            <div class="bch-progress-group">
+              <div class="bch-title-row">
+                <h2>Card Binder</h2>
+                <span class="bch-count-pill"><strong>${ownedUnique}</strong> / ${CD.ALL_CARDS.length} (${pctOwned}%)</span>
               </div>
-              <div class="syn-row">${synergyHtml}</div>
-              <div class="party-bar-right">
-                <span class="binder-mini-count">${ownedUnique}/${CD.ALL_CARDS.length}</span>
-                <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Build 10</button>
-              </div>
+              <div class="bch-meter"><div class="bch-meter-fill" style="width:${pctOwned}%"></div></div>
             </div>
-            <div class="deck-strip-thumbs" id="deckThumbs"></div>
+            <span class="bch-hint">Tap any card to select &amp; view full art, moves &amp; lore</span>
           </div>
 
           <div class="binder-bar">
             <div class="segmented seg-sm">
               <button class="seg-btn ${this.binderScope === 'all' ? 'is-active' : ''}" data-scope="all" type="button">All ${CD.ALL_CARDS.length}</button>
+              <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned (${ownedUnique})</button>
               <button class="seg-btn ${this.binderScope === 'fighters' ? 'is-active' : ''}" data-scope="fighters" type="button">Fighters</button>
               <button class="seg-btn ${this.binderScope === 'items' ? 'is-active' : ''}" data-scope="items" type="button">⚙ Gear</button>
-              <button class="seg-btn ${this.binderScope === 'owned' ? 'is-active' : ''}" data-scope="owned" type="button">Owned</button>
             </div>
             <div class="chip-row">${rarChips}</div>
             <div class="pager-controls">
@@ -410,72 +418,15 @@
           <div class="chip-row arch-filter-row">${archChips}</div>
 
           <div class="card-grid swipe-binder-grid" id="unifiedCardGrid"></div>
-          <p class="binder-swipe-tip">Tap to edit deck · Tap <strong>i</strong> for details &amp; gear</p>
         </section>
       `;
-
-      const justAdded = this._justAddedDeckIdx;
-      const cascade = this._cascadeDeck;
-      this._justAddedDeckIdx = -1;
-      this._cascadeDeck = false;
-      if (justAdded >= 0 || cascade) {
-        const meta = container.querySelector('.party-meta');
-        if (meta) meta.classList.add('anim-chip-pop');
-      }
-
-      const thumbs = container.querySelector('#deckThumbs');
-      deckCards.forEach((card, i) => {
-        const isItem = card.cardType === 'item';
-        const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = `deck-thumb-pill ${isItem ? 'is-item-pill' : ''} ${eqItem ? 'has-gear' : ''}`;
-        if (cascade) {
-          chip.classList.add('anim-pill-land');
-          chip.style.animationDelay = `${i * 28}ms`;
-        } else if (i === justAdded) {
-          chip.classList.add('anim-pill-land');
-        }
-        const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
-        chip.style.borderColor = isItem ? '#C79A24' : arch.color;
-        chip.title = `Remove ${card.name} (${isItem ? 'Gear Upgrade' : arch.label}) from deck`;
-        chip.innerHTML = `<span class="dt-cost">⚡${CE.getBaseCost(card)}</span><span class="dt-arch">${isItem ? (card.icon || '⚙') : arch.icon}</span><span class="dt-name">${card.name}</span>${eqItem ? `<span class="dt-gear" title="Equipped: ${eqItem.name}">⚙</span>` : ''}<span class="dt-x">×</span>`;
-        chip.addEventListener('click', () => {
-          if (s.deck.length <= 6 || chip.dataset.removing) return;
-          if (!isItem && fighterCount <= 6) {
-            chip.classList.add('anim-pile-shake');
-            setTimeout(() => chip.classList.remove('anim-pile-shake'), 300);
-            const tip = container.querySelector('.binder-swipe-tip');
-            if (tip) {
-              if (!tip.dataset.origHtml) tip.dataset.origHtml = tip.innerHTML;
-              tip.innerHTML = '<strong>Min 6 Fighters required</strong> — add another fighter first.';
-              tip.classList.add('is-warn');
-              clearTimeout(tip._warnTimer);
-              tip._warnTimer = setTimeout(() => {
-                tip.innerHTML = tip.dataset.origHtml;
-                tip.classList.remove('is-warn');
-              }, 1600);
-            }
-            return;
-          }
-          chip.dataset.removing = '1';
-          SFX.playClick();
-          chip.classList.add('anim-pill-remove');
-          setTimeout(() => {
-            s.deck.splice(i, 1);
-            this.saveState();
-            this.renderCardsView(container);
-          }, 140);
-        });
-        thumbs.appendChild(chip);
-      });
 
       const grid = container.querySelector('#unifiedCardGrid');
       const turnDir = this._binderTurnDir;
       this._binderTurnDir = 0;
 
       if (slice.length === 0) {
-        grid.innerHTML = '<div class="empty-binder-msg">No cards found.</div>';
+        grid.innerHTML = '<div class="empty-binder-msg">No cards match this filter.</div>';
       } else {
         slice.forEach((card, cardIdx) => {
           const isItem = card.cardType === 'item';
@@ -489,43 +440,20 @@
             flair: s.flair[card.id] || 0,
             inDeck: inDeckCount > 0,
             locked: !owned,
-            tilt: owned,
+            tilt: true,
             equippedItem: eqItem,
+            selected: this.selectedBinderCardId === card.id,
             onClick: () => {
               SFX.playClick();
-              if (!owned) {
-                this.openInspectModal(card, list);
-                return;
-              }
-              const maxCopies = Math.min(2, count);
-              const curItemCount = s.deck.filter(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType === 'item').length;
-              const curFighterCount = s.deck.length - curItemCount;
-              if (inDeckCount < maxCopies && s.deck.length < 10) {
-                if (isItem && curItemCount >= 4) {
-                  this.openInspectModal(card, list);
-                  return;
-                }
-                const clone = wrapEl.cloneNode(true);
-                clone.style.transform = '';
-                this._flyUICard(wrapEl, thumbs, clone.outerHTML, { durationMs: 280, arcY: -34, endScale: 0.26 });
-                s.deck.push(card.id);
-                this._justAddedDeckIdx = s.deck.length - 1;
-                this.saveState();
-                setTimeout(() => this.renderCardsView(container), 130);
-              } else if (inDeckCount > 0 && s.deck.length > 6 && (isItem || curFighterCount > 6)) {
-                const idx = s.deck.indexOf(card.id);
-                if (idx >= 0) s.deck.splice(idx, 1);
-                this.saveState();
-                this.renderCardsView(container);
-              } else {
-                this.openInspectModal(card, list);
-              }
-            },
-            onInspect: () => {
-              SFX.playClick();
+              this.selectedBinderCardId = card.id;
+              grid.querySelectorAll('.tcg-card-wrap.is-binder-selected').forEach(el => el.classList.remove('is-binder-selected'));
+              wrapEl.classList.add('is-binder-selected');
               this.openInspectModal(card, list);
             },
           });
+          if (this.selectedBinderCardId === card.id) {
+            wrapEl.classList.add('is-binder-selected');
+          }
           if (turnDir !== 0) {
             wrapEl.classList.add(turnDir > 0 ? 'anim-binder-next' : 'anim-binder-prev');
             wrapEl.style.animationDelay = `${cardIdx * 16}ms`;
@@ -544,7 +472,7 @@
       };
       container.querySelector('#pagePrevBtn').addEventListener('click', () => turnPage(-1));
       container.querySelector('#pageNextBtn').addEventListener('click', () => turnPage(1));
-      this.bindSwipe(grid, { onLeft: () => turnPage(1), onRight: () => turnPage(-1), ignoreSelector: '.card-inspect-btn' });
+      this.bindSwipe(grid, { onLeft: () => turnPage(1), onRight: () => turnPage(-1) });
 
       container.querySelectorAll('[data-scope]').forEach(b => {
         b.addEventListener('click', () => { SFX.playClick(); this.binderScope = b.dataset.scope; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
@@ -555,12 +483,373 @@
       container.querySelectorAll('[data-arch]').forEach(b => {
         b.addEventListener('click', () => { SFX.playClick(); this.binderArchetype = b.dataset.arch; this.binderPage = 0; this._binderTurnDir = 1; this.renderCardsView(container); });
       });
+    }
+
+    // ---------- DEDICATED DECKS TAB: 3 Saved Deck Slots + Visual 10-Card Mat + Owned Pool ----------
+    _filteredDeckPoolCards() {
+      const s = this.state;
+      return CD.ALL_CARDS
+        .filter(c => {
+          if (!((s.collection[c.id] || 0) > 0)) return false;
+          if (this.deckScope === 'fighters' && c.cardType === 'item') return false;
+          if (this.deckScope === 'items' && c.cardType !== 'item') return false;
+          if (this.deckArchetype !== 'all' && c.archetype !== this.deckArchetype) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const aItem = a.cardType === 'item' ? 1 : 0;
+          const bItem = b.cardType === 'item' ? 1 : 0;
+          if (aItem !== bItem) return aItem - bItem;
+          return b.rarityTier - a.rarityTier || CD.computeCardPower(b, s.flair[b.id] || 0) - CD.computeCardPower(a, s.flair[a.id] || 0);
+        });
+    }
+
+    renderDecksView(container) {
+      const s = this.state;
+      const activeSlot = Math.max(0, Math.min(2, Number(s.activeDeckSlot) || 0));
+      const deckCards = s.deck.map(id => CD.CARD_BY_ID[id]).filter(Boolean);
+      const fighterCount = deckCards.filter(c => c.cardType !== 'item').length;
+      const itemCount = deckCards.filter(c => c.cardType === 'item').length;
+      const totalCP = deckCards.reduce((sum, c) => sum + CD.computeCardPower(c, s.flair[c.id] || 0, this._getEquippedItem(c.id)), 0);
+
+      const archCounts = {};
+      deckCards.forEach(c => { archCounts[c.archetype] = (archCounts[c.archetype] || 0) + 1; });
+      const synergyHtml = Object.entries(archCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([k, n]) => {
+          const a = CE.ARCHETYPES[k] || CE.ARCHETYPES.tempo;
+          return `<span class="syn-chip ${n >= 4 ? 'is-hot' : ''}" style="background:${a.soft}; color:${a.color}" title="${a.label}: ${a.pitch}">${a.icon} ${a.shortLabel} ${n}</span>`;
+        }).join('');
+
+      const deckPageSize = 8;
+      const poolList = this._filteredDeckPoolCards();
+      const totalPages = Math.max(1, Math.ceil(poolList.length / deckPageSize));
+      this.deckPage = Math.max(0, Math.min(totalPages - 1, this.deckPage));
+      const poolSlice = poolList.slice(this.deckPage * deckPageSize, (this.deckPage + 1) * deckPageSize);
+
+      const archChips = [
+        { k: 'all', l: 'All Styles' },
+        ...CE.ARCHETYPE_LIST.map(a => ({ k: a.key, l: `${a.icon} ${a.shortLabel}` })),
+      ].map(a => `<button class="chip-btn arch-chip ${this.deckArchetype === a.k ? 'is-active' : ''}" data-deck-arch="${a.k}" type="button">${a.l}</button>`).join('');
+
+      const swapCard = (this.swapDeckSlotIdx !== null && s.deck[this.swapDeckSlotIdx])
+        ? CD.CARD_BY_ID[s.deck[this.swapDeckSlotIdx]]
+        : null;
+
+      const slotsHtml = Array.from({ length: 10 }, (_, idx) => {
+        const cardId = s.deck[idx];
+        const card = cardId ? CD.CARD_BY_ID[cardId] : null;
+        if (!card) {
+          return `
+            <div class="deck-visual-slot is-empty-slot" data-dslot="${idx}">
+              <span class="dvs-plus">+</span>
+              <small>Slot ${idx + 1}</small>
+            </div>
+          `;
+        }
+        const isItem = card.cardType === 'item';
+        const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
+        const rar = CD.RARITIES[card.rarityTier] || CD.RARITIES[1];
+        const arch = CE.ARCHETYPES[card.archetype] || CE.ARCHETYPES.tempo;
+        const artUrl = Art.artUrlFor(card.artKey, false);
+        const cost = CE.getBaseCost(card);
+        const st = !isItem ? CD.getScaledStats(card, s.flair[card.id] || 0, eqItem) : null;
+        const isSwapping = this.swapDeckSlotIdx === idx;
+        return `
+          <div class="deck-visual-slot ${isItem ? 'is-gear-slot' : ''} ${isSwapping ? 'is-swap-target' : ''}" data-dslot="${idx}" style="--slot-accent:${isItem ? '#C79A24' : arch.color}">
+            <div class="dvs-art-wrap" data-dslot-view="${idx}" title="View ${card.name}${!isItem ? ' & equip Gear' : ''}">
+              <img src="${artUrl}" data-art-src="${artUrl}" alt="${card.name}" loading="eager" onerror="window.__paArtErr && window.__paArtErr(this)" />
+              <span class="dvs-cost">⚡${cost}</span>
+              ${eqItem ? `<span class="dvs-gear-badge" title="Equipped: ${eqItem.name}">${eqItem.icon || '⚙'}</span>` : ''}
+              ${isSwapping ? '<span class="dvs-swap-banner">TAP CARD BELOW</span>' : ''}
+            </div>
+            <div class="dvs-meta" data-dslot-view="${idx}">
+              <strong>${isItem ? `${card.icon || '⚙'} ` : ''}${card.name}</strong>
+              <span>${isItem ? (card.shortEffect || 'Gear').split(' · ')[0] : `${st.atk} ATK · ${st.hp} HP`} <b style="color:${rar.color}">${rar.symbol}</b></span>
+            </div>
+            <button class="dvs-remove-btn" data-dslot-remove="${idx}" type="button" aria-label="${isSwapping ? 'Cancel swap' : `Remove or replace ${card.name}`}" title="${isSwapping ? 'Cancel replace' : `Remove or replace ${card.name}`}">${isSwapping ? '↺' : '×'}</button>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <section class="decks-builder-view">
+          <div class="deck-mat-box">
+            <div class="deck-mat-head">
+              <div class="segmented seg-sm">
+                ${[0, 1, 2].map(i => `<button class="seg-btn ${activeSlot === i ? 'is-active' : ''}" data-deck-slot="${i}" type="button">Deck ${i + 1}</button>`).join('')}
+              </div>
+              <div class="party-meta">
+                <span class="pm-label">${s.deck.length}/10 CARDS · ${fighterCount} ⚔ / ${itemCount} ⚙ (Min 6 ⚔)</span>
+                <strong>${totalCP} CP</strong>
+              </div>
+              <div class="syn-row">${synergyHtml}</div>
+              <button class="btn btn-gold btn-sm" id="autoBestBtn" type="button">Auto-Build 10</button>
+            </div>
+
+            <div class="deck-visual-grid" id="deckVisualSlots">${slotsHtml}</div>
+
+            <div class="deck-mat-status ${swapCard ? 'is-swap-active' : ''}" id="deckStatusHint">
+              ${swapCard
+                ? `<span>⇄ Replacing <strong>${swapCard.name}</strong> — tap an owned card below to swap in, or tap ↺ to cancel.</span>`
+                : '<span>Tap a deck card to view &amp; equip ⚙ Gear · Tap <strong>×</strong> to remove/replace · Tap cards below to add</span>'
+              }
+            </div>
+          </div>
+
+          <div class="deck-pool-section">
+            <div class="binder-bar deck-pool-bar">
+              <div class="segmented seg-sm">
+                <button class="seg-btn ${this.deckScope === 'all' ? 'is-active' : ''}" data-deck-scope="all" type="button">All Owned (${poolList.length})</button>
+                <button class="seg-btn ${this.deckScope === 'fighters' ? 'is-active' : ''}" data-deck-scope="fighters" type="button">Fighters</button>
+                <button class="seg-btn ${this.deckScope === 'items' ? 'is-active' : ''}" data-deck-scope="items" type="button">⚙ Gear</button>
+              </div>
+              <div class="chip-row">${archChips}</div>
+              <div class="pager-controls">
+                <button class="pager-btn" id="deckPoolPrevBtn" type="button" ${this.deckPage <= 0 ? 'disabled' : ''}>‹</button>
+                <span class="pager-label">${this.deckPage + 1} / ${totalPages}</span>
+                <button class="pager-btn" id="deckPoolNextBtn" type="button" ${this.deckPage >= totalPages - 1 ? 'disabled' : ''}>›</button>
+              </div>
+            </div>
+
+            <div class="card-grid deck-pool-grid" id="deckPoolGrid"></div>
+          </div>
+        </section>
+      `;
+
+      const justAdded = this._justAddedDeckIdx;
+      const cascade = this._cascadeDeck;
+      this._justAddedDeckIdx = -1;
+      this._cascadeDeck = false;
+      const slotEls = container.querySelectorAll('.deck-visual-slot');
+      slotEls.forEach((el, i) => {
+        if (cascade) {
+          el.classList.add('anim-pill-land');
+          el.style.animationDelay = `${i * 25}ms`;
+        } else if (i === justAdded) {
+          el.classList.add('anim-pill-land');
+        }
+      });
+
+      const showHintWarn = (msg) => {
+        const hintEl = container.querySelector('#deckStatusHint');
+        if (!hintEl) return;
+        hintEl.innerHTML = `<span><strong>${msg}</strong></span>`;
+        hintEl.classList.add('is-warn');
+        clearTimeout(hintEl._t);
+        hintEl._t = setTimeout(() => this.renderDecksView(container), 1800);
+      };
+
+      // Switch between Deck 1 / Deck 2 / Deck 3
+      container.querySelectorAll('[data-deck-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextSlot = Number(btn.dataset.deckSlot);
+          if (nextSlot === activeSlot) return;
+          SFX.playClick();
+          s.savedDecks[activeSlot] = s.deck.slice();
+          s.activeDeckSlot = nextSlot;
+          s.deck = _sanitizeDeckIds(s.savedDecks[nextSlot]);
+          this.swapDeckSlotIdx = null;
+          this._cascadeDeck = true;
+          this.saveState();
+          this.renderDecksView(container);
+        });
+      });
+
+      // Tap deck slot body -> inspect card & equip gear!
+      container.querySelectorAll('[data-dslot-view]').forEach(el => {
+        el.addEventListener('click', () => {
+          const idx = Number(el.dataset.dslotView);
+          const c = CD.CARD_BY_ID[s.deck[idx]];
+          if (!c) return;
+          SFX.playClick();
+          this.openInspectModal(c, deckCards);
+        });
+      });
+
+      // Tap × on deck slot -> remove directly if >= 7 fighters (or Gear), else enter 1-tap Swap Mode!
+      container.querySelectorAll('[data-dslot-remove]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.dslotRemove);
+          if (this.swapDeckSlotIdx === idx) {
+            SFX.playClick();
+            this.swapDeckSlotIdx = null;
+            this.renderDecksView(container);
+            return;
+          }
+          const c = CD.CARD_BY_ID[s.deck[idx]];
+          if (!c) return;
+          const isItem = c.cardType === 'item';
+          if (s.deck.length > 6 && (isItem || fighterCount > 6)) {
+            SFX.playClick();
+            this.swapDeckSlotIdx = null;
+            s.deck.splice(idx, 1);
+            this.saveState();
+            this.renderDecksView(container);
+          } else {
+            // At 6-fighter minimum: enter effortless 1-tap Swap Mode instead of blocking!
+            SFX.playClick();
+            this.swapDeckSlotIdx = idx;
+            this.renderDecksView(container);
+          }
+        });
+      });
+
+      // Populate Owned Card Pool
+      const poolGrid = container.querySelector('#deckPoolGrid');
+      const deckMatEl = container.querySelector('#deckVisualSlots');
+      const turnDir = this._deckTurnDir;
+      this._deckTurnDir = 0;
+
+      if (poolSlice.length === 0) {
+        poolGrid.innerHTML = '<div class="empty-binder-msg">No owned cards match this filter.</div>';
+      } else {
+        poolSlice.forEach((card, cardIdx) => {
+          const isItem = card.cardType === 'item';
+          const count = s.collection[card.id] || 0;
+          const inDeckCount = s.deck.filter(id => id === card.id).length;
+          const maxCopies = Math.min(2, count);
+          const eqItem = !isItem ? this._getEquippedItem(card.id) : null;
+
+          const wrapEl = CR.createCardElement(card, {
+            variant: 'grid',
+            count,
+            flair: s.flair[card.id] || 0,
+            inDeck: inDeckCount > 0,
+            locked: false,
+            tilt: true,
+            equippedItem: eqItem,
+            onInspect: () => {
+              SFX.playClick();
+              this.openInspectModal(card, poolList);
+            },
+            onClick: () => {
+              const curItems = s.deck.filter(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType === 'item').length;
+              const curFighters = s.deck.length - curItems;
+
+              // Case 1: Active Swap Mode into a highlighted deck slot
+              if (this.swapDeckSlotIdx !== null && s.deck[this.swapDeckSlotIdx]) {
+                const targetIdx = this.swapDeckSlotIdx;
+                const oldCard = CD.CARD_BY_ID[s.deck[targetIdx]];
+                const oldIsItem = oldCard && oldCard.cardType === 'item';
+                const copiesExcludingTarget = s.deck.filter((id, i) => i !== targetIdx && id === card.id).length;
+                if (copiesExcludingTarget >= maxCopies) {
+                  SFX.playClick();
+                  showHintWarn(`Already using ${inDeckCount}/${maxCopies} owned copies of ${card.name}.`);
+                  return;
+                }
+                if (!oldIsItem && isItem && curFighters <= 6) {
+                  SFX.playClick();
+                  showHintWarn('Pick a Fighter card to keep at least 6 Fighters in your deck.');
+                  return;
+                }
+                if (isItem && oldIsItem === false && curItems >= 4) {
+                  SFX.playClick();
+                  showHintWarn('Max 4 Gear cards allowed per 10-card deck.');
+                  return;
+                }
+                SFX.playClick();
+                const slotTargetEl = slotEls[targetIdx] || deckMatEl;
+                const clone = wrapEl.cloneNode(true);
+                clone.style.transform = '';
+                this._flyUICard(wrapEl, slotTargetEl, clone.outerHTML, { durationMs: 260, arcY: -32, endScale: 0.32 });
+                s.deck[targetIdx] = card.id;
+                this.swapDeckSlotIdx = null;
+                this._justAddedDeckIdx = targetIdx;
+                this.saveState();
+                setTimeout(() => this.renderDecksView(container), 130);
+                return;
+              }
+
+              // Case 2: Normal Add to open slot (or prompt Swap if 10/10 full)
+              if (inDeckCount >= maxCopies) {
+                if (inDeckCount > 0 && s.deck.length > 6 && (isItem || curFighters > 6)) {
+                  SFX.playClick();
+                  const remIdx = s.deck.lastIndexOf(card.id);
+                  if (remIdx >= 0) s.deck.splice(remIdx, 1);
+                  this.saveState();
+                  this.renderDecksView(container);
+                  return;
+                }
+                SFX.playClick();
+                showHintWarn(`Max ${maxCopies}/${maxCopies} owned copies of ${card.name} in deck.`);
+                return;
+              }
+              if (s.deck.length >= 10) {
+                SFX.playClick();
+                // Auto-highlight last compatible slot in Swap Mode so 1 more tap swaps!
+                let autoSwapIdx = isItem
+                  ? s.deck.findIndex(id => CD.CARD_BY_ID[id] && CD.CARD_BY_ID[id].cardType === 'item')
+                  : ( s.deck.length - 1 );
+                if (autoSwapIdx < 0) autoSwapIdx = curFighters > 6 ? s.deck.length - 1 : 0;
+                this.swapDeckSlotIdx = autoSwapIdx;
+                this.renderDecksView(container);
+                return;
+              }
+              if (isItem && curItems >= 4) {
+                SFX.playClick();
+                showHintWarn('Max 4 Gear cards per deck — add Fighters for remaining slots.');
+                return;
+              }
+
+              SFX.playClick();
+              const targetSlotEl = slotEls[s.deck.length] || deckMatEl;
+              const clone = wrapEl.cloneNode(true);
+              clone.style.transform = '';
+              this._flyUICard(wrapEl, targetSlotEl, clone.outerHTML, { durationMs: 260, arcY: -32, endScale: 0.32 });
+              s.deck.push(card.id);
+              this._justAddedDeckIdx = s.deck.length - 1;
+              this.saveState();
+              setTimeout(() => this.renderDecksView(container), 130);
+            },
+          });
+
+          const actionBadge = document.createElement('span');
+          actionBadge.className = `deck-pool-action-tag ${inDeckCount >= maxCopies ? 'is-maxed' : inDeckCount > 0 ? 'is-in' : 'is-add'}`;
+          actionBadge.textContent = this.swapDeckSlotIdx !== null
+            ? '⇄ Swap In'
+            : inDeckCount >= maxCopies
+              ? `In Deck (${inDeckCount}/${maxCopies})`
+              : inDeckCount > 0
+                ? `+ Copy (${inDeckCount}/${maxCopies})`
+                : '+ Add to Deck';
+          wrapEl.appendChild(actionBadge);
+
+          if (turnDir !== 0) {
+            wrapEl.classList.add(turnDir > 0 ? 'anim-binder-next' : 'anim-binder-prev');
+            wrapEl.style.animationDelay = `${cardIdx * 16}ms`;
+          }
+          poolGrid.appendChild(wrapEl);
+        });
+      }
+
+      const turnPoolPage = (dir) => {
+        const next = this.deckPage + dir;
+        if (next < 0 || next >= totalPages) return;
+        SFX.playClick();
+        this._deckTurnDir = dir;
+        this.deckPage = next;
+        this.renderDecksView(container);
+      };
+      container.querySelector('#deckPoolPrevBtn').addEventListener('click', () => turnPoolPage(-1));
+      container.querySelector('#deckPoolNextBtn').addEventListener('click', () => turnPoolPage(1));
+      this.bindSwipe(poolGrid, { onLeft: () => turnPoolPage(1), onRight: () => turnPoolPage(-1), ignoreSelector: '.card-inspect-btn' });
+
+      container.querySelectorAll('[data-deck-scope]').forEach(b => {
+        b.addEventListener('click', () => { SFX.playClick(); this.deckScope = b.dataset.deckScope; this.deckPage = 0; this._deckTurnDir = 1; this.renderDecksView(container); });
+      });
+      container.querySelectorAll('[data-deck-arch]').forEach(b => {
+        b.addEventListener('click', () => { SFX.playClick(); this.deckArchetype = b.dataset.deckArch; this.deckPage = 0; this._deckTurnDir = 1; this.renderDecksView(container); });
+      });
+
       container.querySelector('#autoBestBtn').addEventListener('click', () => {
         SFX.playRarityChime(3);
         const ownedFighters = CD.CARD_CATALOG
           .filter(c => (s.collection[c.id] || 0) > 0)
           .sort((a, b) => CD.computeCardPower(b, s.flair[b.id] || 0, this._getEquippedItem(b.id)) - CD.computeCardPower(a, s.flair[a.id] || 0, this._getEquippedItem(a.id)));
-        const archFocus = this.binderArchetype !== 'all' ? this.binderArchetype : (() => {
+        const archFocus = this.deckArchetype !== 'all' ? this.deckArchetype : (() => {
           let bestArch = 'tempo', bestScore = -1;
           CE.ARCHETYPE_LIST.forEach(a => {
             const top = ownedFighters.filter(c => c.archetype === a.key).slice(0, 6);
@@ -595,9 +884,10 @@
         ownedItems.forEach(it => { if (nextDeck.length < 10) nextDeck.push(it.id); });
         if (nextDeck.length >= 6) {
           s.deck = nextDeck;
+          this.swapDeckSlotIdx = null;
           this._cascadeDeck = true;
           this.saveState();
-          this.renderCardsView(container);
+          this.renderDecksView(container);
         }
       });
     }

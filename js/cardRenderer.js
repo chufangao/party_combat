@@ -14,6 +14,7 @@
   function attachTiltHandlers(el) {
     let rafId = null;
     const onMove = (e) => {
+      if (el.classList.contains('is-face-down')) return;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -25,6 +26,7 @@
       const hyp = Math.min(1, Math.hypot(px - 0.5, py - 0.5) * 2);
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
+        if (el.classList.contains('is-face-down')) return;
         el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
         el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
         el.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
@@ -241,6 +243,7 @@
               </div>
             `}
           </div>
+          ${card.flavor ? `<p class="card-flavor-line">“${card.flavor}”</p>` : ''}
           <div class="card-footer">
             <span class="card-arch-tag" style="color:${arch.color}">⚙ GEAR</span>
             <span class="card-rarity-sigil" title="${rarity.label}">${rarity.symbol}</span>
@@ -351,6 +354,7 @@
           <span>SPD <b>${stats.spd}</b></span>
         </div>
         <div class="kit-rack">${rackRows}</div>
+        ${(!useFullArtLayout && kitObjs.length <= 2 && card.flavor) ? `<p class="card-flavor-line">“${card.flavor}”</p>` : ''}
         <div class="card-footer">
           <span class="card-arch-tag" style="color:${arch.color}">${arch.icon} ${arch.shortLabel}</span>
           ${renderKitPips(kitObjs.length)}

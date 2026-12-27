@@ -102,10 +102,11 @@
       if (!img) return;
       const orig = img.getAttribute('data-art-src') || img.getAttribute('src') || '';
       const tries = Number(img.dataset.retried || '0');
-      if (tries < 2 && orig) {
+      const baseDelays = [550, 1450, 2600, 3900];
+      if (tries < baseDelays.length && orig) {
         img.dataset.retried = String(tries + 1);
         _errJitter = (_errJitter + 1) % 12;
-        const delayMs = (tries === 0 ? 480 : 1250) + _errJitter * 95;
+        const delayMs = baseDelays[tries] + _errJitter * 95;
         setTimeout(() => {
           img.src = orig + (orig.includes('?') ? `&r=${tries + 1}` : `?r=${tries + 1}`);
         }, delayMs);
@@ -258,7 +259,7 @@
   // Warm the 3 booster pack cover illustrations on load
   if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
     window.addEventListener('load', () => {
-      preloadArtKeys(['c_024', 'c_020', 'c_025']);
+      preloadArtKeys(['c_155', 'c_020', 'c_025']);
     });
   }
 

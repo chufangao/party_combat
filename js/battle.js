@@ -3980,9 +3980,25 @@
       const rEnd = flipToBack ? 180 : 0;
       const flipAnim = inner.animate([
         { transform: `rotateY(${rStart}deg)` },
-        { transform: `rotateY(${(rStart + rEnd) / 2}deg)`, offset: 0.46 },
+        { transform: `rotateY(${(rStart + rEnd) / 2}deg)`, offset: 0.48 },
         { transform: `rotateY(${rEnd}deg)` },
       ], { duration: dur, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+
+      if (flipFromBack && !flipToBack) {
+        front.animate([
+          { opacity: 0 },
+          { opacity: 0, offset: 0.47 },
+          { opacity: 1, offset: 0.5 },
+          { opacity: 1 },
+        ], { duration: dur, fill: 'forwards' });
+      } else if (flipToBack && !flipFromBack) {
+        front.animate([
+          { opacity: 1 },
+          { opacity: 1, offset: 0.47 },
+          { opacity: 0, offset: 0.5 },
+          { opacity: 0 },
+        ], { duration: dur, fill: 'forwards' });
+      }
 
       await Promise.race([
         Promise.all([moveAnim.finished.catch(() => {}), flipAnim.finished.catch(() => {})]),

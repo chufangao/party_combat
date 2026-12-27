@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=32" />
+  <link rel="stylesheet" href="css/styles.css?v=33" />
 </head>
 <body class="has-bottom-dock">
   <header class="studio-header slim-header">
@@ -42,20 +42,42 @@
     <div id="view-cards" class="view-panel" hidden></div>
   </main>
 
-  <!-- Minimal Floating 3-Tab Bottom Dock (TCG Pocket Style) -->
+  <!-- Minimal Floating 3-Tab Bottom Dock (Crisp Inline SVG Icons) -->
   <nav class="bottom-dock" aria-label="Main navigation">
     <button class="dock-tab is-active" id="navPacks" data-tab="packs" type="button">
-      <span class="dock-icon" aria-hidden="true">⬚</span>
-      <span>Packs</span>
+      <span class="dock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="3" width="14" height="18" rx="2.5" />
+          <line x1="5" y1="7" x2="19" y2="7" />
+          <path d="M12 10.5l1.6 2.6 2.6 1.4-2.6 1.4-1.6 2.6-1.6-2.6-2.6-1.4 2.6-1.4z" fill="currentColor" stroke="none" />
+        </svg>
+      </span>
+      <span class="dock-label">Packs</span>
       <span class="dock-badge" id="dockPackBadge">3</span>
     </button>
     <button class="dock-tab" id="navBattle" data-tab="battle" type="button">
-      <span class="dock-icon" aria-hidden="true">⚔</span>
-      <span>Battle</span>
+      <span class="dock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+          <path d="M13 19l6-6" />
+          <path d="M16 16l4 4" />
+          <path d="M9.5 17.5L21 6V3h-3L6.5 14.5" />
+          <path d="M11 19l-6-6" />
+          <path d="M8 16l-4 4" />
+        </svg>
+      </span>
+      <span class="dock-label">Battle</span>
     </button>
     <button class="dock-tab" id="navCards" data-tab="cards" type="button">
-      <span class="dock-icon" aria-hidden="true">▤</span>
-      <span>Cards</span>
+      <span class="dock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="5" width="12" height="16" rx="2" />
+          <path d="M9.5 3.5h9a2 2 0 0 1 2 2v12.5a2 2 0 0 1-2 2h-3" />
+          <line x1="7" y1="10" x2="12" y2="10" />
+          <line x1="7" y1="14" x2="10.5" y2="14" />
+        </svg>
+      </span>
+      <span class="dock-label">Cards</span>
     </button>
   </nav>
 
@@ -75,13 +97,13 @@
     </div>
   </div>
 
-  <script src="js/audio.js?v=32"></script>
-  <script src="js/engine.js?v=32"></script>
-  <script src="js/cards.js?v=32"></script>
-  <script src="js/art.js?v=32"></script>
-  <script src="js/cardRenderer.js?v=32"></script>
-  <script src="js/gacha.js?v=32"></script>
-  <script src="js/battle.js?v=32"></script>
-  <script src="js/main.js?v=32"></script>
+  <script src="js/audio.js?v=33"></script>
+  <script src="js/engine.js?v=33"></script>
+  <script src="js/cards.js?v=33"></script>
+  <script src="js/art.js?v=34"></script>
+  <script src="js/cardRenderer.js?v=33"></script>
+  <script src="js/gacha.js?v=33"></script>
+  <script src="js/battle.js?v=33"></script>
+  <script src="js/main.js?v=33"></script>
 </body>
 </html>

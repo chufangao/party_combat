@@ -58,6 +58,28 @@
           ? 'TAP OR SWIPE → 100 DUST'
           : 'NEED 100 DUST OR GIFT';
 
+      const showcaseCards = (cur.showcaseIds || [])
+        .map(id => CD.CARD_BY_ID[id])
+        .filter(Boolean);
+      const showcaseHtml = showcaseCards.map(c => {
+        const rar = CD.RARITIES[c.rarityTier] || CD.RARITIES[1];
+        const isItem = c.cardType === 'item';
+        const thumbUrl = Art.artUrlFor(c.artKey, false);
+        const owned = (s.collection[c.id] || 0) > 0;
+        return `
+          <div class="pack-spot-card ${owned ? 'is-owned' : ''}" data-spot-id="${c.id}" role="button" tabindex="0" title="Inspect ${c.name}">
+            <div class="psc-thumb">
+              <img src="${thumbUrl}" data-art-src="${thumbUrl}" alt="${c.name}" loading="eager" onerror="window.__paArtErr && window.__paArtErr(this)" />
+              <span class="psc-rar" style="color:${rar.color}">${rar.symbol}</span>
+            </div>
+            <div class="psc-meta">
+              <strong>${isItem ? `${c.icon || '⚙'} ` : ''}${c.name}</strong>
+              <span>${isItem ? (c.shortEffect || 'Gear Upgrade') : `${CD.computeCardPower(c, 0)} CP · ${rar.label}`}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       const el = document.createElement('section');
       el.className = 'swipe-pack-view';
       el.innerHTML = `
@@ -84,19 +106,41 @@
         </div>
 
         <div class="pack-caption">
-          <h2>${cur.name}</h2>
-          <p>${cur.description}</p>
-          <div class="pack-dots" aria-hidden="true">
-            ${CD.PACK_TYPES.map((_, idx) => `<span class="p-dot ${idx === this.packIdx ? 'is-active' : ''}"></span>`).join('')}
+          <div class="pack-title-line">
+            <h2>${cur.name}</h2>
+            <div class="pack-dots" aria-hidden="true">
+              ${CD.PACK_TYPES.map((_, idx) => `<span class="p-dot ${idx === this.packIdx ? 'is-active' : ''}"></span>`).join('')}
+            </div>
           </div>
+          <p>${cur.description}</p>
         </div>
 
-        <div class="pack-minimal-cta">
-          <span class="pity-inline">EX ${s.pityEx}/5 · ★/👑 ${s.pityStar}/10 · ${s.packPoints} pts</span>
+        <div class="pack-spotlight-box">
+          <div class="psb-head">
+            <span class="psb-title">FEATURED DROPS · 5 CARDS / PACK</span>
+            <span class="pity-inline">EX ${s.pityEx}/5 · ★/👑 ${s.pityStar}/10 · ${s.packPoints} pts</span>
+          </div>
+          <div class="psb-grid">${showcaseHtml}</div>
         </div>
       `;
 
       container.appendChild(el);
+
+      el.querySelectorAll('[data-spot-id]').forEach(tile => {
+        const openSpot = () => {
+          const c = CD.CARD_BY_ID[tile.dataset.spotId];
+          if (!c) return;
+          SFX.playClick();
+          this.app.openInspectModal(c, showcaseCards);
+        };
+        tile.addEventListener('click', openSpot);
+        tile.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openSpot();
+          }
+        });
+      });
 
       const packDir = this._packCycleDir;
       this._packCycleDir = 0;
@@ -429,26 +473,37 @@
         onLeft: () => {
           if (advancing) return;
           if (!item.revealed) {
-            item.revealed = true;
-            SFX.playRarityChime(item.card.rarityTier);
+            flipOrNext();
+            return;
           }
           advance(-1);
         },
         onRight: () => {
           if (advancing) return;
+          if (!item.revealed) {
+            flipOrNext();
+            return;
+          }
           if (this.revealIndex > 0) {
             this._revealEntering = true;
             this.revealIndex--;
             this.render(this.container);
           }
         },
-        onUp: () => advance(1),
-        onDrag: (dx) => {
+        onUp: () => {
           if (advancing) return;
+          if (!item.revealed) {
+            flipOrNext();
+            return;
+          }
+          advance(1);
+        },
+        onDrag: (dx) => {
+          if (advancing || !item.revealed) return;
           cardEl.style.transform = `translate3d(${dx * 0.45}px, 0, 0) rotate(${dx * 0.04}deg)`;
         },
         onRelease: () => {
-          if (!advancing) cardEl.style.transform = '';
+          if (!advancing && item.revealed) cardEl.style.transform = '';
         },
       });
 

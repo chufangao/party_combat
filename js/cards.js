@@ -525,19 +525,22 @@
     {
       id: 'iron', name: 'Iron & Arcana', subtitle: 'Blades, Mages & Gear',
       description: 'Swords, spells & battle gear.',
-      featuredCardId: 'c_024',
+      featuredCardId: 'c_155',
+      showcaseIds: ['c_155', 'c_148', 'c_014', 'i_011'],
       palette: { bg: '#203F36', accent: '#D5B15B', trim: '#E8DEC7', ink: '#FBF9F4' },
     },
     {
       id: 'abyss', name: 'Celestial & Abyss', subtitle: 'Angels, Demons & Oni',
       description: 'Celestials, demons & eclipse.',
       featuredCardId: 'c_020',
+      showcaseIds: ['c_026', 'c_020', 'c_152', 'i_012'],
       palette: { bg: '#5B1E28', accent: '#E0BA62', trim: '#F4E9D6', ink: '#FBF9F4' },
     },
     {
       id: 'crown', name: 'Primordial Crown', subtitle: 'Dragons, Titans & Dice',
       description: 'Dragons, titans & crown rares.',
       featuredCardId: 'c_025',
+      showcaseIds: ['c_025', 'c_151', 'c_023', 'i_008'],
       palette: { bg: '#1F2329', accent: '#E4BA4E', trim: '#F5E8C3', ink: '#FBF9F4' },
     },
   ];

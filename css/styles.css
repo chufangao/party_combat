@@ -2308,11 +2308,11 @@ body.has-bottom-dock .studio-main {
 .summary-top h2 { font-family: var(--font-display); font-size: 24px; }
 
 /* Authentic Woodblock Print-Plate Ink Editions */
-.card-art-img.plate-aizuri   { filter: sepia(0.32) hue-rotate(175deg) saturate(1.18) contrast(1.03); }
-.card-art-img.plate-benizuri { filter: sepia(0.28) hue-rotate(-24deg) saturate(1.22) contrast(1.04); }
-.card-art-img.plate-sepia    { filter: sepia(0.42) saturate(0.88) contrast(1.04); }
-.card-art-img.plate-jade     { filter: sepia(0.28) hue-rotate(96deg) saturate(1.08) contrast(1.03); }
-.card-art-img.plate-twilight { filter: sepia(0.25) hue-rotate(218deg) saturate(1.06) brightness(0.92) contrast(1.08); }
+.card-art-img.plate-aizuri,
+.card-art-img.plate-benizuri,
+.card-art-img.plate-sepia,
+.card-art-img.plate-jade,
+.card-art-img.plate-twilight { filter: none; }
 
 /* Unified Cards View: Party Bar + Swipeable Binder */
 .party-bar {

@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const ART_VER = 'v=15';
+  const ART_VER = 'v=28';
 
   let _uidCounter = 0;
   function nextUid(prefix = 'pa') {
@@ -15,65 +15,47 @@
 
   const INK = '#1A1714';
 
-  const FULL_ART_MAP = {
-    dragon:    'assets/art/dragon_full.jpg',
-    titan:     'assets/art/titan_full.jpg',
-    trickster: 'assets/art/trickster_full.jpg',
-    phoenix:   'assets/art/phoenix_full.jpg',
-    serpent:   'assets/art/serpent_full.jpg',
-    valkyrie:  'assets/art/valkyrie_full.jpg',
-    oni:       'assets/art/oni_full.jpg',
-    demigod:   'assets/art/demigod.jpg',
-    eclipse:   'assets/art/eclipse.jpg',
-  };
+  // 168 unique 1-of-1 cel-shaded card illustrations (c_001..c_156 + i_001..i_012)
+  const ART_MAP = {};
+  const FULL_ART_MAP = {};
+  for (let n = 1; n <= 156; n++) {
+    const id = `c_${String(n).padStart(3, '0')}`;
+    ART_MAP[id] = `assets/art/${id}.jpg`;
+    if ((n >= 22 && n <= 26) || (n >= 142 && n <= 156)) {
+      FULL_ART_MAP[id] = `assets/art/${id}.jpg`;
+    }
+  }
+  for (let n = 1; n <= 12; n++) {
+    const id = `i_${String(n).padStart(3, '0')}`;
+    ART_MAP[id] = `assets/art/${id}.jpg`;
+  }
 
-  const ART_MAP = {
-    zombie:      'assets/art/zombie.jpg',
-    human:       'assets/art/human.jpg',
-    tanker:      'assets/art/tanker.jpg',
-    poisoner:    'assets/art/poisoner.jpg',
-    fighter:     'assets/art/fighter.jpg',
-    wizard:      'assets/art/wizard.jpg',
-    speedster:   'assets/art/speedster.jpg',
-    trickster:   'assets/art/trickster.jpg',
-    angel:       'assets/art/angel.jpg',
-    demon:       'assets/art/demon.jpg',
-    titan:       'assets/art/titan.jpg',
-    dragon:      'assets/art/dragon.jpg',
-    demigod:     'assets/art/demigod.jpg',
-    eclipse:     'assets/art/eclipse.jpg',
-    samurai:     'assets/art/samurai.jpg',
-    archer:      'assets/art/archer.jpg',
-    monk:        'assets/art/monk.jpg',
-    assassin:    'assets/art/assassin.jpg',
-    necromancer: 'assets/art/necromancer.jpg',
-    druid:       'assets/art/druid.jpg',
-    valkyrie:    'assets/art/valkyrie.jpg',
-    oni:         'assets/art/oni.jpg',
-    golem:       'assets/art/golem.jpg',
-    serpent:     'assets/art/serpent.jpg',
-    phoenix:     'assets/art/phoenix.jpg',
-    tengu:       'assets/art/tengu.jpg',
-    paladin:     'assets/art/paladin.jpg',
-    witch:       'assets/art/witch.jpg',
-    item_ramen:  'assets/art/item_ramen.jpg',
-    item_vial:   'assets/art/item_vial.jpg',
-    item_shield: 'assets/art/item_shield.jpg',
-    item_scroll: 'assets/art/item_scroll.jpg',
-    item_chili:  'assets/art/item_chili.jpg',
-    item_teacup: 'assets/art/item_teacup.jpg',
-    item_thorns: 'assets/art/item_thorns.jpg',
-    item_dice:   'assets/art/item_dice.jpg',
-    item_fan:    'assets/art/item_fan.jpg',
-    item_mirror: 'assets/art/item_mirror.jpg',
-    item_katana: 'assets/art/item_katana.jpg',
-    item_crown:  'assets/art/item_crown.jpg',
+  // Backwards-compatible aliases in case legacy saved state references an old archetype key
+  const LEGACY_ALIASES = {
+    zombie: 'c_001', human: 'c_002', tanker: 'c_003', wizard: 'c_004', poisoner: 'c_005',
+    speedster: 'c_006', fighter: 'c_007', trickster: 'c_012', angel: 'c_016', demon: 'c_017',
+    titan: 'c_018', dragon: 'c_019', demigod: 'c_025', eclipse: 'c_026', samurai: 'c_027',
+    archer: 'c_028', monk: 'c_029', assassin: 'c_030', necromancer: 'c_031', druid: 'c_032',
+    golem: 'c_033', serpent: 'c_034', phoenix: 'c_035', tengu: 'c_036', paladin: 'c_037',
+    witch: 'c_038', oni: 'c_039', valkyrie: 'c_082',
+    item_ramen: 'i_001', item_vial: 'i_002', item_shield: 'i_003', item_scroll: 'i_004',
+    item_chili: 'i_005', item_teacup: 'i_006', item_thorns: 'i_007', item_dice: 'i_008',
+    item_fan: 'i_009', item_mirror: 'i_010', item_katana: 'i_011', item_crown: 'i_012',
   };
+  Object.entries(LEGACY_ALIASES).forEach(([k, id]) => {
+    ART_MAP[k] = ART_MAP[id];
+  });
+  ['dragon', 'titan', 'trickster', 'phoenix', 'serpent', 'valkyrie', 'oni', 'demigod', 'eclipse'].forEach(k => {
+    const faId = k === 'dragon' ? 'c_022' : k === 'titan' ? 'c_023' : k === 'trickster' ? 'c_024'
+      : k === 'demigod' ? 'c_025' : k === 'eclipse' ? 'c_026' : k === 'phoenix' ? 'c_142'
+      : k === 'serpent' ? 'c_143' : k === 'valkyrie' ? 'c_144' : 'c_145';
+    FULL_ART_MAP[k] = ART_MAP[faId];
+  });
 
   function artUrlFor(artKey, fullArt = false) {
     const base = (fullArt && FULL_ART_MAP[artKey])
       ? FULL_ART_MAP[artKey]
-      : (ART_MAP[artKey] || ART_MAP.human);
+      : (ART_MAP[artKey] || ART_MAP.c_002);
     return `${base}?${ART_VER}`;
   }
 
@@ -84,21 +66,20 @@
   }
 
   /**
-   * Renders hand-inked illustration HTML with subtle print-plate tint.
+   * Renders 1-of-1 cel-shaded card illustration HTML without tint distortion.
    */
   function renderCardArtwork(artKey, { fullArt = false, rarityTier = 1, plate = 'std', uid = null } = {}) {
     const src = artUrlFor(artKey, fullArt);
     const alt = `${artKey} illustration`;
-    const plateCls = plate && plate !== 'std' ? `plate-${plate}` : '';
 
     if (!fullArt) {
-      return `<img class="card-art-img ${plateCls}" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />`;
+      return `<img class="card-art-img" src="${src}" alt="${alt}" loading="lazy" decoding="async" draggable="false" />`;
     }
 
     const isCrown = rarityTier === 6;
     const u = uid || nextUid('fa');
     return `
-      <img class="card-art-img card-art-full-img ${plateCls}" src="${src}" alt="${alt}" loading="eager" decoding="async" draggable="false" />
+      <img class="card-art-img card-art-full-img" src="${src}" alt="${alt}" loading="lazy" decoding="async" draggable="false" />
       <div class="card-full-art-veil ${isCrown ? 'is-crown-veil' : ''}"></div>
       ${isCrown ? `
         <svg class="crown-filigree-svg" viewBox="0 0 240 336" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -222,13 +203,16 @@
     </svg>`;
   }
 
-  // Gently warm remaining artworks in small batches during idle time after initial load
+  // Gently warm starter deck, pack covers, and Stage 1 artworks during idle time
   if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
     window.addEventListener('load', () => {
-      const urls = Array.from(new Set([
-        ...Object.values(ART_MAP),
-        ...Object.values(FULL_ART_MAP),
-      ])).map(p => `${p}?${ART_VER}`);
+      const priorityIds = [
+        'c_024', 'c_020', 'c_025',
+        'c_001', 'c_002', 'c_003', 'c_004', 'c_005', 'c_006',
+        'c_027', 'c_028', 'c_029', 'c_032', 'c_033', 'c_036', 'c_040', 'c_044', 'c_046',
+        'i_001', 'i_002', 'i_003', 'i_004',
+      ];
+      const urls = priorityIds.map(id => `${ART_MAP[id]}?${ART_VER}`);
       let idx = 0;
       const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 120));
       const pump = () => {

@@ -6,8 +6,8 @@
      immediately, falling back to cache offline.
    - Cache-first with background refresh for artwork & icon assets.
    ================================================================= */
-const CACHE_NAME = 'pocket-arena-v27';
-const ART_VER = 'v=15';
+const CACHE_NAME = 'pocket-arena-v28';
+const ART_VER = 'v=28';
 
 const CORE_ASSETS = [
   './',
@@ -28,63 +28,20 @@ const CORE_ASSETS = [
   './assets/icons/apple-touch-icon.png',
 ];
 
-const ART_ASSETS = [
-  'angel.jpg',
-  'archer.jpg',
-  'assassin.jpg',
-  'demigod.jpg',
-  'demon.jpg',
-  'dragon.jpg',
-  'dragon_full.jpg',
-  'druid.jpg',
-  'eclipse.jpg',
-  'fighter.jpg',
-  'golem.jpg',
-  'human.jpg',
-  'item_chili.jpg',
-  'item_crown.jpg',
-  'item_dice.jpg',
-  'item_fan.jpg',
-  'item_katana.jpg',
-  'item_mirror.jpg',
-  'item_ramen.jpg',
-  'item_scroll.jpg',
-  'item_shield.jpg',
-  'item_teacup.jpg',
-  'item_thorns.jpg',
-  'item_vial.jpg',
-  'monk.jpg',
-  'necromancer.jpg',
-  'oni.jpg',
-  'oni_full.jpg',
-  'paladin.jpg',
-  'phoenix.jpg',
-  'phoenix_full.jpg',
-  'poisoner.jpg',
-  'samurai.jpg',
-  'serpent.jpg',
-  'serpent_full.jpg',
-  'speedster.jpg',
-  'tanker.jpg',
-  'tengu.jpg',
-  'titan.jpg',
-  'titan_full.jpg',
-  'trickster.jpg',
-  'trickster_full.jpg',
-  'valkyrie.jpg',
-  'valkyrie_full.jpg',
-  'witch.jpg',
-  'wizard.jpg',
-  'zombie.jpg',
-].map((f) => `./assets/art/${f}?${ART_VER}`);
+const ART_FILES = [];
+for (let n = 1; n <= 156; n++) ART_FILES.push(`c_${String(n).padStart(3, '0')}.jpg`);
+for (let n = 1; n <= 12; n++) ART_FILES.push(`i_${String(n).padStart(3, '0')}.jpg`);
+const ART_ASSETS = ART_FILES.map((f) => `./assets/art/${f}?${ART_VER}`);
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await cache.addAll(CORE_ASSETS);
-      // Cache artwork in parallel without failing install if one asset is slow
-      await Promise.allSettled(ART_ASSETS.map((url) => cache.add(url)));
+      // Precache all 168 unique card artworks in gentle batches of 16
+      for (let i = 0; i < ART_ASSETS.length; i += 16) {
+        await Promise.allSettled(ART_ASSETS.slice(i, i + 16).map((url) => cache.add(url)));
+      }
     })
   );
 });

@@ -314,6 +314,8 @@
     const built = sig || _buildCardArchetypeAndKit(base, idx);
     return {
       ...base,
+      artKey: base.id,
+      plate: 'std',
       cardType: 'fighter',
       setNum: `${String(idx + 1).padStart(3, '0')}/156`,
       archetype: built.archetype,
@@ -337,10 +339,10 @@
   ];
 
   // ---------- 12 Collectible Item / Upgrade Cards (UPG 01/12 – 12/12) ----------
-  const ITEM_CATALOG = [
+  const RAW_ITEM_CATALOG = [
     {
       id: 'i_001', setNum: 'UPG 01/12', cardType: 'item', icon: '🍜',
-      name: 'Spicy Battle Ramen', artKey: 'item_ramen', rarityTier: 1, affinity: 'martial', archetype: 'tempo', cost: 1,
+      name: 'Spicy Battle Ramen', artKey: 'i_001', rarityTier: 1, affinity: 'martial', archetype: 'tempo', cost: 1,
       plate: 'std', packTags: ['iron', 'crown'],
       upgrade: { atk: 9, hp: 16 },
       shortEffect: '+9 ATK · +16 HP',
@@ -348,7 +350,7 @@
     },
     {
       id: 'i_002', setNum: 'UPG 02/12', cardType: 'item', icon: '🧪',
-      name: 'Gremlin Slime Flask', artKey: 'item_vial', rarityTier: 1, affinity: 'venom', archetype: 'venom', cost: 1,
+      name: 'Gremlin Slime Flask', artKey: 'i_002', rarityTier: 1, affinity: 'venom', archetype: 'venom', cost: 1,
       plate: 'std', packTags: ['iron', 'abyss'],
       upgrade: { atk: 6, hp: 10, grantSlotId: 'trg_toxic_aura' },
       shortEffect: '+6 ATK · +10 HP · +Toxic Aura',
@@ -356,7 +358,7 @@
     },
     {
       id: 'i_003', setNum: 'UPG 03/12', cardType: 'item', icon: '🛡️',
-      name: 'Padded Kotatsu Shield', artKey: 'item_shield', rarityTier: 1, affinity: 'colossal', archetype: 'bastion', cost: 1,
+      name: 'Padded Kotatsu Shield', artKey: 'i_003', rarityTier: 1, affinity: 'colossal', archetype: 'bastion', cost: 1,
       plate: 'std', packTags: ['iron', 'crown'],
       upgrade: { shield: 12, def: 2, grantSlotId: 'trg_barricade' },
       shortEffect: '+12 ⛨ · +2 DEF · +Barricade',
@@ -364,7 +366,7 @@
     },
     {
       id: 'i_004', setNum: 'UPG 04/12', cardType: 'item', icon: '📜',
-      name: 'Overclocked Cram Scroll', artKey: 'item_scroll', rarityTier: 1, affinity: 'arcane', archetype: 'storm', cost: 2,
+      name: 'Overclocked Cram Scroll', artKey: 'i_004', rarityTier: 1, affinity: 'arcane', archetype: 'storm', cost: 2,
       plate: 'std', packTags: ['iron', 'abyss'],
       upgrade: { atk: 5, draw: 1, grantSlotId: 'trg_storm_zap' },
       shortEffect: '+5 ATK · Draw +1 · +Storm Zap',
@@ -372,7 +374,7 @@
     },
     {
       id: 'i_005', setNum: 'UPG 05/12', cardType: 'item', icon: '🥟',
-      name: 'Supernova Chili Bun', artKey: 'item_chili', rarityTier: 2, affinity: 'infernal', archetype: 'inferno', cost: 1,
+      name: 'Supernova Chili Bun', artKey: 'i_005', rarityTier: 2, affinity: 'infernal', archetype: 'inferno', cost: 1,
       plate: 'std', packTags: ['abyss'],
       upgrade: { atk: 5, hp: 8, grantSlotId: 'trg_wildfire' },
       shortEffect: '+5 ATK · +8 HP · +Wildfire',
@@ -380,7 +382,7 @@
     },
     {
       id: 'i_006', setNum: 'UPG 06/12', cardType: 'item', icon: '🍵',
-      name: 'Immortal Matcha Mug', artKey: 'item_teacup', rarityTier: 2, affinity: 'radiant', archetype: 'eclipse', cost: 1,
+      name: 'Immortal Matcha Mug', artKey: 'i_006', rarityTier: 2, affinity: 'radiant', archetype: 'eclipse', cost: 1,
       plate: 'std', packTags: ['abyss', 'crown'],
       upgrade: { hp: 6, heal: 8, grantSlotId: 'trg_overheal' },
       shortEffect: '+6 HP · Heal 8 · +Drain',
@@ -388,7 +390,7 @@
     },
     {
       id: 'i_007', setNum: 'UPG 07/12', cardType: 'item', icon: '🦔',
-      name: 'Spiky Sea-Urchin Cape', artKey: 'item_thorns', rarityTier: 2, affinity: 'colossal', archetype: 'bastion', cost: 1,
+      name: 'Spiky Sea-Urchin Cape', artKey: 'i_007', rarityTier: 2, affinity: 'colossal', archetype: 'bastion', cost: 1,
       plate: 'std', packTags: ['crown'],
       upgrade: { shield: 10, def: 2, grantSlotId: 'trg_thorns' },
       shortEffect: '+10 ⛨ · +2 DEF · +Iron Thorns',
@@ -396,7 +398,7 @@
     },
     {
       id: 'i_008', setNum: 'UPG 08/12', cardType: 'item', icon: '🎲',
-      name: 'Loaded Bento Dice', artKey: 'item_dice', rarityTier: 3, affinity: 'martial', archetype: 'tempo', cost: 2,
+      name: 'Loaded Bento Dice', artKey: 'i_008', rarityTier: 3, affinity: 'martial', archetype: 'tempo', cost: 2,
       plate: 'std', packTags: ['iron', 'crown'],
       upgrade: { atk: 10, spd: 3, grantSlotId: 'trg_loaded_dice' },
       shortEffect: '+10 ATK · +3 SPD · +Loaded Dice',
@@ -404,7 +406,7 @@
     },
     {
       id: 'i_009', setNum: 'UPG 09/12', cardType: 'item', icon: '🪭',
-      name: 'Turbo Tengu Fan', artKey: 'item_fan', rarityTier: 3, affinity: 'draconic', archetype: 'tempo', cost: 2,
+      name: 'Turbo Tengu Fan', artKey: 'i_009', rarityTier: 3, affinity: 'draconic', archetype: 'tempo', cost: 2,
       plate: 'std', packTags: ['iron', 'crown'],
       upgrade: { atk: 10, spd: 5, grantSlotId: 'trg_windstep' },
       shortEffect: '+10 ATK · +5 SPD · +Windstep',
@@ -412,7 +414,7 @@
     },
     {
       id: 'i_010', setNum: 'UPG 10/12', cardType: 'item', icon: '🪞',
-      name: 'Kitsune Selfie Mirror', artKey: 'item_mirror', rarityTier: 3, affinity: 'arcane', archetype: 'storm', cost: 2,
+      name: 'Kitsune Selfie Mirror', artKey: 'i_010', rarityTier: 3, affinity: 'arcane', archetype: 'storm', cost: 2,
       plate: 'std', packTags: ['iron', 'abyss'],
       upgrade: { atk: 4, hp: 8, grantSlotId: 'trg_counter' },
       shortEffect: '+4 ATK · +8 HP · +Counter Ward',
@@ -420,7 +422,7 @@
     },
     {
       id: 'i_011', setNum: 'UPG 11/12', cardType: 'item', icon: '🗡️',
-      name: 'Rubber-Duck Katana EX', artKey: 'item_katana', rarityTier: 4, affinity: 'infernal', archetype: 'inferno', cost: 2,
+      name: 'Rubber-Duck Katana EX', artKey: 'i_011', rarityTier: 4, affinity: 'infernal', archetype: 'inferno', cost: 2,
       plate: 'std', packTags: ['iron', 'abyss'],
       upgrade: { atk: 16, hp: 20, grantSlotId: 'trg_fury' },
       shortEffect: '+16 ATK · +20 HP · +Berserk Fury',
@@ -428,13 +430,14 @@
     },
     {
       id: 'i_012', setNum: 'UPG 12/12', cardType: 'item', icon: '👑',
-      name: 'Cardboard Sovereign Crown ★', artKey: 'item_crown', rarityTier: 5, affinity: 'radiant', archetype: 'eclipse', cost: 2,
+      name: 'Cardboard Sovereign Crown ★', artKey: 'i_012', rarityTier: 5, affinity: 'radiant', archetype: 'eclipse', cost: 2,
       plate: 'std', packTags: ['crown', 'abyss'],
       upgrade: { atk: 12, hp: 18, shield: 14, grantSlotId: 'ult_crit_blender' },
       shortEffect: '+12 ATK · +18 HP · +14 ⛨ · +ULT',
       flavor: 'Taped together with gold duct tape and unstoppable protagonist energy.',
     },
   ];
+  const ITEM_CATALOG = RAW_ITEM_CATALOG;
 
   const ITEM_BY_ID = Object.fromEntries(ITEM_CATALOG.map(it => [it.id, it]));
   const ALL_CARDS = [...CARD_CATALOG, ...ITEM_CATALOG];

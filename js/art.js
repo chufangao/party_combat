@@ -6,8 +6,8 @@
 (function (global) {
   'use strict';
 
-  const ART_VER = 'v=31';
-  const PACK_SHARD_VER = 'v=36';
+  const ART_VER = 'v=37';
+  const PACK_SHARD_VER = 'v=37';
   const PLACEHOLDER_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 
   let _uidCounter = 0;
